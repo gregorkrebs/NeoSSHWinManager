@@ -136,6 +136,8 @@
   "settings.auto_remount": "Automatisch opnieuw verbinden bij verbindingsverlies",
   "settings.sshfs_disable_cache": "Mapcache uitschakelen (directe verversing)",
   "settings.sshfs_disable_cache.hint": "Dwingt WinFsp om altijd actuele bestands- en mapgegevens van de server op te halen. Lost vertraagde zichtbaarheid van nieuwe bestanden en mappen op, maar verhoogt de netwerkbelasting.",
+  "settings.sshfs_ignore_config": "SSH-configuratie negeren bij koppelen",
+  "settings.sshfs_ignore_config.hint": "Geldt voor alle SSHFS-koppelingen van deze app. Slaat SSH-configuratiebestanden over bij eigenaars- of rechtenfouten; proxy’s, hostaliassen en andere instellingen gelden dan niet. Hostsleutels worden nog steeds gecontroleerd. Standaard uit; actief bij de volgende koppeling.",
   "settings.use_putty": "PuTTY gebruiken in plaats van native SSH",
   "settings.putty_path": "Pad naar putty.exe",
   "settings.putty_hint": "Tip: PuTTY vereist sleutels in .ppk-formaat.\nOpenSSH-sleutels kunnen met PuTTYgen worden geconverteerd.",

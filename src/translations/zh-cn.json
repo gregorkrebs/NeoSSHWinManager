@@ -136,6 +136,8 @@
   "settings.auto_remount": "连接丢失时自动重连",
   "settings.sshfs_disable_cache": "禁用目录缓存（即时刷新）",
   "settings.sshfs_disable_cache.hint": "强制 WinFsp 始终从服务器获取最新的文件和文件夹数据。可解决新文件或文件夹延迟显示的问题，但会增加网络负载。",
+  "settings.sshfs_ignore_config": "挂载时忽略 SSH 配置文件",
+  "settings.sshfs_ignore_config.hint": "适用于本应用发起的所有 SSHFS 挂载。跳过 SSH 配置文件以避免所有者或权限错误；代理、主机别名及其他配置项将不生效。仍保留主机密钥验证。默认关闭，下次挂载时生效。",
   "settings.use_putty": "使用 PuTTY 代替原生 SSH",
   "settings.putty_path": "putty.exe 路径",
   "settings.putty_hint": "提示：PuTTY 需要 .ppk 格式的密钥。\n可使用 PuTTYgen 转换 OpenSSH 密钥。",

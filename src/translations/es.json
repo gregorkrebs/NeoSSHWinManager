@@ -136,6 +136,8 @@
   "settings.auto_remount": "Reconectar automáticamente al perder la conexión",
   "settings.sshfs_disable_cache": "Desactivar la caché de directorios (actualización inmediata)",
   "settings.sshfs_disable_cache.hint": "Obliga a WinFsp a obtener siempre datos actuales de archivos y carpetas del servidor. Soluciona la visibilidad retardada de archivos y carpetas nuevos, pero aumenta la carga de red.",
+  "settings.sshfs_ignore_config": "Ignorar la configuración SSH al montar",
+  "settings.sshfs_ignore_config.hint": "Se aplica a todos los montajes SSHFS de esta aplicación. Omite los archivos de configuración SSH para evitar errores de propietario o permisos; no se aplicarán proxies, alias ni otros ajustes. Se mantiene la verificación de claves del servidor. Desactivado por defecto; efectivo en el próximo montaje.",
   "settings.use_putty": "Usar PuTTY en lugar de SSH nativo",
   "settings.putty_path": "Ruta a putty.exe",
   "settings.putty_hint": "Nota: PuTTY requiere claves en formato .ppk.\nLas claves OpenSSH se pueden convertir con PuTTYgen.",

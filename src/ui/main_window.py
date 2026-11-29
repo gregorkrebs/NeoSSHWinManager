@@ -3613,6 +3613,8 @@ class MainWindow(FramelessMainWindow):
         self._sf_auto_remount.setChecked(getattr(s, "auto_remount_on_lost", True))
         self._sf_sshfs_disable_cache = QCheckBox(tr("settings.sshfs_disable_cache"))
         self._sf_sshfs_disable_cache.setChecked(getattr(s, "sshfs_disable_cache", False))
+        self._sf_sshfs_ignore_config = QCheckBox(tr("settings.sshfs_ignore_config"))
+        self._sf_sshfs_ignore_config.setChecked(getattr(s, "sshfs_ignore_config", False))
         self._sf_shared_letters = QCheckBox(tr("settings.shared_letters"))
         self._sf_shared_letters.setChecked(getattr(s, "allow_shared_drive_letters", False))
         self._sf_auto_pick_letter = QCheckBox(tr("settings.auto_pick_letter"))
@@ -3635,6 +3637,8 @@ class MainWindow(FramelessMainWindow):
         mnt_vl.addWidget(_row_check(self._sf_auto_remount))
         mnt_vl.addWidget(_inner_sep())
         mnt_vl.addWidget(_row_check(self._sf_sshfs_disable_cache, tr("settings.sshfs_disable_cache.hint")))
+        mnt_vl.addWidget(_inner_sep())
+        mnt_vl.addWidget(_row_check(self._sf_sshfs_ignore_config, tr("settings.sshfs_ignore_config.hint")))
         mnt_vl.addWidget(_inner_sep())
         mnt_vl.addWidget(_row_check(self._sf_shared_letters, tr("settings.shared_letters.hint")))
         mnt_vl.addWidget(_inner_sep())
@@ -4126,6 +4130,7 @@ class MainWindow(FramelessMainWindow):
             "auto_reconnect": self._safe_bool_checked("_sf_auto_reconnect", False),
             "auto_remount": self._safe_bool_checked("_sf_auto_remount", True),
             "disable_cache": self._safe_bool_checked("_sf_sshfs_disable_cache", False),
+            "ignore_config": self._safe_bool_checked("_sf_sshfs_ignore_config", False),
             "shared_letters": self._safe_bool_checked("_sf_shared_letters", False),
             "auto_pick_letter": self._safe_bool_checked("_sf_auto_pick_letter", False),
             "theme": self._safe_current_data("_sf_theme", "dark"),
@@ -4527,6 +4532,7 @@ class MainWindow(FramelessMainWindow):
             telemetry_enabled=getattr(self, "_sf_telemetry").isChecked() if hasattr(self, "_sf_telemetry") else False,
             telemetry_prompt_shown=getattr(self._mgr.get_settings(), "telemetry_prompt_shown", False),
             sshfs_disable_cache=self._sf_sshfs_disable_cache.isChecked(),
+            sshfs_ignore_config=self._sf_sshfs_ignore_config.isChecked(),
             accent_color="" if self._sf_accent == DEFAULT_ACCENT else self._sf_accent,
             accent_text_color=self._sf_accent_text,
             background_network=self._sf_network.isChecked(),
@@ -4882,8 +4888,12 @@ class MainWindow(FramelessMainWindow):
         card = self._cards.get(conn_id)
         if card:
             card.show_loading(tr("card.loading.connect"))
-        _disable_cache = bool(getattr(self._mgr.get_settings(), "sshfs_disable_cache", False))
-        worker = MountWorker(conn, self._controller, disable_cache=_disable_cache)
+        settings = self._mgr.get_settings()
+        worker = MountWorker(
+            conn, self._controller,
+            disable_cache=bool(getattr(settings, "sshfs_disable_cache", False)),
+            ignore_config=bool(getattr(settings, "sshfs_ignore_config", False)),
+        )
         worker.finished.connect(self._on_mount_finished)
         self._workers[conn_id] = worker
         worker.start()

@@ -272,6 +272,7 @@ class SettingsDialog(QDialog):
         self._interval_spin.setFixedWidth(72)
         self._auto_reconnect = QCheckBox(tr("settings.auto_reconnect"))
         self._auto_remount_on_lost = QCheckBox(tr("settings.auto_remount"))
+        self._sshfs_ignore_config = QCheckBox(tr("settings.sshfs_ignore_config"))
 
         mnt_card, mnt_vl = self._make_group()
         mnt_vl.addWidget(self._row_combo(tr("settings.check_interval"), self._interval_spin))
@@ -279,6 +280,10 @@ class SettingsDialog(QDialog):
         mnt_vl.addWidget(self._row_check(self._auto_reconnect))
         mnt_vl.addWidget(self._inner_sep())
         mnt_vl.addWidget(self._row_check(self._auto_remount_on_lost))
+        mnt_vl.addWidget(self._inner_sep())
+        mnt_vl.addWidget(self._row_check(
+            self._sshfs_ignore_config, tr("settings.sshfs_ignore_config.hint")
+        ))
         root.addWidget(mnt_card)
         root.addSpacing(14)
 
@@ -422,6 +427,7 @@ class SettingsDialog(QDialog):
         self._interval_spin.setValue(s.check_interval_seconds)
         self._auto_reconnect.setChecked(s.auto_reconnect)
         self._auto_remount_on_lost.setChecked(s.auto_remount_on_lost)
+        self._sshfs_ignore_config.setChecked(s.sshfs_ignore_config)
         self._debug_mode.setChecked(s.debug_mode)
         tc = getattr(s, 'terminal_client', 'ssh') or 'ssh'
         self._term_ssh_radio.setChecked(tc == 'ssh')
@@ -619,6 +625,7 @@ class SettingsDialog(QDialog):
             check_interval_seconds=self._interval_spin.value(),
             auto_reconnect=self._auto_reconnect.isChecked(),
             auto_remount_on_lost=self._auto_remount_on_lost.isChecked(),
+            sshfs_ignore_config=self._sshfs_ignore_config.isChecked(),
             debug_mode=self._debug_mode.isChecked(),
             terminal_client=tc,
             use_putty=(tc == "putty"),

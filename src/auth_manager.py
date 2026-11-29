@@ -1272,6 +1272,7 @@ class UserConnectionManager:
             telemetry_enabled=bool(row["telemetry_enabled"]) if "telemetry_enabled" in row.keys() else False,
             telemetry_prompt_shown=bool(row["telemetry_prompt_shown"]) if "telemetry_prompt_shown" in row.keys() else False,
             sshfs_disable_cache=bool(row["sshfs_disable_cache"]) if "sshfs_disable_cache" in row.keys() else False,
+            sshfs_ignore_config=bool(row["sshfs_ignore_config"]) if "sshfs_ignore_config" in row.keys() else False,
             accent_color=(row["accent_color"] or "") if "accent_color" in row.keys() else "",
             accent_text_color=(row["accent_text_color"] or "") if "accent_text_color" in row.keys() else "",
             allow_shared_drive_letters=bool(row["allow_shared_drive_letters"]) if "allow_shared_drive_letters" in row.keys() else False,
@@ -1288,10 +1289,10 @@ class UserConnectionManager:
                     use_putty, putty_path, terminal_client, auto_login, auto_reconnect, language, theme,
                     security_level, allow_passwordless_key_auth, allow_insecure_password_auth,
                     auto_remount_on_lost, telemetry_enabled, telemetry_prompt_shown,
-                    sshfs_disable_cache, accent_color, accent_text_color,
+                    sshfs_disable_cache, sshfs_ignore_config, accent_color, accent_text_color,
                     allow_shared_drive_letters, auto_pick_free_drive_letter,
                     background_network, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
                    ON CONFLICT(user_id) DO UPDATE SET
                      start_with_windows=excluded.start_with_windows,
                      minimize_to_tray=excluded.minimize_to_tray,
@@ -1312,6 +1313,7 @@ class UserConnectionManager:
                      telemetry_enabled=excluded.telemetry_enabled,
                      telemetry_prompt_shown=excluded.telemetry_prompt_shown,
                      sshfs_disable_cache=excluded.sshfs_disable_cache,
+                     sshfs_ignore_config=excluded.sshfs_ignore_config,
                      accent_color=excluded.accent_color,
                      accent_text_color=excluded.accent_text_color,
                      allow_shared_drive_letters=excluded.allow_shared_drive_letters,
@@ -1330,6 +1332,7 @@ class UserConnectionManager:
                  int(bool(getattr(s, "telemetry_enabled", False))),
                  int(bool(getattr(s, "telemetry_prompt_shown", False))),
                  int(bool(getattr(s, "sshfs_disable_cache", False))),
+                 int(bool(getattr(s, "sshfs_ignore_config", False))),
                  getattr(s, "accent_color", "") or "",
                  getattr(s, "accent_text_color", "") or "",
                  int(bool(getattr(s, "allow_shared_drive_letters", False))),

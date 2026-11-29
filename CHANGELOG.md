@@ -8,6 +8,24 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## [1.9.0]
+
+### What changes for you
+
+- **Optional SSH config bypass for mounting.** Enable “Ignore SSH config file when mounting” in Settings → Mount status if SSHFS-Win refuses your local SSH config with “Bad owner or permissions”. The option is off by default and applies to subsequent SSHFS mounts started by the app.
+- **No changes to your SSH files or permissions.** Host-key verification remains enabled. When the option is on, SSH config proxies, host aliases and other config settings do not apply; leave it off for connections that need them.
+
+<details>
+<summary>Technical details</summary>
+
+- Added `sshfs_ignore_config` to settings persistence, including an existing-database migration with a disabled default, and to both settings interfaces with localized labels and warnings.
+- Forwarded the opt-in flag through the mount worker and controller. Only enabled mounts pass `-F /dev/null` to SSHFS-Win; the existing host-key policy and known-hosts path are unchanged.
+- Added regression coverage for defaults, argument forwarding, database migration/upsert and translations. The user confirmed that a manual SSHFS mount became usable after bypassing the rejected config; application-level Windows mounting and installer interaction still require real-machine validation.
+
+</details>
+
+---
+
 ## [1.8.0]
 
 ### What changes for you

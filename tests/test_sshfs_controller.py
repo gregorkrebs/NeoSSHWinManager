@@ -72,8 +72,9 @@ def test_find_sshfs_pid_rejects_invalid_drive_letters(monkeypatch, drive_letter)
     process_iter.assert_not_called()
 
 
+@pytest.mark.parametrize("ignore_config", [False, True])
 def test_direct_mount_uses_parent_independent_stdio_and_stable_drive(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, ignore_config
 ):
     key_path = tmp_path / "id_ed25519"
     key_path.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\n", encoding="utf-8")
@@ -100,11 +101,17 @@ def test_direct_mount_uses_parent_independent_stdio_and_stable_drive(
     monkeypatch.setattr(sshfs_controller.time, "sleep", lambda _seconds: None)
 
     controller = SSHFSController()
-    result = controller._mount_direct(conn)
+    result = controller._mount_direct(conn, ignore_config=ignore_config)
 
     assert result.success is True
     cmd = popen.call_args.args[0]
     assert "-f" in cmd
+    assert ("-F" in cmd) is ignore_config
+    if ignore_config:
+        assert cmd[cmd.index("-F") + 1] == "/dev/null"
+    assert f"-o{sshfs_controller._ssh_host_key_check_option()}" in cmd
+    assert any(arg.startswith("-oUserKnownHostsFile=") for arg in cmd)
+    assert "-oStrictHostKeyChecking=no" not in cmd
     assert "-odebug" not in cmd
     assert "-ologlevel=debug1" not in cmd
     assert popen.call_args.kwargs["stdout"] is sshfs_controller.subprocess.DEVNULL

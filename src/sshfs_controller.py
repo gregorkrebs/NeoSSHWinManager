@@ -273,16 +273,16 @@ class SSHFSController:
     # ------------------------------------------------------------------
 
     def mount(self, conn: Connection, disable_cache: bool = False,
-              safe_writes: bool = True) -> MountResult:
+              safe_writes: bool = True, ignore_config: bool = False) -> MountResult:
         """Nur sshfs.exe direkt – erzeugt ein lokales WinFsp-Laufwerk."""
         result = self._mount_direct(conn, disable_cache=disable_cache,
-                                    safe_writes=safe_writes)
+                                    safe_writes=safe_writes, ignore_config=ignore_config)
         if result.success:
             self._set_drive_label(conn)
         return result
 
     def _mount_direct(self, conn: Connection, disable_cache: bool = False,
-                      safe_writes: bool = True) -> MountResult:
+                      safe_writes: bool = True, ignore_config: bool = False) -> MountResult:
         from src.app_logger import logger
 
         sshfs_exe = _find_sshfs_exe()
@@ -354,6 +354,12 @@ class SSHFSController:
             "-ocreate_umask=000",
             "-odefault_permissions",
         ]
+
+        # Opt-in only: user SSH configs may supply required proxies or aliases.
+        # Cygwin's null device avoids config ACL failures without disabling
+        # host-key verification or altering the user's files.
+        if ignore_config:
+            cmd += ["-F", "/dev/null"]
 
         # NOTE: attr_timeout/entry_timeout/negative_timeout are libfuse/SFTP-side cache
         # knobs — they never reach Explorer. Explorer only ever sees the WinFsp kernel

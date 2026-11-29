@@ -449,6 +449,8 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE app_settings ADD COLUMN terminal_client TEXT DEFAULT 'xterm'")
             if "sshfs_disable_cache" not in cols:
                 conn.execute("ALTER TABLE app_settings ADD COLUMN sshfs_disable_cache INTEGER DEFAULT 0")
+            if "sshfs_ignore_config" not in cols:
+                conn.execute("ALTER TABLE app_settings ADD COLUMN sshfs_ignore_config INTEGER DEFAULT 0")
             if "accent_color" not in cols:
                 conn.execute("ALTER TABLE app_settings ADD COLUMN accent_color TEXT DEFAULT ''")
             if "allow_shared_drive_letters" not in cols:
