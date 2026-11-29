@@ -8,6 +8,26 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## [1.8.0]
+
+### What changes for you
+
+- **Simplified and Traditional Chinese interfaces.** Choose 简体中文 or 繁體中文 on the login screen, in settings, or in the installer's application-language selector. Both catalogs cover all 1,023 translation keys; Chinese region and script variants are recognized.
+- **Less unnecessary I/O on Windows network drives.** Drive enumeration no longer probes every drive root on the legacy fallback path, and directory listings reuse `scandir` metadata. This reduces avoidable queries to offline network and SSHFS/WinFsp mounts.
+- **Opening a mounted drive does not resolve its path on the app's UI thread.** Windows Explorer is launched directly and resolves the network path in its own process.
+
+<details>
+<summary>Technical details</summary>
+
+- Added `zh-cn` and `zh-tw` catalogs, shared language labels, installer choices, and Chinese Qt/WebEngine locale packaging. Explicit `Hans`/`Hant` script identifiers take precedence over regions.
+- The Windows fallback uses `GetLogicalDrives`; `LocalFS.listdir` reuses `DirEntry.stat()` and `is_symlink()` while retaining broken-link and disappearing-entry handling.
+- Added locale/placeholder, Explorer launch, and filesystem regression tests; extended existing translation and tips coverage to Chinese.
+- Actual offline Windows drives, live SSHFS mounts, and installer interaction still require real-machine validation; these changes do not alter mount policy or make an unreachable server respond.
+
+</details>
+
+---
+
 ## [1.7.2]
 
 ### What changes for you

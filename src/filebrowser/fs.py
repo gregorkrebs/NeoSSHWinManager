@@ -114,6 +114,15 @@ def _list_drives() -> list[str]:
     try:
         return list(os.listdrives())          # Python 3.12+, Windows only
     except (AttributeError, OSError):
+        if os.name == "nt":
+            # A root existence check can wait on an offline network/WinFsp
+            # drive. The logical-drive bitmask enumerates letters without I/O.
+            try:
+                bitmask = ctypes.windll.kernel32.GetLogicalDrives()
+            except (AttributeError, OSError) as e:
+                raise FsError(str(e)) from e
+            return [f"{c}:\\" for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+                    if bitmask & (1 << i)]
         return [f"{c}:\\" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.exists(f"{c}:\\")]
 
 
@@ -179,26 +188,32 @@ class LocalFS:
         try:
             with os.scandir(path) as it:
                 for de in it:
-                    entries.append(self._entry(de.path, de.name))
+                    entries.append(self._entry(de.path, de.name, de))
         except OSError as e:
             raise FsError(str(e)) from e
         return sort_entries(entries)
 
-    def _entry(self, path: str, name: str) -> FileEntry:
+    def _entry(self, path: str, name: str, de: Optional[os.DirEntry] = None) -> FileEntry:
+        # Windows scandir already returns file metadata. Reuse it rather than
+        # opening every child again, especially on network/WinFsp drives.
         try:
-            st = os.stat(path)
+            st = de.stat() if de is not None else os.stat(path)
         except OSError:
             try:
-                st = os.lstat(path)
+                st = de.stat(follow_symlinks=False) if de is not None else os.lstat(path)
             except OSError:
                 return FileEntry(name=name, path=path, is_dir=False)
+        try:
+            is_link = de.is_symlink() if de is not None else os.path.islink(path)
+        except OSError:
+            is_link = False            # entry disappeared after the metadata read
         return FileEntry(
             name=name,
             path=path,
             is_dir=stat_mod.S_ISDIR(st.st_mode),
             size=0 if stat_mod.S_ISDIR(st.st_mode) else st.st_size,
             mtime=st.st_mtime,
-            is_link=os.path.islink(path),
+            is_link=is_link,
         )
 
     def stat(self, path: str) -> Optional[FileEntry]:

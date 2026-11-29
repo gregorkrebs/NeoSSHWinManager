@@ -86,7 +86,7 @@ Manage all your SSH servers in one place: mount them as Windows drives with one 
 
 ### Interface
 
-- **Six languages**: English, German, Spanish, Russian, Dutch and Arabic (right-to-left), chosen per user — right on the login screen, too.
+- **Eight languages**: English, German, Spanish, Russian, Dutch, Arabic (right-to-left), Simplified Chinese and Traditional Chinese, chosen per user — right on the login screen, too.
 - **Four themes** — Black, Blue (classic), Gray and Light — with an accent colour of your own and the text colour on it.
 - **Filter the connection list** by name, host or user name as you type.
 - **Groups and templates** to keep many hosts tidy and set up new ones quickly.
@@ -268,7 +268,7 @@ neosshwinmanager/
 │   ├── i18n.py                   # Translation loader, language list
 │   ├── tips.py                   # Tips in the empty overview
 │   ├── help_links.py             # Links into the online documentation
-│   ├── translations/             # en, de, es, ru, nl, ar
+│   ├── translations/             # en, de, es, ru, nl, ar, zh-cn, zh-tw
 │   ├── filebrowser/              # File browser (SFTP / FTP / FTPS)
 │   ├── terminal/                 # Integrated terminal (xterm.js bridge)
 │   └── ui/                       # Main window, dialogs, theme, widgets
@@ -285,6 +285,34 @@ Language is stored per user. To add one:
 4. Add the code to `LANGS` in `tests/test_ui_translations.py` and `tests/test_tips.py`, so the tests check the new file for missing texts.
 
 Missing keys fall back to English.
+
+### 中文支持与 Windows 文件加载
+
+在登录界面或设置的语言选择器中选择「简体中文」或「繁體中文」。
+安装器的应用语言选项同样支持两种中文；语言偏好按用户保存。
+`zh-CN`、`zh-SG` 和 `zh-Hans` 使用简体，`zh-TW`、`zh-HK`、`zh-MO`
+和 `zh-Hant` 使用繁体；显式脚本标记优先于地区。
+
+Windows 本地盘符枚举不再逐个访问盘符根目录，避免失联网络盘或 SSHFS
+挂载拖慢「此电脑」加载；目录列表复用 `scandir` 元数据，减少逐项查询。
+打开挂载盘时直接启动 Windows 文件资源管理器，让其自行加载网络路径，
+不在应用界面线程中通过文件关联解析路径。上述改进不改变 SSHFS 缓存、
+权限、挂载或卸载策略，也不会自动重启资源管理器。
+
+无需 Qt 或 Windows 依赖的中文回归检查：
+
+```bash
+python -m unittest discover -s tests -p test_chinese_i18n.py
+```
+
+Windows 开发环境中的相关测试：
+
+```bash
+python -m pytest tests/test_chinese_i18n.py tests/test_windows_file_loading.py tests/test_status_row.py tests/test_ui_translations.py tests/test_tips.py -q
+```
+
+真实 Windows 的离线网络盘、SSHFS 挂载和安装器仍需实机验证；这些优化
+不保证失联服务器本身能够响应。
 
 ## Feedback and contributing
 

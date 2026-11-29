@@ -5429,9 +5429,11 @@ class MainWindow(FramelessMainWindow):
         if not card or not card.is_mounted:
             return
         letter = self._effective_letter(conn)
-        path = f"{letter.rstrip(':').rstrip(chr(92))}:\\"
+        path = letter.rstrip(":\\/").upper() + ":\\"
         try:
-            os.startfile(path)
+            # Let Explorer resolve the network drive in its own process rather
+            # than asking ShellExecute to access a slow mount on the UI thread.
+            subprocess.Popen(["explorer.exe", path], close_fds=True)
             self._set_status(tr("status.explorer_opened", name=conn.name, drive=letter))
         except OSError as e:
             self._err_popup(tr("explorer.failed.title"), f"{path}\n\n{e}")

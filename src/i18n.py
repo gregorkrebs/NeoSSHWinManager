@@ -1,7 +1,8 @@
 """
 i18n.py – Simple translation system for NEO SSH-Win Manager.
 
-Supported languages: English (default), German, Spanish, Russian, Dutch, Arabic.
+Supported languages: English (default), German, Spanish, Russian, Dutch, Arabic,
+Simplified Chinese and Traditional Chinese.
 Language is stored per user in the app_settings table.
 Translations loaded from src/translations/<lang>.json.
 
@@ -17,7 +18,7 @@ import sys
 from typing import Dict
 
 _DEFAULT_LANG = "en"
-_SUPPORTED = ("en", "de", "es", "ru", "nl", "ar")
+_SUPPORTED = ("en", "de", "es", "ru", "nl", "ar", "zh-cn", "zh-tw")
 # Languages written right-to-left – the UI mirrors its layout for these.
 _RTL = ("ar",)
 
@@ -30,6 +31,11 @@ _ALIASES = {
     "russian": "ru", "русский": "ru", "russkij": "ru",
     "nederlands": "nl", "dutch": "nl", "vls": "nl", "be-nl": "nl",
     "arabic": "ar", "عربي": "ar", "العربية": "ar",
+    "zh": "zh-cn", "zh-sg": "zh-cn", "zh-my": "zh-cn",
+    "zh-hk": "zh-tw", "zh-mo": "zh-tw",
+    "简体中文": "zh-cn", "简体": "zh-cn", "中文": "zh-cn",
+    "繁體中文": "zh-tw", "繁體": "zh-tw",
+    "simplified chinese": "zh-cn", "traditional chinese": "zh-tw",
 }
 
 _current_lang: str = _DEFAULT_LANG
@@ -45,6 +51,16 @@ def _normalize_lang(lang: str | None) -> str:
         return value
     if value in _ALIASES:
         return _ALIASES[value]
+    # An explicit script takes precedence over region (e.g. zh-Hant-CN).
+    parts = value.split("-")
+    if parts[0] == "zh":
+        if "hant" in parts[1:]:
+            return "zh-tw"
+        if "hans" in parts[1:]:
+            return "zh-cn"
+        if any(region in parts[1:] for region in ("tw", "hk", "mo")):
+            return "zh-tw"
+        return "zh-cn"
     # Locale-like values ("de-DE", "es-419", "ar-EG", …) fall back to their base code.
     base = value.split("-", 1)[0]
     if base in _SUPPORTED:
@@ -96,6 +112,8 @@ LANGUAGE_NAMES = {
     "ru": "Русский",
     "nl": "Nederlands",
     "ar": "العربية",
+    "zh-cn": "简体中文",
+    "zh-tw": "繁體中文",
 }
 
 

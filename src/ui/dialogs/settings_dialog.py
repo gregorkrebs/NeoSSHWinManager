@@ -13,17 +13,10 @@ from src.sshfs_controller import SSHFSController
 from src.ui.dialogs.styled_message_box import StyledMessageBox
 from src.ui.dialog_utils import match_parent_height, make_maximize_button
 from src.ui.widgets.no_wheel import NoWheelComboBox, NoWheelScrollArea, NoWheelSpinBox
-from src.i18n import tr, available_languages
+from src.i18n import tr, available_languages, LANGUAGE_NAMES
 
 
-_LANG_LABELS = {
-    "en": "English",
-    "de": "Deutsch",
-    "es": "Español",
-    "ru": "Русский",
-    "nl": "Nederlands",
-    "ar": "العربية",
-}
+_LANG_LABELS = LANGUAGE_NAMES
 
 
 class SettingsDialog(QDialog):
