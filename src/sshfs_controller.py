@@ -11,6 +11,7 @@ import subprocess
 import os
 import sys
 import shutil
+import tempfile
 import time
 import ctypes
 import threading
@@ -21,6 +22,7 @@ from src.config import Connection
 from src.remote_os import detect_remote_os
 from src.remote_path import looks_like_windows_path, normalize_remote_input
 from src.ssh_args import is_safe_cli_value
+from src.ssh_identities import default_identity_files
 from src.ui.host_key_utils import confirm_host_key, default_known_hosts
 from src.utils.secure_memory import SecureBytes
 
@@ -39,8 +41,61 @@ class MountResult:
     success: bool
     message: str
     # Machine-readable reason for a failure the UI handles itself:
-    # "drive_in_use" = the drive letter is already taken.
+    # "drive_in_use" = the drive letter is already taken;
+    # "auth_failed" = the server refused the login, or the key is missing;
+    # "sftp_unavailable" = logged in, but the server did not start SFTP
+    # (message then explains it, with the server's own notice).
     code: str = ""
+
+
+def _sshfs_log_path(letter: str) -> str:
+    """Where sshfs.exe writes its error output for drive *letter* (overwritten per mount)."""
+    folder = os.path.join(tempfile.gettempdir(), "NeoSSHWinManager")
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, f"sshfs-{letter.upper()}.log")
+
+
+def _sshfs_error_output(path: str, max_lines: int = 6) -> str:
+    """
+    What sshfs.exe wrote before it gave up, for the error dialog: the last
+    lines, and the first one too when there are more (ssh's "WARNING: REMOTE
+    HOST IDENTIFICATION HAS CHANGED!" headline), without ssh's @-frame.
+    """
+    try:
+        with open(path, "rb") as f:
+            text = f.read()[-4000:].decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+    lines = [line.strip().strip("@").strip() for line in text.splitlines()]
+    lines = [line for line in lines if line]
+    if len(lines) > max_lines:
+        lines = [lines[0], "..."] + lines[-(max_lines - 2):]
+    return "\n".join(lines)
+
+
+# What sshfs says when ssh logged in but the SFTP channel ended at once.
+_SSHFS_DISCONNECTED = "remote host has disconnected"
+
+
+def _sftp_unavailable(conn: Connection):
+    """
+    sshfs only says "remote host has disconnected" when the server logs the
+    user in and then ends SFTP (a forced command such as cloud-init's "Please
+    login as the user ...", a web host without SSH access). Log in once more
+    with paramiko to learn why: returns the SftpUnavailable error, which
+    carries the server's notice, or None.
+    """
+    from src.sftp_client import SftpClient, SftpUnavailable
+    client = SftpClient()
+    try:
+        client.connect(conn)
+    except SftpUnavailable as e:
+        return e
+    except Exception:
+        return None
+    finally:
+        client.disconnect()
+    return None
 
 
 def _find_sshfs_exe() -> str | None:
@@ -332,6 +387,12 @@ class SSHFSController:
                                          fingerprint=e.fingerprint))
         except SftpClientError as e:
             return MountResult(False, f"Verbindung zu {conn.host}:{conn.port} fehlgeschlagen: {e}")
+        # Forward slashes for sshfs: it takes a backslash in -o values as an
+        # escape and drops it, so C:\Users\me\.ssh\known_hosts became the
+        # relative "C:Usersme.sshknown_hosts" - ssh then never read the user's
+        # known_hosts and kept (or, without write access, failed to keep) its
+        # own list in the SSHFS-Win folder.
+        sshfs_known_hosts = known_hosts_path.replace("\\", "/")
 
         cmd = [
             sshfs_exe,
@@ -341,7 +402,7 @@ class SSHFSController:
             f"-ovolname={safe_name}",
             "-f",
             f"-o{_ssh_host_key_check_option()}",
-            f"-oUserKnownHostsFile={known_hosts_path}",
+            f"-oUserKnownHostsFile={sshfs_known_hosts}",
             "-oreconnect",
             "-oServerAliveInterval=15",
             "-oServerAliveCountMax=3",
@@ -430,7 +491,7 @@ class SSHFSController:
 
             # Validate key file exists and is readable
             if not os.path.exists(key_path):
-                return MountResult(False, f"SSH-Key nicht gefunden: {key_path}")
+                return MountResult(False, f"SSH-Key nicht gefunden: {key_path}", "auth_failed")
 
             # OpenSSH keys are valid input for current SSHFS-Win/OpenSSH builds.
             # Keep a lightweight readability check only, but do not block by header type.
@@ -441,16 +502,28 @@ class SSHFSController:
                         logger.info(f"Using OpenSSH private key format: {key_path}")
             except Exception as e:
                 logger.error(f"Error reading key file: {e}")
-                return MountResult(False, f"Fehler beim Lesen des SSH-Keys: {e}")
+                return MountResult(False, f"Fehler beim Lesen des SSH-Keys: {e}", "auth_failed")
 
             cmd.append(f"-oIdentityFile={key_path}")
             cmd.append("-oBatchMode=yes")
             cmd.append("-oPreferredAuthentications=publickey")
             logger.info(f"Using SSH key: {key_path}")
         elif conn.auth_method in ("password", "ask") and conn.password:
-            cmd.append("-oPreferredAuthentications=password,keyboard-interactive")
+            # Like the terminal and the file browser (paramiko), try the user's
+            # default keys before the password: a server that accepts keys only
+            # can be mounted too, and one that wants the password still gets it.
+            keys = default_identity_files()
+            for key in keys:
+                key = key.replace("\\", "/")
+                cmd.append(f"-oIdentityFile={key}")
+            if keys:
+                cmd.append("-oIdentitiesOnly=yes")
+                cmd.append("-oPreferredAuthentications=publickey,password,keyboard-interactive")
+            else:
+                cmd.append("-oPreferredAuthentications=password,keyboard-interactive")
             cmd.append("-opassword_stdin")
-            logger.info("Using password authentication")
+            logger.info("Using password authentication"
+                        + (f", default keys first: {', '.join(os.path.basename(k) for k in keys)}" if keys else ""))
         else:
             return MountResult(False, "Kein Passwort oder Key konfiguriert.")
 
@@ -467,20 +540,24 @@ class SSHFSController:
             if _drive_letter_in_use(f"{letter}:"):
                 return MountResult(False, f"Laufwerksbuchstabe {letter}: ist bereits belegt.", "drive_in_use")
 
-            proc = subprocess.Popen(
-                cmd,
-                stdin=(
-                    subprocess.PIPE
-                    if conn.auth_method in ("password", "ask") and conn.password
-                    else subprocess.DEVNULL
-                ),
-                stdout=subprocess.DEVNULL,
-                # "Quit only" deliberately keeps mounts alive after the GUI exits.
-                # A PIPE would then lose its reader and can block/terminate sshfs.
-                stderr=subprocess.DEVNULL,
-                env=env,
-                creationflags=0x08000000,
-            )
+            # "Quit only" deliberately keeps mounts alive after the GUI exits.
+            # A PIPE would then lose its reader and can block/terminate sshfs,
+            # so its error output goes to a file: it shows in the error dialog
+            # when the mount fails ("Permission denied (publickey)", ...).
+            log_path = _sshfs_log_path(letter)
+            with open(log_path, "wb") as stderr_file:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdin=(
+                        subprocess.PIPE
+                        if conn.auth_method in ("password", "ask") and conn.password
+                        else subprocess.DEVNULL
+                    ),
+                    stdout=subprocess.DEVNULL,
+                    stderr=stderr_file,
+                    env=env,
+                    creationflags=0x08000000,
+                )
 
             logger.info(f"SSHFS process started with PID: {proc.pid}")
             self._remember_mount_process(letter, proc)
@@ -544,15 +621,29 @@ class SSHFSController:
                 f"Drive {letter}: did not become ready; sshfs returncode={returncode}"
             )
             self._stop_mount_process(letter, proc)
+            output = _sshfs_error_output(log_path)
+            if returncode is not None and _SSHFS_DISCONNECTED in output:
+                unavailable = _sftp_unavailable(conn)
+                if unavailable is not None:
+                    logger.error(f"SFTP not started: {unavailable.detail}; "
+                                 f"server: {unavailable.server_message!r}")
+                    return MountResult(False, unavailable.user_text(), "sftp_unavailable")
+            code = "auth_failed" if "Permission denied" in output else ""
+            if output:
+                logger.error(f"sshfs output: {output}")
+                output += "\n"
             if returncode is not None:
                 return MountResult(
                     False,
                     f"sshfs.exe wurde vor dem Einbinden beendet (Code {returncode}).\n"
+                    f"{output}"
                     "Bitte Zugangsdaten, SSH-Key und Server-Verbindung prüfen.",
+                    code,
                 )
             return MountResult(
                 False,
-                f"Zeitüberschreitung beim Einbinden von Laufwerk {letter}:.",
+                f"Zeitüberschreitung beim Einbinden von Laufwerk {letter}:.\n{output}".rstrip(),
+                code,
             )
 
         except Exception as e:

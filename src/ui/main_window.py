@@ -598,6 +598,7 @@ class MainWindow(FramelessMainWindow):
         # Letter a running mount worker mounts on, per conn_id.
         self._mount_targets: dict[str, str] = {}
         self._letter_retry: set[str] = set()   # one automatic retry per mount
+        self._password_retry: set[str] = set()  # key refused, now trying the password
         self._load_active_mounts()
         self._containers: dict[str, object] = {}
 
@@ -2737,6 +2738,20 @@ class MainWindow(FramelessMainWindow):
                 v.addWidget(_hint)
                 v.addSpacing(4)
 
+        # Import (add mode only): take the sites over from FileZilla
+        if not is_edit:
+            v.addWidget(self._section_label(tr("addedit.section.import")))
+            fz_btn = QPushButton(tr("import.fz.button"))
+            fz_btn.setObjectName("secondaryBtn")
+            fz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            fz_btn.clicked.connect(self._import_from_filezilla)
+            v.addWidget(fz_btn)
+            _fz_hint = QLabel(tr("import.fz.hint"))
+            _fz_hint.setObjectName("hintLabel")
+            _fz_hint.setWordWrap(True)
+            v.addWidget(_fz_hint)
+            v.addSpacing(4)
+
         # General
         v.addWidget(self._section_label(tr("addedit.section.general")))
         self._ef_name = QLineEdit(conn.name if is_edit else "")
@@ -4724,6 +4739,44 @@ class MainWindow(FramelessMainWindow):
     def _on_add(self):
         self._open_add_panel()
 
+    def _import_from_filezilla(self):
+        """Add the sites the user picks from FileZilla's Site Manager as connections.
+
+        Names stay unique, and every SFTP site gets a drive letter that is free
+        on the system and not yet given to another host (if there is one).
+        """
+        from src.drive_utils import norm_letter, suggest_free_letter
+        from src.filezilla_import import to_connection, unique_name
+        from src.ui.dialogs.filezilla_import_dialog import FileZillaImportDialog
+
+        dlg = FileZillaImportDialog(self._mgr.get_connections(), self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        sites = dlg.selected()
+        if not sites:
+            return
+        names = {c.name for c in self._mgr.get_all(include_templates=True)}
+        in_use = self._drives_in_use()
+        taken = {norm_letter(c.drive_letter) for c in self._mgr.get_connections() if not c.is_ftp}
+        added = 0
+        for site in sites:
+            name = unique_name(site.name, names)
+            names.add(name)
+            letter = Connection.drive_letter
+            if site.protocol == PROTOCOL_SFTP:
+                letter = (suggest_free_letter(in_use, taken) or suggest_free_letter(in_use)
+                          or Connection.drive_letter)
+                taken.add(norm_letter(letter))
+            try:
+                self._mgr.add(to_connection(site, name, letter))
+                added += 1
+            except Exception as e:
+                logger.error(f"FileZilla import of {site.host} failed: {e}")
+        logger.info(f"FileZilla import: {added} of {len(sites)} sites added")
+        self._close_right_panel_force()
+        self._refresh_list()
+        self._set_status(tr("status.fz_imported", n=added))
+
     def _on_delete(self):
         conn_id = self._panel_conn_id or self._selected_id
         if not conn_id:
@@ -4986,11 +5039,25 @@ class MainWindow(FramelessMainWindow):
                 QTimer.singleShot(0, lambda: self._on_mount(conn_id))
                 return
             self._letter_retry.discard(conn_id)
-            # SSH Key Fallback: Wenn Key fehlschlägt aber Passwort hinterlegt ist
-            if conn and conn.auth_method == "key" and conn.password:
+            # conn is reloaded and still says "key": a failed password retry
+            # must not offer the password again, or the question never ends.
+            password_retry = conn_id in self._password_retry
+            self._password_retry.discard(conn_id)
+            code = getattr(result, "code", "")
+            if code == "sftp_unavailable":
+                # Logged in, so neither the password nor a retry helps.
+                StyledMessageBox.critical(self, tr("mount.failed.title"), f"{name}\n\n{result.message}")
+                self._set_status(tr("status.connect_failed", name=name))
+                self._update_status()
+                self._apply_list_filters()
+                return
+            # SSH Key Fallback: the server refused the key, but a password is stored
+            if (conn and conn.auth_method == "key" and conn.password
+                    and code == "auth_failed" and not password_retry):
                 if self._show_key_fallback_dialog(conn):
                     # Temporär auf Passwort-Auth wechseln und retry
                     conn.auth_method = "password"
+                    self._password_retry.add(conn_id)
                     QTimer.singleShot(500, lambda: self._retry_mount_with_password(conn_id, conn, letter))
                     return
             if self._show_mount_failure_dialog(conn, result.message):
@@ -5012,6 +5079,7 @@ class MainWindow(FramelessMainWindow):
     def _retry_mount_with_password(self, conn_id: str, conn, letter: str):
         """Retry mount with password authentication (on the same letter)."""
         if conn_id in self._workers:
+            self._password_retry.discard(conn_id)
             return
         self._start_mount_worker(conn_id, conn, letter)
 
