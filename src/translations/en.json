@@ -1017,7 +1017,7 @@
   "tip.themes": "Four themes are ready: Black, Blue (classic), Gray and Light. Switch them in the settings under Interface theme.",
   "tip.accent": "Make the app your own: in the settings, choose an accent color of your own, and the text color on it too, if you like.",
   "tip.background_network": "The network of dots in the background can be switched off in the settings, if you prefer it plain.",
-  "tip.languages": "The app speaks English, German, Spanish, Russian, Dutch and Arabic, Arabic even from right to left.",
+  "tip.languages": "The app speaks English, German, Spanish, Russian, Dutch, Arabic and Chinese (simplified and traditional), Arabic even from right to left.",
   "tip.github": "Found a bug or have an idea? On GitHub at gregorkrebs/neosshwinmanager every issue is welcome, bug reports and wishes alike.",
   "tip.copy_version": "For a bug report: under \"About\", \"Copy version info\" puts the app version and Windows build on the clipboard.",
   "tip.help_buttons": "The small question marks in the connection form open the online help right at the matching spot.",

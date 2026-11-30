@@ -8,39 +8,35 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
-## [1.9.0]
-
-### What changes for you
-
-- **Optional SSH config bypass for mounting.** Enable “Ignore SSH config file when mounting” in Settings → Mount status if SSHFS-Win refuses your local SSH config with “Bad owner or permissions”. The option is off by default and applies to subsequent SSHFS mounts started by the app.
-- **No changes to your SSH files or permissions.** Host-key verification remains enabled. When the option is on, SSH config proxies, host aliases and other config settings do not apply; leave it off for connections that need them.
-
-<details>
-<summary>Technical details</summary>
-
-- Added `sshfs_ignore_config` to settings persistence, including an existing-database migration with a disabled default, and to both settings interfaces with localized labels and warnings.
-- Forwarded the opt-in flag through the mount worker and controller. Only enabled mounts pass `-F /dev/null` to SSHFS-Win; the existing host-key policy and known-hosts path are unchanged.
-- Added regression coverage for defaults, argument forwarding, database migration/upsert and translations. The user confirmed that a manual SSHFS mount became usable after bypassing the rejected config; application-level Windows mounting and installer interaction still require real-machine validation.
-
-</details>
-
----
-
 ## [1.8.0]
 
 ### What changes for you
 
-- **Simplified and Traditional Chinese interfaces.** Choose 简体中文 or 繁體中文 on the login screen, in settings, or in the installer's application-language selector. Both catalogs cover all 1,023 translation keys; Chinese region and script variants are recognized.
-- **Less unnecessary I/O on Windows network drives.** Drive enumeration no longer probes every drive root on the legacy fallback path, and directory listings reuse `scandir` metadata. This reduces avoidable queries to offline network and SSHFS/WinFsp mounts.
-- **Opening a mounted drive does not resolve its path on the app's UI thread.** Windows Explorer is launched directly and resolves the network path in its own process.
+- **Chinese.** The app now also speaks Simplified Chinese (简体中文) and Traditional Chinese (繁體中文). Choose it on the login screen, in the settings or in the installer. A Windows set to Chinese picks the matching variant by itself.
+- **SSH config file can be skipped when mounting.** If SSHFS-Win refuses your local SSH config with "Bad owner or permissions", turn on "Ignore SSH config file when mounting" in the settings under Mount status. It is off by default and applies from the next mount. Your SSH files stay untouched and host keys are still checked; proxies, host aliases and other entries of the config file do not apply while it is on, so leave it off for connections that need them.
+- **The file browser no longer waits on offline network drives.** Listing the drives of this PC does not touch every drive any more, and folders open with fewer queries per file. Both help most with disconnected network drives and slow mounts.
+- **"Open in Explorer" no longer blocks the app.** Explorer is started directly and opens the mounted drive in its own process.
+
+Thanks to cn-maomao for the Chinese translations and these improvements.
 
 <details>
 <summary>Technical details</summary>
 
-- Added `zh-cn` and `zh-tw` catalogs, shared language labels, installer choices, and Chinese Qt/WebEngine locale packaging. Explicit `Hans`/`Hant` script identifiers take precedence over regions.
-- The Windows fallback uses `GetLogicalDrives`; `LocalFS.listdir` reuses `DirEntry.stat()` and `is_symlink()` while retaining broken-link and disappearing-entry handling.
-- Added locale/placeholder, Explorer launch, and filesystem regression tests; extended existing translation and tips coverage to Chinese.
-- Actual offline Windows drives, live SSHFS mounts, and installer interaction still require real-machine validation; these changes do not alter mount policy or make an unreachable server respond.
+#### Chinese
+
+- New catalogs `zh-cn.json` and `zh-tw.json` with every key. `i18n._normalize_lang()` maps `zh`, `zh-CN`, `zh-SG`, `zh-MY` and `zh-Hans` to `zh-cn`, and `zh-TW`, `zh-HK`, `zh-MO` and `zh-Hant` to `zh-tw`; an explicit script wins over the region (`zh-Hant-CN` is Traditional).
+- The settings dialog takes its language names from `i18n.LANGUAGE_NAMES` instead of a list of its own. The installer offers both variants. `NeoSSHWinManager.spec` keeps Qt's `zh_CN`/`zh_TW` and WebEngine's `zh-CN`/`zh-TW` locale files.
+- The tip about the app's languages names Chinese in every language.
+
+#### Ignoring the SSH config file
+
+- New setting `sshfs_ignore_config` (column `app_settings.sshfs_ignore_config`, default 0, added to existing databases), in the settings page and the settings dialog. `MountWorker` passes it to `SSHFSController.mount()`, which then adds `-F /dev/null` to the `sshfs.exe` call. The host-key options and the `known_hosts` path stay as they are.
+
+#### File browser and Explorer
+
+- `_list_drives()` falls back to `GetLogicalDrives()` on Windows when `os.listdrives()` is not available, instead of an `os.path.exists()` on every drive root. `LocalFS.listdir()` uses `DirEntry.stat()` and `DirEntry.is_symlink()` from `os.scandir()`, still with the fallback for broken links and entries that disappear while listing.
+- "Open in Explorer" starts `explorer.exe <drive>:\` with `subprocess.Popen` instead of `os.startfile()`.
+- New tests in `tests/test_chinese_i18n.py`, `tests/test_sshfs_ignore_config.py`, `tests/test_windows_file_loading.py` and `tests/test_explorer_launch.py`; the translation and tip tests cover both Chinese catalogs.
 
 </details>
 
