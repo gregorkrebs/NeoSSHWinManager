@@ -6,16 +6,15 @@ Security properties:
 - The WebSocket carries only raw terminal I/O (stdin/stdout/stderr); no credentials ever.
 - Session tokens are UUID4, single-use: consumed on first WebSocket connection.
 - Server binds exclusively to 127.0.0.1 on an OS-assigned ephemeral port.
-- Host key verification uses RejectPolicy + TOFU dialog (no AutoAddPolicy).
+- Host keys are checked inside the handshake (HostKeyVerifier): unknown keys are
+  shown to the user with the fingerprint of the key actually presented.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
-import os
-import shutil
-import subprocess
 import threading
 import time
 import uuid
@@ -129,41 +128,36 @@ class TerminalBridgeServer:
         password = getattr(conn, "password", "") or ""
         key_path = getattr(conn, "key_path", "") or ""
 
-        known_hosts_path = os.path.expanduser(r"~\.ssh\known_hosts")
+        from src.sftp_client import HostKeyChanged, HostKeyRejected, HostKeyVerifier
+        from src.ui.host_key_utils import default_known_hosts
 
+        # The key is checked inside the handshake: the fingerprint the user is
+        # asked about is the key this very connection presented, and that is
+        # the key that gets saved.
+        verifier = HostKeyVerifier(host, port, default_known_hosts(),
+                                   self.host_key_verify_callback)
         client = paramiko.SSHClient()
-
-        # Check if host is already known
-        if _is_host_known(host, port, known_hosts_path):
-            client.set_missing_host_key_policy(paramiko.RejectPolicy())
-            client.load_host_keys(known_hosts_path)
-        else:
-            # Unknown host: ask user via TOFU callback
-            fingerprint = _get_server_fingerprint(host, port)
-            accepted = False
-            if self.host_key_verify_callback and fingerprint:
-                accepted = self.host_key_verify_callback(host, port, fingerprint)
-            if not accepted:
-                logger.warning("Terminal: TOFU rejected for %s:%d", host, port)
-                return None
-            # Accept and save to known_hosts
-            policy = _TOFUAcceptPolicy(known_hosts_path)
-            client.set_missing_host_key_policy(policy)
+        client.set_missing_host_key_policy(verifier)
+        common = dict(port=port, username=user, timeout=15,
+                      transport_factory=verifier.transport_factory)
 
         try:
             if auth_method == "key" and key_path:
-                client.connect(host, port=port, username=user, key_filename=key_path, timeout=15)
+                client.connect(host, key_filename=key_path, **common)
             elif auth_method == "key" and getattr(conn, "putty_key_path", ""):
                 # PPK keys: paramiko can load them if they are OpenSSH-compatible
                 # (PPK v2/v3 format). Try key_path first, fallback to putty_key_path.
-                ppk_path = conn.putty_key_path
-                client.connect(host, port=port, username=user, key_filename=ppk_path, timeout=15)
+                client.connect(host, key_filename=conn.putty_key_path, **common)
             elif auth_method in ("password", "ask") and password:
-                client.connect(host, port=port, username=user, password=password, timeout=15)
+                client.connect(host, password=password, **common)
             else:
                 logger.error("Terminal: unsupported auth_method=%s or missing credentials", auth_method)
                 client.close()
                 return None
+        except (HostKeyRejected, HostKeyChanged) as e:
+            logger.warning("Terminal: host key not trusted for %s:%d – %s", host, port, e)
+            client.close()
+            return None
         except paramiko.AuthenticationException as e:
             logger.error("Terminal: authentication failed for %s@%s:%d – %s", user, host, port, e)
             client.close()
@@ -173,11 +167,15 @@ class TerminalBridgeServer:
             client.close()
             return None
         finally:
-            # Wipe password from local scope regardless of success/failure
             password = ""
 
-        channel = client.invoke_shell(term="xterm-256color", width=80, height=24)
-        channel.setblocking(False)
+        try:
+            channel = client.invoke_shell(term="xterm-256color", width=80, height=24)
+            channel.setblocking(False)
+        except Exception as e:
+            logger.error("Terminal: could not open a shell on %s:%d – %s", host, port, e)
+            client.close()
+            return None
 
         # Keepalive every 30 s — prevents server-side idle disconnect regardless of data flow
         transport = client.get_transport()
@@ -218,9 +216,11 @@ class TerminalBridgeServer:
     # ------------------------------------------------------------------
 
     async def _serve(self, ready_event: threading.Event):
-        import websockets
+        # The asyncio implementation (websockets >= 13); the legacy
+        # (websocket, path) handler API is gone in websockets 14.
+        from websockets.asyncio.server import serve
 
-        server = await websockets.serve(
+        server = await serve(
             self._ws_handler,
             "127.0.0.1",
             0,
@@ -260,10 +260,9 @@ class TerminalBridgeServer:
                         except Exception:
                             pass
 
-    async def _ws_handler(self, websocket, path: str):
-        import websockets
-
+    async def _ws_handler(self, websocket):
         # Extract token from path: /ws/{token}
+        path = websocket.request.path if websocket.request else ""
         parts = path.strip("/").split("/")
         if len(parts) != 2 or parts[0] != "ws":
             await websocket.close(1008, "Invalid path")
@@ -295,34 +294,18 @@ class TerminalBridgeServer:
         session.forwarder_task = forwarder
 
         try:
-            # WS→SSH
+            # WS→SSH. Keystrokes and pasted text arrive as binary frames and go
+            # to the shell unchanged; text frames are control messages only.
+            # (Up to 1.7.2 a text frame that parsed as JSON with a "type" key
+            # was swallowed, so pasting such JSON never reached the shell.)
             async for message in websocket:
                 if session.channel.closed:
                     break
+                if isinstance(message, str):
+                    self._handle_control(conn_id, message)
+                    continue
                 try:
-                    if isinstance(message, str):
-                        # JSON control message (e.g. resize from xterm.js)
-                        if message.startswith('{'):
-                            import json as _json
-                            handled = False
-                            try:
-                                ctrl = _json.loads(message)
-                                msg_type = ctrl.get("type")
-                                if msg_type == "resize":
-                                    cols = int(ctrl.get("cols", 80))
-                                    rows = int(ctrl.get("rows", 24))
-                                    if cols > 0 and rows > 0:
-                                        self.resize_session(conn_id, cols, rows)
-                                    handled = True
-                                elif msg_type is not None:
-                                    handled = True  # unknown ctrl msg, ignore
-                            except (ValueError, KeyError, TypeError, AttributeError):
-                                pass  # not valid JSON – send to SSH as-is
-                            if handled:
-                                continue
-                        session.channel.sendall(message.encode("utf-8"))
-                    else:
-                        session.channel.sendall(message)
+                    session.channel.sendall(message)
                 except Exception as e:
                     logger.debug("Terminal: WS→SSH send error: %s", e)
                     break
@@ -331,6 +314,21 @@ class TerminalBridgeServer:
         finally:
             forwarder.cancel()
             logger.debug("Terminal: WebSocket disconnected for %s", conn_id)
+
+    def _handle_control(self, conn_id: str, message: str) -> None:
+        """A control message from xterm.js, e.g. {"type": "resize", ...}."""
+        try:
+            ctrl = json.loads(message)
+        except ValueError:
+            return
+        if not isinstance(ctrl, dict) or ctrl.get("type") != "resize":
+            return
+        try:
+            cols, rows = int(ctrl.get("cols", 0)), int(ctrl.get("rows", 0))
+        except (TypeError, ValueError):
+            return
+        if 0 < cols <= 1000 and 0 < rows <= 1000:
+            self.resize_session(conn_id, cols, rows)
 
     async def _ssh_to_ws(self, session: TerminalSession):
         loop = asyncio.get_event_loop()
@@ -376,14 +374,3 @@ class TerminalBridgeServer:
         except Exception:
             pass
         logger.debug("Terminal: session %s closed", conn_id)
-
-
-# ---------------------------------------------------------------------------
-# Host-key helpers (shared with sftp_client via host_key_utils)
-# ---------------------------------------------------------------------------
-
-from src.ui.host_key_utils import (
-    is_host_known as _is_host_known,
-    get_server_fingerprint as _get_server_fingerprint,
-    TOFUAcceptPolicy as _TOFUAcceptPolicy,
-)

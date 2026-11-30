@@ -89,6 +89,8 @@ def _mount(monkeypatch, tmp_path, keys, stderr_text=b"", code=None):
                         lambda target, **_kw: type("T", (), {"start": lambda self: None})())
     monkeypatch.setattr(sshfs_controller.time, "sleep", lambda _seconds: None)
     monkeypatch.setattr(sshfs_controller, "detect_remote_os", lambda _host, _port: None)
+    # The host key check before sshfs is covered in test_sshfs_controller.py.
+    monkeypatch.setattr(sshfs_controller, "confirm_host_key", lambda *_a, **_kw: None)
     controller = SSHFSController()
     monkeypatch.setattr(controller, "_stop_mount_process", lambda _letter, _proc: None)
     return controller._mount_direct(conn), seen["cmd"], seen["kwargs"]
