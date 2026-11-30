@@ -12,6 +12,10 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### What changes for you
 
+- **Chinese.** The app now also speaks Simplified Chinese (简体中文) and Traditional Chinese (繁體中文). Choose it on the login screen, in the settings or in the installer.
+- **SSH config file can be skipped when mounting.** If SSHFS-Win refuses your local SSH config with "Bad owner or permissions", turn on "Ignore SSH config file when mounting" in the settings under Mount status. It is off by default and applies from the next mount. Your SSH files stay untouched and host keys are still checked; proxies, host aliases and other entries of the config file do not apply while it is on, so leave it off for connections that need them.
+- **The file browser no longer waits on offline network drives.** Listing the drives of this PC does not touch every drive any more, and folders open with fewer queries per file. Both help most with disconnected network drives and slow mounts.
+- **"Open in Explorer" no longer blocks the app.** Explorer is started directly and opens the mounted drive in its own process.
 - **Your saved passwords are better protected.** Someone who got hold of the app's database file could, for accounts set up with an older version, read the stored SSH passwords without knowing your app password. That is no longer possible: the database is converted when the app starts, and your next login finishes the switch to the stronger protection.
 - **No server is trusted behind your back.** The system information panel, drive mounting and the SSH console used to accept the key of a new server silently, and from then on the terminal did not ask either. Now you are always asked once, with the fingerprint of the key the server really presents, and only that key is saved. A changed key is refused.
 - **Downloads stay in the folder you chose.** A manipulated server could name files so that a download landed somewhere else on your PC, for example in the Windows startup folder. Such files are now skipped, and you are told about them.
@@ -20,8 +24,26 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 - **"Fix ghost drives" only removes SSHFS drives.** It used to disconnect every mapped network drive, SMB shares included.
 - **Pasting into the terminal always arrives.** Pasted text that looked like a certain kind of JSON was silently dropped.
 
+Thanks to cn-maomao for Chinese, the SSH config option and the faster drives in the file browser.
+
 <details>
 <summary>Technical details</summary>
+
+#### Chinese
+
+- New catalogs `zh-cn.json` and `zh-tw.json` with every key. `i18n._normalize_lang()` maps `zh`, `zh-CN`, `zh-SG`, `zh-MY` and `zh-Hans` to `zh-cn`, and `zh-TW`, `zh-HK`, `zh-MO` and `zh-Hant` to `zh-tw`; an explicit script wins over the region (`zh-Hant-CN` is Traditional).
+- The settings dialog takes its language names from `i18n.LANGUAGE_NAMES` instead of a list of its own. The installer offers both variants. `NeoSSHWinManager.spec` keeps Qt's `zh_CN`/`zh_TW` and WebEngine's `zh-CN`/`zh-TW` locale files.
+- The tip about the app's languages names Chinese in every language.
+
+#### Ignoring the SSH config file
+
+- New setting `sshfs_ignore_config` (column `app_settings.sshfs_ignore_config`, default 0, added to existing databases), in the settings page and the settings dialog. `MountWorker` passes it to `SSHFSController.mount()`, which then adds `-F /dev/null` to the `sshfs.exe` call. The host-key options and the `known_hosts` path stay as they are.
+
+#### Drives in the file browser, Explorer
+
+- `_list_drives()` falls back to `GetLogicalDrives()` on Windows when `os.listdrives()` is not available, instead of an `os.path.exists()` on every drive root. `LocalFS.listdir()` uses `DirEntry.stat()` and `DirEntry.is_symlink()` from `os.scandir()`, still with the fallback for broken links and entries that disappear while listing.
+- "Open in Explorer" starts `explorer.exe <drive>:\` with `subprocess.Popen` instead of `os.startfile()`.
+- New tests in `tests/test_chinese_i18n.py`, `tests/test_sshfs_ignore_config.py`, `tests/test_windows_file_loading.py` and `tests/test_explorer_launch.py`; the translation and tip tests cover both Chinese catalogs.
 
 #### Password hash no longer doubles as a key
 

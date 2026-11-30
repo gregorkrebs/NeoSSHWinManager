@@ -15,7 +15,7 @@ from src.config import AppSettings, Connection, PROTOCOL_FTP, PROTOCOL_FTPS
 from src.tips import TIPS, TipContext, eligible, pick_tip
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LANGS = ("en", "de", "es", "nl", "ru", "ar")
+LANGS = ("en", "de", "es", "nl", "ru", "ar", "zh-cn", "zh-tw")
 
 
 def _translations(lang):

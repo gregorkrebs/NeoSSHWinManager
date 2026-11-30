@@ -17,7 +17,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LANGS = ("en", "de", "es", "nl", "ru", "ar")
+LANGS = ("en", "de", "es", "nl", "ru", "ar", "zh-cn", "zh-tw")
 
 # Modules nothing imports any more; they still hold old German texts.
 LEGACY_MODULES = {
@@ -149,7 +149,7 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-@pytest.fixture(params=["en", "es", "ru"])
+@pytest.fixture(params=["en", "es", "ru", "zh-cn", "zh-tw"])
 def lang(request):
     from src.i18n import set_language
     set_language(request.param)

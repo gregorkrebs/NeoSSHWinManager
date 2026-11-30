@@ -293,6 +293,8 @@ begin
   LangCombo.Items.Add('Русский');
   LangCombo.Items.Add('Nederlands');
   LangCombo.Items.Add('العربية');
+  LangCombo.Items.Add('简体中文');
+  LangCombo.Items.Add('繁體中文');
   LangCombo.ItemIndex := 0;
 
   ThemeLabel := TNewStaticText.Create(AppPrefsPage);
@@ -321,6 +323,8 @@ begin
     3: Result := 'ru';
     4: Result := 'nl';
     5: Result := 'ar';
+    6: Result := 'zh-cn';
+    7: Result := 'zh-tw';
   else
     Result := 'en';
   end;

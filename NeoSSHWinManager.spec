@@ -34,14 +34,14 @@ a = Analysis(
 # for ~50 locales we never use. In --onefile mode every one of these bytes is
 # re-extracted to a fresh %TEMP%\_MEI... folder on every single app launch, so
 # trimming this data cuts both the exe size and the startup extraction time.
-_KEEP_QM_LANGS = {'en', 'de'}
+_KEEP_QM_LANGS = {'en', 'de', 'zh_cn', 'zh_tw'}
 
 def _keep_datafile(entry):
     dest = entry[0].replace('\\', '/').lower()
     if dest.endswith('.debug.pak') or dest.endswith('.debug.bin'):
         return False
     if '/qtwebengine_locales/' in dest:
-        return dest.endswith('/en-us.pak') or dest.endswith('/de.pak')
+        return dest.endswith(('/en-us.pak', '/de.pak', '/zh-cn.pak', '/zh-tw.pak'))
     m = re.search(r'/qt(?:_help)?_([a-z]{2}(?:_[a-z]{2})?)\.qm$', dest)
     if m:
         return m.group(1) in _KEEP_QM_LANGS

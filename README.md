@@ -86,7 +86,7 @@ Manage all your SSH servers in one place: mount them as Windows drives with one 
 
 ### Interface
 
-- **Six languages**: English, German, Spanish, Russian, Dutch and Arabic (right-to-left), chosen per user — right on the login screen, too.
+- **Eight languages**: English, German, Spanish, Russian, Dutch, Arabic (right-to-left), Simplified Chinese and Traditional Chinese, chosen per user — right on the login screen, too.
 - **Four themes** — Black, Blue (classic), Gray and Light — with an accent colour of your own and the text colour on it.
 - **Filter the connection list** by name, host or user name as you type.
 - **Groups and templates** to keep many hosts tidy and set up new ones quickly.
@@ -268,7 +268,7 @@ neosshwinmanager/
 │   ├── i18n.py                   # Translation loader, language list
 │   ├── tips.py                   # Tips in the empty overview
 │   ├── help_links.py             # Links into the online documentation
-│   ├── translations/             # en, de, es, ru, nl, ar
+│   ├── translations/             # en, de, es, ru, nl, ar, zh-cn, zh-tw
 │   ├── filebrowser/              # File browser (SFTP / FTP / FTPS)
 │   ├── terminal/                 # Integrated terminal (xterm.js bridge)
 │   └── ui/                       # Main window, dialogs, theme, widgets
@@ -283,6 +283,7 @@ Language is stored per user. To add one:
 2. Add the code to `_SUPPORTED` and its name to `LANGUAGE_NAMES` in `src/i18n.py`.
 3. For a right-to-left language, also add the code to `_RTL` in `src/i18n.py`; the app then mirrors its layout.
 4. Add the code to `LANGS` in `tests/test_ui_translations.py` and `tests/test_tips.py`, so the tests check the new file for missing texts.
+5. Add the language to the app language list of the installer in `installer/NeoSSHWinManager.iss` (`LangCombo` and the code it returns), and keep Qt's and WebEngine's locale files for it in `NeoSSHWinManager.spec`.
 
 Missing keys fall back to English.
 
