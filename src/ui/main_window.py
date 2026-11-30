@@ -21,12 +21,6 @@ import json
 import subprocess
 from urllib.parse import quote
 
-# SECURITY FIX (FINDING-01): imports for named-pipe DACL and IPC rate limiting
-import win32security
-import win32api
-import win32con
-import ntsecuritycon
-
 from src.auth_manager import Session, UserConnectionManager
 from src.sshfs_controller import SSHFSController, _is_safe_label
 from src.config import (
@@ -323,7 +317,12 @@ class MainWindow(FramelessMainWindow):
 
         # Integrated terminal (xterm.js)
         self._bridge_server = None
-        self._terminal_invoker = None   # asks host-key questions for the connect threads
+        # Asks host-key questions for worker threads (terminal connect, SSHFS
+        # mount) on the main thread; also used by confirm_host_key().
+        from src.filebrowser.threads import MainThreadInvoker
+        from src.ui.host_key_utils import set_host_key_prompt
+        self._terminal_invoker = MainThreadInvoker(self)
+        set_host_key_prompt(self._terminal_tofu_callback)
         self._terminal_panels: dict[str, object] = {}       # session_key → TerminalPanel
         self._terminal_conn_tabs: dict[str, list] = {}       # conn_id → [session_key, ...]
         self._terminal_active_tab: dict[str, str] = {}       # conn_id → active session_key
@@ -384,7 +383,8 @@ class MainWindow(FramelessMainWindow):
 
     def _setup_ipc(self):
         import threading
-        self._ipc_pipe_name = r"\\.\pipe\SSHWinManager_IPC_v1"
+        from src.ipc_security import PIPE_NAME
+        self._ipc_pipe_name = PIPE_NAME
         self._ipc_running = True
         self._ipc_thread = threading.Thread(target=self._ipc_listener, daemon=True)
         self._ipc_thread.start()
@@ -407,67 +407,6 @@ class MainWindow(FramelessMainWindow):
             entry["count"] += 1
             _ipc_rate[pid] = entry
             return entry["count"] <= _IPC_MAX_FAILS
-
-        # SECURITY FIX (FINDING-01): Build a SECURITY_ATTRIBUTES struct that
-        # restricts pipe access to the current user only (replaces bare None).
-        def _make_pipe_security_attributes():
-            """Return a SECURITY_ATTRIBUTES ctypes struct granting access only to
-            the current user, or None on failure (falls back to default)."""
-            try:
-                # Get current user SID
-                username = win32api.GetUserNameEx(win32con.NameSamCompatible)
-                sid, _, _ = win32security.LookupAccountName(None, username)
-
-                # Build a DACL with a single ACE: GENERIC_READ | GENERIC_WRITE for current user
-                dacl = win32security.ACL()
-                dacl.AddAccessAllowedAce(
-                    win32security.ACL_REVISION,
-                    ntsecuritycon.GENERIC_READ | ntsecuritycon.GENERIC_WRITE,
-                    sid
-                )
-
-                # Attach the DACL to a new Security Descriptor
-                sd = win32security.SECURITY_DESCRIPTOR()
-                sd.SetSecurityDescriptorDacl(True, dacl, False)
-
-                # Convert SD to a self-relative binary blob and store it so it
-                # stays alive for the lifetime of the pipe handle.
-                sd_bytes = sd.GetSecurityDescriptorDacl()   # keep reference
-
-                # Build a SECURITY_ATTRIBUTES struct pointing to the SD
-                class SECURITY_ATTRIBUTES(ctypes.Structure):
-                    _fields_ = [
-                        ("nLength",              ctypes.c_ulong),
-                        ("lpSecurityDescriptor", ctypes.c_void_p),
-                        ("bInheritHandle",       ctypes.c_bool),
-                    ]
-
-                sa = SECURITY_ATTRIBUTES()
-                sa.nLength = ctypes.sizeof(SECURITY_ATTRIBUTES)
-                # Keep the SD object alive inside sa so GC doesn't collect it
-                sa._sd_obj = sd
-                # Obtain a raw pointer to the SD via win32security
-                raw_sd = win32security.ConvertStringSecurityDescriptorToSecurityDescriptor(
-                    sd.GetSecurityDescriptorSddl(win32security.DACL_SECURITY_INFORMATION),
-                    win32security.SDDL_REVISION_1,
-                )
-                sa._sd_raw = raw_sd
-                # Use the PyHANDLE buffer address as lpSecurityDescriptor
-                import ctypes
-                sa.lpSecurityDescriptor = ctypes.cast(
-                    ctypes.c_char_p(bytes(raw_sd)), ctypes.c_void_p
-                )
-                sa.bInheritHandle = False
-                return sa
-            except Exception as e:
-                logger.warning(f"IPC: SECURITY_ATTRIBUTES konnte nicht erstellt werden: {e} — "
-                               "Pipe wird mit Standard-ACL erstellt (FINDING-01 nicht vollständig gemindert).")
-                return None
-
-        PIPE_ACCESS_DUPLEX    = 0x00000003
-        PIPE_TYPE_MESSAGE     = 0x00000004
-        PIPE_READMODE_MESSAGE = 0x00000002
-        PIPE_WAIT             = 0x00000000
 
         def _read_full_message(pipe_handle):
             """Reads one complete message from a message-mode pipe.
@@ -496,19 +435,40 @@ class MainWindow(FramelessMainWindow):
                 if len(data) > MAX_MESSAGE_BYTES:
                     return None
 
+        from src import ipc_security
+
+        # Owner-only DACL, built once: the pipe carries SSH passwords. Without
+        # it there is no IPC at all — the default DACL is not good enough.
+        try:
+            sa = ipc_security.owner_only_security_attributes()
+        except Exception as e:
+            logger.error(f"IPC: Sicherheitsbeschreibung fehlgeschlagen: {e}")
+            sa = None
+        if sa is None:
+            logger.error("IPC: Pipe wird nicht angelegt (keine Owner-only-DACL) — CLI-Zugriff deaktiviert.")
+            return
+
+        # The very first instance must be ours: if another process already
+        # holds the name, we do not join its pipe (ERROR_ACCESS_DENIED) and
+        # keep retrying until it is gone.
+        first_instance = True
+        squat_logged = False
         while self._ipc_running:
             try:
-                sa = _make_pipe_security_attributes()
-                sa_ptr = ctypes.byref(sa) if sa is not None else None
+                open_mode = ipc_security.SERVER_OPEN_MODE
+                if first_instance:
+                    open_mode |= ipc_security.FILE_FLAG_FIRST_PIPE_INSTANCE
                 pipe = ctypes.windll.kernel32.CreateNamedPipeW(
-                    self._ipc_pipe_name, PIPE_ACCESS_DUPLEX,
-                    PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT,
-                    5, 1048576, 1048576, 5000,
-                    sa_ptr  # SECURITY FIX (FINDING-01): proper DACL instead of None
+                    self._ipc_pipe_name, open_mode, ipc_security.SERVER_PIPE_MODE,
+                    5, 1048576, 1048576, 5000, ctypes.byref(sa),
                 )
                 if pipe == -1:
+                    if first_instance and not squat_logged:
+                        logger.warning("IPC: Pipe-Name ist bereits belegt — warte, bis er frei wird.")
+                        squat_logged = True
                     time.sleep(1)
                     continue
+                first_instance = False
                 ctypes.windll.kernel32.ConnectNamedPipe(pipe, None)
                 if not self._ipc_running:
                     ctypes.windll.kernel32.CloseHandle(pipe)
@@ -548,9 +508,10 @@ class MainWindow(FramelessMainWindow):
                                     # revisiting FINDING-01's original blanket omission). Sending
                                     # it over this pipe is safe in the same way the key_path was
                                     # already considered safe: CreateNamedPipeW above uses
-                                    # _make_pipe_security_attributes(), which restricts the pipe
-                                    # to the current user's SID only, so only this same account's
-                                    # own processes can ever connect; the 64-byte cli_access_key
+                                    # ipc_security.owner_only_security_attributes(), which restricts
+                                    # the pipe to the current user's SID only, so only this same
+                                    # account's own processes can ever connect (and clients check
+                                    # that the server is ours, too); the 64-byte cli_access_key
                                     # is itself a strong bearer secret gating this response; and
                                     # _check_rate() above throttles repeated attempts per PID.
                                     response = {"success": True, "connection": {
@@ -637,6 +598,7 @@ class MainWindow(FramelessMainWindow):
         # Letter a running mount worker mounts on, per conn_id.
         self._mount_targets: dict[str, str] = {}
         self._letter_retry: set[str] = set()   # one automatic retry per mount
+        self._password_retry: set[str] = set()  # key refused, now trying the password
         self._load_active_mounts()
         self._containers: dict[str, object] = {}
 
@@ -2776,6 +2738,20 @@ class MainWindow(FramelessMainWindow):
                 v.addWidget(_hint)
                 v.addSpacing(4)
 
+        # Import (add mode only): take the sites over from FileZilla
+        if not is_edit:
+            v.addWidget(self._section_label(tr("addedit.section.import")))
+            fz_btn = QPushButton(tr("import.fz.button"))
+            fz_btn.setObjectName("secondaryBtn")
+            fz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            fz_btn.clicked.connect(self._import_from_filezilla)
+            v.addWidget(fz_btn)
+            _fz_hint = QLabel(tr("import.fz.hint"))
+            _fz_hint.setObjectName("hintLabel")
+            _fz_hint.setWordWrap(True)
+            v.addWidget(_fz_hint)
+            v.addSpacing(4)
+
         # General
         v.addWidget(self._section_label(tr("addedit.section.general")))
         self._ef_name = QLineEdit(conn.name if is_edit else "")
@@ -4763,6 +4739,44 @@ class MainWindow(FramelessMainWindow):
     def _on_add(self):
         self._open_add_panel()
 
+    def _import_from_filezilla(self):
+        """Add the sites the user picks from FileZilla's Site Manager as connections.
+
+        Names stay unique, and every SFTP site gets a drive letter that is free
+        on the system and not yet given to another host (if there is one).
+        """
+        from src.drive_utils import norm_letter, suggest_free_letter
+        from src.filezilla_import import to_connection, unique_name
+        from src.ui.dialogs.filezilla_import_dialog import FileZillaImportDialog
+
+        dlg = FileZillaImportDialog(self._mgr.get_connections(), self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        sites = dlg.selected()
+        if not sites:
+            return
+        names = {c.name for c in self._mgr.get_all(include_templates=True)}
+        in_use = self._drives_in_use()
+        taken = {norm_letter(c.drive_letter) for c in self._mgr.get_connections() if not c.is_ftp}
+        added = 0
+        for site in sites:
+            name = unique_name(site.name, names)
+            names.add(name)
+            letter = Connection.drive_letter
+            if site.protocol == PROTOCOL_SFTP:
+                letter = (suggest_free_letter(in_use, taken) or suggest_free_letter(in_use)
+                          or Connection.drive_letter)
+                taken.add(norm_letter(letter))
+            try:
+                self._mgr.add(to_connection(site, name, letter))
+                added += 1
+            except Exception as e:
+                logger.error(f"FileZilla import of {site.host} failed: {e}")
+        logger.info(f"FileZilla import: {added} of {len(sites)} sites added")
+        self._close_right_panel_force()
+        self._refresh_list()
+        self._set_status(tr("status.fz_imported", n=added))
+
     def _on_delete(self):
         conn_id = self._panel_conn_id or self._selected_id
         if not conn_id:
@@ -5025,11 +5039,25 @@ class MainWindow(FramelessMainWindow):
                 QTimer.singleShot(0, lambda: self._on_mount(conn_id))
                 return
             self._letter_retry.discard(conn_id)
-            # SSH Key Fallback: Wenn Key fehlschlägt aber Passwort hinterlegt ist
-            if conn and conn.auth_method == "key" and conn.password:
+            # conn is reloaded and still says "key": a failed password retry
+            # must not offer the password again, or the question never ends.
+            password_retry = conn_id in self._password_retry
+            self._password_retry.discard(conn_id)
+            code = getattr(result, "code", "")
+            if code == "sftp_unavailable":
+                # Logged in, so neither the password nor a retry helps.
+                StyledMessageBox.critical(self, tr("mount.failed.title"), f"{name}\n\n{result.message}")
+                self._set_status(tr("status.connect_failed", name=name))
+                self._update_status()
+                self._apply_list_filters()
+                return
+            # SSH Key Fallback: the server refused the key, but a password is stored
+            if (conn and conn.auth_method == "key" and conn.password
+                    and code == "auth_failed" and not password_retry):
                 if self._show_key_fallback_dialog(conn):
                     # Temporär auf Passwort-Auth wechseln und retry
                     conn.auth_method = "password"
+                    self._password_retry.add(conn_id)
                     QTimer.singleShot(500, lambda: self._retry_mount_with_password(conn_id, conn, letter))
                     return
             if self._show_mount_failure_dialog(conn, result.message):
@@ -5051,6 +5079,7 @@ class MainWindow(FramelessMainWindow):
     def _retry_mount_with_password(self, conn_id: str, conn, letter: str):
         """Retry mount with password authentication (on the same letter)."""
         if conn_id in self._workers:
+            self._password_retry.discard(conn_id)
             return
         self._start_mount_worker(conn_id, conn, letter)
 
@@ -5634,11 +5663,13 @@ class MainWindow(FramelessMainWindow):
         if confirm and not self._confirm_quit_with_transfers():
             return
         self._explicit_quit = True
+        # First: a connect or mount thread waiting for a host-key answer gives
+        # up instead of holding up the shutdown below.
+        if self._terminal_invoker:
+            self._terminal_invoker.close()
         self._close_file_browser()
         if unmount:
             self._shutdown_disconnect_all()
-        if self._terminal_invoker:
-            self._terminal_invoker.close()  # a connect thread waiting for an answer gives up
         if self._bridge_server:
             try:
                 self._bridge_server.stop()
@@ -6010,9 +6041,7 @@ class MainWindow(FramelessMainWindow):
 
     def _start_terminal_bridge(self):
         try:
-            from src.filebrowser.threads import MainThreadInvoker
             from src.terminal.bridge_server import TerminalBridgeServer
-            self._terminal_invoker = MainThreadInvoker(self)
             self._bridge_server = TerminalBridgeServer()
             self._bridge_server.host_key_verify_callback = self._terminal_tofu_callback
             self._bridge_server.start()

@@ -8,7 +8,119 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
-## [1.7.2]
+## [Unreleased]
+
+### What changes for you
+
+- **Your saved passwords are better protected.** Someone who got hold of the app's database file could, for accounts set up with an older version, read the stored SSH passwords without knowing your app password. That is no longer possible: the database is converted when the app starts, and your next login finishes the switch to the stronger protection.
+- **No server is trusted behind your back.** The system information panel, drive mounting and the SSH console used to accept the key of a new server silently, and from then on the terminal did not ask either. Now you are always asked once, with the fingerprint of the key the server really presents, and only that key is saved. A changed key is refused.
+- **Downloads stay in the folder you chose.** A manipulated server could name files so that a download landed somewhere else on your PC, for example in the Windows startup folder. Such files are now skipped, and you are told about them.
+- **Files you create on a mounted drive are no longer writable for everyone on the server.**
+- **Updates are only installed when they can be verified.** An installer that cannot be checked against the release's checksum is discarded, and it is checked again right before it starts. An update you had already downloaded with an older version is downloaded once more.
+- **"Fix ghost drives" only removes SSHFS drives.** It used to disconnect every mapped network drive, SMB shares included.
+- **Pasting into the terminal always arrives.** Pasted text that looked like a certain kind of JSON was silently dropped.
+
+<details>
+<summary>Technical details</summary>
+
+#### Password hash no longer doubles as a key
+
+- `users.pw_hash` was `PBKDF2(password, pw_salt)`, the same value `derive_key()` uses to wrap the encryption key while `enc_key_kdf` is `'pbkdf2'`. The new column `users.pw_hash_ver` records the format: version 1 hashes are wrapped as `SHA-256(tag || hash)` at every start (no password needed, so accounts that have not signed in are covered); new hashes are `SHA-256(tag || Argon2id(password, salt))`. The first login re-hashes with a fresh salt and re-wraps the key with Argon2. Backups of the database from before the update keep the old weakness.
+- An unknown user name now costs the same hash as a real one.
+
+#### Host keys
+
+- `host_key_utils.check_host_key()` / `confirm_host_key()` read the key over a paramiko handshake and compare it with `known_hosts` (hashed entries included); `ssh-keygen -F`, `ssh-keyscan` and the silent `ensure_host_known()` are gone. The system information panel asks on the main thread; sshfs and `ssh.exe` with `SSH_ASKPASS` ask through the main window's prompt and then run with `StrictHostKeyChecking=yes`. The interactive `ssh.exe` console uses `StrictHostKeyChecking=ask`.
+- The embedded terminal checks the key inside its own handshake (`HostKeyVerifier`) instead of asking about the key of a separate `ssh-keyscan` connection.
+- Host and user names starting with `-` are refused before they reach `ssh.exe`, PuTTY or `sshfs.exe` (`src/ssh_args.py`).
+
+#### File browser
+
+- Names from the server must be one plain path component (`model.is_safe_local_name()`): no `/`, `\`, `:`, control characters, or names of only dots and spaces. Applies to downloads, folder sync, "open" and "compare".
+- Opening the terminal in a Windows folder whose path contains `$`, a backtick or typographic quotes uses the nearest ancestor without them; PowerShell evaluated `$(...)` in the `cd` line.
+
+#### sshfs
+
+- `create_umask=022` instead of `000`.
+- Host, user and remote path are no longer logged.
+- The purge removes only `net use` connections to `\\sshfs…` instead of `net use * /delete`.
+
+#### Updater
+
+- The SHA-256 check fails closed; the verified hash is stored with the pending update and checked again before the handover. The installer is started only from the updates folder, and only files inside it are ever deleted. Downloads are restricted to https assets of this repository's releases.
+
+#### IPC pipe
+
+- The owner-only security descriptor was passed through a pointer into a temporary object and fell back to the default DACL on errors. It is now built once from the process token as a protected DACL, without which no pipe is created. The first instance uses `FILE_FLAG_FIRST_PIPE_INSTANCE`, remote clients are rejected, and the askpass helper and the CLI check that the pipe server runs under the same account before sending anything (`src/ipc_security.py`).
+
+#### Terminal
+
+- Input travels as binary WebSocket frames; text frames are control messages only. The bridge uses the websockets asyncio server API.
+
+#### Release workflow
+
+- A manual run builds the given tag instead of the branch it was started from; actions are pinned to commit SHAs.
+
+</details>
+
+---
+
+## [1.7.3]
+
+### What changes for you
+
+- **Import your sites from FileZilla.** "Import from FileZilla…" at the top of the form for a new connection reads FileZilla's Site Manager on this computer, or a file you pick, for example a copy from another computer or a FileZilla export. You see every site with its server, protocol and folder and choose which ones to add. FileZilla's folders become groups, SFTP sites get a free drive letter, and sites already in your list start unchecked. Nothing changes in FileZilla.
+  - Stored passwords come along. If FileZilla protects them with a master password, the connection asks for the password when it connects.
+  - SFTP, FTP and FTPS are imported; other protocols of FileZilla Pro, such as S3 or WebDAV, are listed but cannot be imported.
+- **Mounting checks the server's key against your known servers again.** Because of a path mistake, mounting never read the list of known servers (`known_hosts`) that the rest of the app uses. Depending on your Windows account it kept a list of its own or accepted any server key. Now a server whose key has changed is refused when you mount it, and the error window says so.
+- **Servers that accept SSH keys only can be mounted.** For a connection with a password, mounting and the system info now try your SSH keys first (`id_ed25519`, `id_ecdsa` and `id_rsa` in your `.ssh` folder), as the terminal and the file browser always did. Keys with a passphrase are left out.
+- **The error window says why mounting failed**, for example "Permission denied (publickey)", instead of only "code 1".
+- **A clear message when a server does not offer SFTP.** If you are logged in but the server does not start SFTP for that user, the file browser and mounting now say so, show what the server said instead (for example "Please login as the user "ubuntu" rather than the user "root"."), and what to do, instead of "EOF during negotiation" or "code 1". This happens on web hosting without SSH access, for an extra FTP user, or when logging in as root on many cloud servers. A wrong password now shows "Authentication failed" in your language.
+- **Mounting no longer asks for the password over and over.** When the server refuses your SSH key and a password is stored, the app offers to try the password once. If that does not work either, the error window says why.
+
+<details>
+<summary>Technical details</summary>
+
+#### FileZilla import
+
+- `src/filezilla_import.py` parses `%APPDATA%\FileZilla\sitemanager.xml` (or an export, both `<FileZilla3><Servers>`), walking nested `<Folder>` elements; the folder path ("A / B") becomes the connection's group, with commas removed because they separate groups.
+- Protocols: 1 → SFTP; 0 (FTP, TLS if offered) and 4 (explicit TLS) → FTPS with explicit TLS, 0 with a note that plain FTP is the fallback; 3 → FTPS with implicit TLS (port 990 by default); 6 → FTP. Others (HTTP, S3, WebDAV, cloud storage) are listed as not supported. `PasvMode` `MODE_ACTIVE` turns passive mode off.
+- Logon types: anonymous → user `anonymous`; normal with a base64 or plain password → password; a password encrypted with the master password (`encoding="crypt"`), "Ask for password" and "Interactive" → `ask`; key file → `key`, a `.ppk` going to `putty_key_path`, any other key to `key_path`.
+- `RemoteDir` ("1 0 4 home 4 user") is decoded with its length-prefixed segments into `/home/user`, or `C:\Users\me` for DOS paths.
+- `FileZillaImportDialog` lists the sites with a check box each and the remarks above; a site with the same host, port, user and protocol as an existing connection starts unchecked. `MainWindow._import_from_filezilla()` keeps names unique ("Name (2)") and gives SFTP sites a drive letter that is free on the system and not configured for another host.
+- Tests in `tests/test_filezilla_import.py` cover the protocols, logon types, folders, remote paths, files that are not from FileZilla, duplicates and the dialog.
+
+#### Fixed: sshfs never used the user's known_hosts
+
+- sshfs treats a backslash in an `-o` value as an escape and drops it, so `-oUserKnownHostsFile=C:\Users\me\.ssh\known_hosts` became the relative `C:Usersme.sshknown_hosts`, resolved from the SSHFS-Win folder. Running as administrator, ssh kept its own list there (`C:\Program Files\SSHFS-Win\C?Users….sshknown_hosts`). Without write access to that folder it could not save one and, with `StrictHostKeyChecking=accept-new`, accepted any host key on every mount.
+- The path now uses forward slashes, as the `IdentityFile` path already did. Verified against a real server: with wrong keys for it in `known_hosts`, 1.7.2 mounted anyway; 1.7.3 refuses with "REMOTE HOST IDENTIFICATION HAS CHANGED".
+
+#### Fixed: password connections on servers that accept keys only
+
+- The terminal and the file browser log in with paramiko, which tries `~/.ssh/id_*` before the password. sshfs and the system info tried the password only. Both now pass the user's default keys first (`src/ssh_identities.py`: only keys that load without a passphrase, `IdentitiesOnly=yes`, `PreferredAuthentications=publickey,password,keyboard-interactive`). Without such keys the command is unchanged.
+- Verified against Ubuntu 26.04 (OpenSSH 10.2, `PasswordAuthentication no`): a password connection with a wrong password mounted through `id_ed25519`, and the system info showed the server.
+
+#### Improved: the mount error shows sshfs's own message
+
+- sshfs's error output goes to `%TEMP%\NeoSSHWinManager\sshfs-<letter>.log` (a file, not a pipe, because a mount outlives the GUI). When a mount fails, the dialog shows its last lines, and for a changed host key also ssh's headline.
+- New tests in `tests/test_ssh_identities.py`.
+
+#### Improved: a server that logs the user in but does not start SFTP is explained
+
+- `SftpClient.connect()` let paramiko's error from `open_sftp()` through unchanged, so a server that logs the user in and then ends the SFTP channel showed "EOF during negotiation" (or "Channel closed." when `Subsystem sftp` is missing, "Garbage packet received" when a forced command prints text). When the SSH transport is still up after such a failure it now raises `SftpUnavailable`. Before closing, it opens one more SFTP channel and reads for up to 3 seconds what the server writes there instead (`_server_notice()`), such as cloud-init's "Please login as the user "ubuntu" rather than the user "root"." from root's `authorized_keys`. `SftpUnavailable.user_text()` shows that notice, hints and the original error as technical details.
+- Mounting: sshfs only says "remote host has disconnected" in this case. `_mount_direct()` then logs in once more with paramiko (`_sftp_unavailable()`, known hosts only, no questions from the mount thread) and returns `code="sftp_unavailable"` with that explanation; the main window shows it without the password question or a retry. Verified against Ubuntu 26.04 logged in as root with a key: 1.7.2 showed "code 1" and then asked for the password in a loop; 1.7.3 shows the server's notice.
+- Wrong credentials and a connection without any raise `AuthenticationFailed` and `NoCredentials`; the file browser shows the existing translations `sftp.error.auth_failed` and `sftp.error.no_credentials` instead of the English text.
+- `tests/sftp_test_server.py` can refuse the subsystem, close it after the login or print a notice instead; tests in `tests/test_sftp_unavailable.py`.
+
+#### Fixed: the password question after a refused SSH key came back in a loop
+
+- `_on_mount_finished()` changed only the copy of the connection to password auth for the retry, and reloaded the stored one, still on "key", when the retry failed too, so it asked again every time. The question now appears only for `code="auth_failed"` (sshfs reported "Permission denied", or the key file is missing or unreadable) and not after a failed password retry (`_password_retry`); that failure opens the normal error window with sshfs's message. The German question now has its umlauts.
+
+</details>
+
+---
+
+## Version 1.7.2
 
 ### What changes for you
 
