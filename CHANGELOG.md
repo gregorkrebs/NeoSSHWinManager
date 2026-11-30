@@ -12,7 +12,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### What changes for you
 
-- **Chinese.** The app now also speaks Simplified Chinese (简体中文) and Traditional Chinese (繁體中文). Choose it on the login screen, in the settings or in the installer. A Windows set to Chinese picks the matching variant by itself.
+- **Chinese.** The app now also speaks Simplified Chinese (简体中文) and Traditional Chinese (繁體中文). Choose it on the login screen, in the settings or in the installer.
 - **SSH config file can be skipped when mounting.** If SSHFS-Win refuses your local SSH config with "Bad owner or permissions", turn on "Ignore SSH config file when mounting" in the settings under Mount status. It is off by default and applies from the next mount. Your SSH files stay untouched and host keys are still checked; proxies, host aliases and other entries of the config file do not apply while it is on, so leave it off for connections that need them.
 - **The file browser no longer waits on offline network drives.** Listing the drives of this PC does not touch every drive any more, and folders open with fewer queries per file. Both help most with disconnected network drives and slow mounts.
 - **"Open in Explorer" no longer blocks the app.** Explorer is started directly and opens the mounted drive in its own process.
