@@ -1,16 +1,11 @@
 """Dependency-free checks for the opt-in SSHFS config bypass."""
 import ast
-from contextlib import contextmanager
 import json
-import os
 from pathlib import Path
-import sqlite3
-import subprocess
-import threading
-import time
+import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, mock_open, patch
+from unittest.mock import Mock, patch
 
 from src.config import AppSettings, Connection
 
@@ -33,42 +28,50 @@ class IgnoreSshConfigTests(unittest.TestCase):
         self.assertTrue(AppSettings.from_dict(settings.to_dict()).sshfs_ignore_config)
 
     def test_mount_arguments_and_host_key_policy(self):
-        conn = Connection(name="Server", host="example.test", user="alice",
-                          auth_method="key", key_path="C:/keys/id_ed25519")
-        proc = Mock()
-        proc.poll.return_value = 1
-        popen = Mock(return_value=proc)
-        namespace = dict(Connection=Connection, MountResult=lambda *a: a,
-                         os=os, subprocess=subprocess, time=time, threading=threading,
-                         _find_sshfs_exe=lambda: "C:/SSHFS-Win/bin/sshfs.exe",
-                         _drive_letter_in_use=lambda _: False,
-                         looks_like_windows_path=lambda _: False,
-                         detect_remote_os=lambda *a: None,
-                         _is_safe_remote_path=lambda _: True,
-                         _is_safe_label=lambda _: True,
-                         _ssh_host_key_check_option=lambda: "StrictHostKeyChecking=accept-new")
-        direct = extract("src/sshfs_controller.py", "_mount_direct", namespace)
-        controller = Mock()
-        logger_module = SimpleNamespace(logger=Mock())
-        with patch.dict("sys.modules", {"src.app_logger": logger_module}), \
-             patch.object(subprocess, "Popen", popen), \
-             patch.object(threading, "Thread"), \
-             patch.object(os.path, "exists", return_value=True), \
-             patch("builtins.open", mock_open(read_data="private key header\n")):
-            for enabled in (False, True):
-                with self.subTest(enabled=enabled):
-                    if enabled:
-                        direct(controller, conn, ignore_config=True)
-                    else:
-                        direct(controller, conn)
-                    cmd = popen.call_args.args[0]
-                    self.assertEqual("-F" in cmd, enabled)
-                    if enabled:
-                        self.assertEqual(cmd[cmd.index("-F") + 1], "/dev/null")
-                    self.assertIn("-oStrictHostKeyChecking=accept-new", cmd)
-                    self.assertTrue(any(a.startswith("-oUserKnownHostsFile=") for a in cmd))
-                    self.assertIn("-oIdentityFile=C:/keys/id_ed25519", cmd)
-                    self.assertNotIn("-oStrictHostKeyChecking=no", cmd)
+        from src import sshfs_controller
+        # _mount_direct imports it (and paramiko) lazily; load it before
+        # threading.Thread is replaced below.
+        import src.sftp_client  # noqa: F401
+
+        with tempfile.TemporaryDirectory() as tmp:
+            key = Path(tmp, "id_ed25519")
+            key.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\n", encoding="utf-8")
+            key_path = str(key).replace("\\", "/")
+            conn = Connection(name="Server", host="example.test", user="alice",
+                              auth_method="key", key_path=key_path,
+                              remote_path="/home/alice", drive_letter="X:")
+            proc = Mock()
+            proc.poll.return_value = 1
+            proc.returncode = 1
+            popen = Mock(return_value=proc)
+            host_key_checks = []
+            with patch.object(sshfs_controller, "_find_sshfs_exe", return_value="C:/sshfs.exe"), \
+                 patch.object(sshfs_controller, "_drive_letter_in_use", return_value=False), \
+                 patch.object(sshfs_controller, "_sshfs_log_path",
+                              return_value=str(Path(tmp, "sshfs-X.log"))), \
+                 patch.object(sshfs_controller, "detect_remote_os", return_value=None), \
+                 patch.object(sshfs_controller, "confirm_host_key",
+                              side_effect=lambda *a, **kw: host_key_checks.append(a)), \
+                 patch.object(sshfs_controller.subprocess, "Popen", popen), \
+                 patch.object(sshfs_controller.threading, "Thread"), \
+                 patch.object(sshfs_controller.time, "sleep"):
+                controller = sshfs_controller.SSHFSController()
+                with patch.object(controller, "_stop_mount_process"):
+                    for enabled in (False, True):
+                        with self.subTest(enabled=enabled):
+                            if enabled:
+                                controller._mount_direct(conn, ignore_config=True)
+                            else:
+                                controller._mount_direct(conn)
+                            cmd = popen.call_args.args[0]
+                            self.assertEqual("-F" in cmd, enabled)
+                            if enabled:
+                                self.assertEqual(cmd[cmd.index("-F") + 1], "/dev/null")
+                            # The config bypass leaves the host key policy alone.
+                            self.assertIn("-oStrictHostKeyChecking=yes", cmd)
+                            self.assertTrue(any(a.startswith("-oUserKnownHostsFile=") for a in cmd))
+                            self.assertIn(f"-oIdentityFile={key_path}", cmd)
+            self.assertEqual(len(host_key_checks), 2)
 
     def test_mount_and_worker_forward_option(self):
         mount = extract("src/sshfs_controller.py", "mount",
@@ -85,36 +88,44 @@ class IgnoreSshConfigTests(unittest.TestCase):
             worker.conn, disable_cache=False, ignore_config=True)
 
     def test_database_migration_and_upsert(self):
-        # In-memory database only: never open or change a user's database/ACLs.
-        db = sqlite3.connect(":memory:")
-        self.addCleanup(db.close)
-        db.row_factory = sqlite3.Row
+        # A database in a temporary folder only: never open or change a user's
+        # database or its ACLs.
+        from src import auth_manager, database
 
-        @contextmanager
+        opened = []
+        real_get_connection = database.get_connection
+
         def get_connection():
-            yield db
+            conn = real_get_connection()
+            opened.append(conn)
+            return conn
 
-        namespace = dict(get_db_path=lambda: Path("unused.sqlite"),
-                         _set_secure_permissions=Mock(), get_connection=get_connection,
-                         _db_logger=Mock(), AppSettings=AppSettings)
-        init_db = extract("src/database.py", "init_db", namespace)
-        init_db()
-        db.execute("INSERT INTO users (id, username, pw_hash, pw_salt, enc_key_enc, enc_key_iv) "
-                   "VALUES ('test', 'test', '', '', '', '')")
-        db.execute("INSERT INTO app_settings (user_id) VALUES ('test')")
-        # Emulate an old installation and verify migration preserves its row.
-        db.execute("ALTER TABLE app_settings DROP COLUMN sshfs_ignore_config")
-        init_db()
-        manager = SimpleNamespace(_user=SimpleNamespace(id="test"))
-        load = extract("src/auth_manager.py", "get_settings", namespace)
-        save = extract("src/auth_manager.py", "save_settings", namespace)
-        self.assertFalse(load(manager).sshfs_ignore_config)
-        for enabled in (True, False):
-            save(manager, AppSettings(sshfs_ignore_config=enabled))
-            self.assertEqual(load(manager).sshfs_ignore_config, enabled)
-        db.execute("DELETE FROM app_settings")
-        save(manager, AppSettings(sshfs_ignore_config=True))
-        self.assertTrue(load(manager).sshfs_ignore_config)
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp, "neo.sqlite")
+            with patch.object(database, "get_db_path", return_value=db_path), \
+                 patch.object(database, "_set_secure_permissions"), \
+                 patch.object(database, "get_connection", get_connection), \
+                 patch.object(auth_manager, "get_connection", get_connection):
+                database.init_db()
+                with database.get_connection() as db:
+                    db.execute("INSERT INTO users (id, username, pw_hash, pw_salt, enc_key_enc, enc_key_iv) "
+                               "VALUES ('test', 'test', '', '', '', '')")
+                    db.execute("INSERT INTO app_settings (user_id) VALUES ('test')")
+                    # Emulate an old installation; the migration keeps its row.
+                    db.execute("ALTER TABLE app_settings DROP COLUMN sshfs_ignore_config")
+                database.init_db()
+                manager = auth_manager.UserConnectionManager(SimpleNamespace(id="test"))
+                self.assertFalse(manager.get_settings().sshfs_ignore_config)
+                for enabled in (True, False):
+                    manager.save_settings(AppSettings(sshfs_ignore_config=enabled))
+                    self.assertEqual(manager.get_settings().sshfs_ignore_config, enabled)
+                with database.get_connection() as db:
+                    db.execute("DELETE FROM app_settings")
+                manager.save_settings(AppSettings(sshfs_ignore_config=True))
+                self.assertTrue(manager.get_settings().sshfs_ignore_config)
+            # Windows cannot remove the folder while a connection holds the file.
+            for conn in opened:
+                conn.close()
 
     def test_translations_and_settings_ui_wiring(self):
         for path in (ROOT / "src/translations").glob("*.json"):

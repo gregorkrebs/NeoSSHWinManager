@@ -43,10 +43,17 @@ class _CapturedThread:
 
 
 @pytest.fixture(autouse=True)
+def _sshfs_log_in_tmp(monkeypatch, tmp_path):
+    monkeypatch.setattr(sshfs_controller, "_sshfs_log_path", lambda letter: str(tmp_path / f"sshfs-{letter}.log"))
+
+
+@pytest.fixture(autouse=True)
 def _no_banner_probe(monkeypatch):
     # _mount_direct reads the SSH banner of the host for "/" mounts; keep the
     # tests off the network. Tests that need a Windows server override this.
     monkeypatch.setattr(sshfs_controller, "detect_remote_os", lambda _host, _port: None)
+    # The host-key check before the mount connects as well (tested below).
+    monkeypatch.setattr(sshfs_controller, "confirm_host_key", lambda *_a, **_k: None)
 
 
 def test_find_sshfs_pid_matches_mount_argument_exactly(monkeypatch):
@@ -99,6 +106,8 @@ def test_direct_mount_uses_parent_independent_stdio_and_stable_drive(
     monkeypatch.setattr(sshfs_controller.subprocess, "Popen", popen)
     monkeypatch.setattr(sshfs_controller.threading, "Thread", _CapturedThread)
     monkeypatch.setattr(sshfs_controller.time, "sleep", lambda _seconds: None)
+    log_path = str(tmp_path / "sshfs-X.log")
+    monkeypatch.setattr(sshfs_controller, "_sshfs_log_path", lambda _letter: log_path)
 
     controller = SSHFSController()
     result = controller._mount_direct(conn, ignore_config=ignore_config)
@@ -114,8 +123,13 @@ def test_direct_mount_uses_parent_independent_stdio_and_stable_drive(
     assert "-oStrictHostKeyChecking=no" not in cmd
     assert "-odebug" not in cmd
     assert "-ologlevel=debug1" not in cmd
+    # sshfs drops backslashes in -o values: the paths must use forward slashes
+    known_hosts = next(c for c in cmd if c.startswith("-oUserKnownHostsFile="))
+    assert "\\" not in known_hosts and known_hosts.endswith("/.ssh/known_hosts")
+    assert "\\" not in next(c for c in cmd if c.startswith("-oIdentityFile="))
     assert popen.call_args.kwargs["stdout"] is sshfs_controller.subprocess.DEVNULL
-    assert popen.call_args.kwargs["stderr"] is sshfs_controller.subprocess.DEVNULL
+    # no PIPE (sshfs outlives the GUI): its error output goes to a file
+    assert popen.call_args.kwargs["stderr"].name == log_path
     assert controller._get_mount_process("X:") is proc
 
     _CapturedThread.created[0].target()
@@ -437,3 +451,45 @@ def test_mount_of_windows_root_uses_home(monkeypatch, tmp_path):
 def test_mount_of_linux_root_stays_root(monkeypatch, tmp_path):
     spec = _mounted_remote_spec(monkeypatch, tmp_path, "/", server_os=None)
     assert spec == "alice@example.test:/"
+
+
+def test_mount_requires_a_trusted_host_key_and_strict_checking(monkeypatch, tmp_path):
+    from src.sftp_client import HostKeyRejected
+    key_path = tmp_path / "id_ed25519"
+    key_path.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\n", encoding="utf-8")
+    conn = Connection(name="Server", host="example.test", user="alice", auth_method="key",
+                      key_path=str(key_path), drive_letter="X:")
+    popen = Mock()
+    monkeypatch.setattr(sshfs_controller, "_find_sshfs_exe", lambda: r"C:\sshfs.exe")
+    monkeypatch.setattr(sshfs_controller, "_drive_letter_in_use", lambda _letter: False)
+    monkeypatch.setattr(sshfs_controller.subprocess, "Popen", popen)
+
+    def rejected(host, port, **_kw):
+        raise HostKeyRejected(host, "SHA256:x")
+    monkeypatch.setattr(sshfs_controller, "confirm_host_key", rejected)
+
+    result = SSHFSController()._mount_direct(conn)
+    assert result.success is False
+    popen.assert_not_called()
+
+
+def test_mount_command_trusts_known_keys_only_and_keeps_new_files_private(monkeypatch, tmp_path):
+    key_path = tmp_path / "id_ed25519"
+    key_path.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\n", encoding="utf-8")
+    conn = Connection(name="Server", host="example.test", user="alice", auth_method="key",
+                      key_path=str(key_path), drive_letter="X:")
+    checked = []
+    monkeypatch.setattr(sshfs_controller, "confirm_host_key",
+                        lambda host, port, **_kw: checked.append((host, port)))
+    popen = Mock(side_effect=RuntimeError("stop before the process"))
+    monkeypatch.setattr(sshfs_controller, "_find_sshfs_exe", lambda: r"C:\sshfs.exe")
+    monkeypatch.setattr(sshfs_controller, "_drive_letter_in_use", lambda _letter: False)
+    monkeypatch.setattr(sshfs_controller.subprocess, "Popen", popen)
+
+    SSHFSController()._mount_direct(conn)
+
+    assert checked == [("example.test", 22)]
+    cmd = popen.call_args.args[0]
+    assert "-oStrictHostKeyChecking=yes" in cmd
+    assert "-ocreate_umask=022" in cmd
+    assert not any("accept-new" in a for a in cmd)
