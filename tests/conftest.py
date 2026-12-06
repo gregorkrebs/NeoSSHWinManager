@@ -4,7 +4,7 @@ The app keeps its database, config and update downloads in
 %APPDATA%\\SSHWinManager. Tests that call init_db() or AuthManager without a
 tmp_path of their own used to work on that real folder: they wrote login
 attempts into the developer's database and ran the database migrations of the
-code under test on it. After the password hash change of 1.7.3 that left the
+code under test on it. After the password hash change of 1.8.0 that left the
 installed 1.7.2 unable to sign in automatically in single-user mode.
 
 APPDATA is pointed at a throwaway folder here, before pytest imports any test
