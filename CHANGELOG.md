@@ -83,6 +83,10 @@ Thanks to cn-maomao for Chinese, the SSH config option and the faster drives in 
 
 - A manual run builds the given tag instead of the branch it was started from; actions are pinned to commit SHAs.
 
+#### Tests no longer touch the real app data
+
+- `tests/conftest.py` points `APPDATA` at a throwaway folder for the whole run. `TestWindowsACL.test_init_db_sets_acl_on_new_database` and `TestBruteForceProtection` used to work on the developer's own `%APPDATA%\SSHWinManager\data.db`: they left login attempts in it and ran the migrations of the code under test, which made an installed 1.7.2 refuse the automatic single-user login. `tests/test_app_data_isolation.py` fails if the suite ever reaches the real folder again.
+
 </details>
 
 ---
