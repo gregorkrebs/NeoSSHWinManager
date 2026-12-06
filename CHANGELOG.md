@@ -8,10 +8,22 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
-## [Unreleased]
+## [1.8.0]
+
+This version also brings everything that was planned for 1.7.3, which was never released. It has new features, among them the import from FileZilla and Chinese, so the middle number goes up.
+
+**No way back after the update.** The update converts the app's database so that your saved passwords are better protected. An older version (1.7.x or earlier) can no longer sign you in afterwards, so do not reinstall one over 1.8.0.
 
 ### What changes for you
 
+- **Import your sites from FileZilla.** "Import from FileZilla…" at the top of the form for a new connection reads FileZilla's Site Manager on this computer, or a file you pick, for example a copy from another computer or a FileZilla export. You see every site with its server, protocol and folder and choose which ones to add. FileZilla's folders become groups, SFTP sites get a free drive letter, and sites already in your list start unchecked. Nothing changes in FileZilla.
+  - Stored passwords come along. If FileZilla protects them with a master password, the connection asks for the password when it connects.
+  - SFTP, FTP and FTPS are imported; other protocols of FileZilla Pro, such as S3 or WebDAV, are listed but cannot be imported.
+- **Mounting checks the server's key against your known servers again.** Because of a path mistake, mounting never read the list of known servers (`known_hosts`) that the rest of the app uses. Depending on your Windows account it kept a list of its own or accepted any server key. Now a server whose key has changed is refused when you mount it, and the error window says so.
+- **Servers that accept SSH keys only can be mounted.** For a connection with a password, mounting and the system info now try your SSH keys first (`id_ed25519`, `id_ecdsa` and `id_rsa` in your `.ssh` folder), as the terminal and the file browser always did. Keys with a passphrase are left out.
+- **The error window says why mounting failed**, for example "Permission denied (publickey)", instead of only "code 1".
+- **A clear message when a server does not offer SFTP.** If you are logged in but the server does not start SFTP for that user, the file browser and mounting now say so, show what the server said instead (for example "Please login as the user "ubuntu" rather than the user "root"."), and what to do, instead of "EOF during negotiation" or "code 1". This happens on web hosting without SSH access, for an extra FTP user, or when logging in as root on many cloud servers. A wrong password now shows "Authentication failed" in your language.
+- **Mounting no longer asks for the password over and over.** When the server refuses your SSH key and a password is stored, the app offers to try the password once. If that does not work either, the error window says why.
 - **Chinese.** The app now also speaks Simplified Chinese (简体中文) and Traditional Chinese (繁體中文). Choose it on the login screen, in the settings or in the installer.
 - **SSH config file can be skipped when mounting.** If SSHFS-Win refuses your local SSH config with "Bad owner or permissions", turn on "Ignore SSH config file when mounting" in the settings under Mount status. It is off by default and applies from the next mount. Your SSH files stay untouched and host keys are still checked; proxies, host aliases and other entries of the config file do not apply while it is on, so leave it off for connections that need them.
 - **The file browser no longer waits on offline network drives.** Listing the drives of this PC does not touch every drive any more, and folders open with fewer queries per file. Both help most with disconnected network drives and slow mounts.
@@ -83,25 +95,9 @@ Thanks to cn-maomao for Chinese, the SSH config option and the faster drives in 
 
 - A manual run builds the given tag instead of the branch it was started from; actions are pinned to commit SHAs.
 
-</details>
+#### Tests no longer touch the real app data
 
----
-
-## [1.7.3]
-
-### What changes for you
-
-- **Import your sites from FileZilla.** "Import from FileZilla…" at the top of the form for a new connection reads FileZilla's Site Manager on this computer, or a file you pick, for example a copy from another computer or a FileZilla export. You see every site with its server, protocol and folder and choose which ones to add. FileZilla's folders become groups, SFTP sites get a free drive letter, and sites already in your list start unchecked. Nothing changes in FileZilla.
-  - Stored passwords come along. If FileZilla protects them with a master password, the connection asks for the password when it connects.
-  - SFTP, FTP and FTPS are imported; other protocols of FileZilla Pro, such as S3 or WebDAV, are listed but cannot be imported.
-- **Mounting checks the server's key against your known servers again.** Because of a path mistake, mounting never read the list of known servers (`known_hosts`) that the rest of the app uses. Depending on your Windows account it kept a list of its own or accepted any server key. Now a server whose key has changed is refused when you mount it, and the error window says so.
-- **Servers that accept SSH keys only can be mounted.** For a connection with a password, mounting and the system info now try your SSH keys first (`id_ed25519`, `id_ecdsa` and `id_rsa` in your `.ssh` folder), as the terminal and the file browser always did. Keys with a passphrase are left out.
-- **The error window says why mounting failed**, for example "Permission denied (publickey)", instead of only "code 1".
-- **A clear message when a server does not offer SFTP.** If you are logged in but the server does not start SFTP for that user, the file browser and mounting now say so, show what the server said instead (for example "Please login as the user "ubuntu" rather than the user "root"."), and what to do, instead of "EOF during negotiation" or "code 1". This happens on web hosting without SSH access, for an extra FTP user, or when logging in as root on many cloud servers. A wrong password now shows "Authentication failed" in your language.
-- **Mounting no longer asks for the password over and over.** When the server refuses your SSH key and a password is stored, the app offers to try the password once. If that does not work either, the error window says why.
-
-<details>
-<summary>Technical details</summary>
+- `tests/conftest.py` points `APPDATA` at a throwaway folder for the whole run. `TestWindowsACL.test_init_db_sets_acl_on_new_database` and `TestBruteForceProtection` used to work on the developer's own `%APPDATA%\SSHWinManager\data.db`: they left login attempts in it and ran the migrations of the code under test, which made an installed 1.7.2 refuse the automatic single-user login. `tests/test_app_data_isolation.py` fails if the suite ever reaches the real folder again.
 
 #### FileZilla import
 
@@ -115,12 +111,14 @@ Thanks to cn-maomao for Chinese, the SSH config option and the faster drives in 
 #### Fixed: sshfs never used the user's known_hosts
 
 - sshfs treats a backslash in an `-o` value as an escape and drops it, so `-oUserKnownHostsFile=C:\Users\me\.ssh\known_hosts` became the relative `C:Usersme.sshknown_hosts`, resolved from the SSHFS-Win folder. Running as administrator, ssh kept its own list there (`C:\Program Files\SSHFS-Win\C?Users….sshknown_hosts`). Without write access to that folder it could not save one and, with `StrictHostKeyChecking=accept-new`, accepted any host key on every mount.
-- The path now uses forward slashes, as the `IdentityFile` path already did. Verified against a real server: with wrong keys for it in `known_hosts`, 1.7.2 mounted anyway; 1.7.3 refuses with "REMOTE HOST IDENTIFICATION HAS CHANGED".
+- The path now uses forward slashes, as the `IdentityFile` path already did. Verified against a real server: with wrong keys for it in `known_hosts`, 1.7.2 mounted anyway; 1.8.0 refuses with "REMOTE HOST IDENTIFICATION HAS CHANGED".
+- sshfs runs with `-oCheckHostIP=no`. The ssh of SSHFS-Win (OpenSSH 8.4) also compares the key stored for the server's IP address and, under strict checking, refused a server whose IP had a key of another type in `known_hosts` ("the ED25519 host key for … differs from the key for the IP address", "Host key verification failed"). `confirm_host_key()` checks the key for the host name before sshfs starts; OpenSSH turned this check off by default in 8.5.
 
 #### Fixed: password connections on servers that accept keys only
 
 - The terminal and the file browser log in with paramiko, which tries `~/.ssh/id_*` before the password. sshfs and the system info tried the password only. Both now pass the user's default keys first (`src/ssh_identities.py`: only keys that load without a passphrase, `IdentitiesOnly=yes`, `PreferredAuthentications=publickey,password,keyboard-interactive`). Without such keys the command is unchanged.
 - Verified against Ubuntu 26.04 (OpenSSH 10.2, `PasswordAuthentication no`): a password connection with a wrong password mounted through `id_ed25519`, and the system info showed the server.
+- sshfs splits `-o` at commas like FUSE, so `-oPreferredAuthentications=publickey,password,keyboard-interactive` reached ssh as `PreferredAuthentications=publickey`: with default keys present, no password connection could be mounted unless a key was accepted. `_sshfs_opt()` escapes commas as `\,` in `PreferredAuthentications`, `IdentityFile` and `UserKnownHostsFile`. Verified against two servers that want the password: both keys are offered, then the password, and the drive mounts.
 
 #### Improved: the mount error shows sshfs's own message
 
@@ -130,7 +128,7 @@ Thanks to cn-maomao for Chinese, the SSH config option and the faster drives in 
 #### Improved: a server that logs the user in but does not start SFTP is explained
 
 - `SftpClient.connect()` let paramiko's error from `open_sftp()` through unchanged, so a server that logs the user in and then ends the SFTP channel showed "EOF during negotiation" (or "Channel closed." when `Subsystem sftp` is missing, "Garbage packet received" when a forced command prints text). When the SSH transport is still up after such a failure it now raises `SftpUnavailable`. Before closing, it opens one more SFTP channel and reads for up to 3 seconds what the server writes there instead (`_server_notice()`), such as cloud-init's "Please login as the user "ubuntu" rather than the user "root"." from root's `authorized_keys`. `SftpUnavailable.user_text()` shows that notice, hints and the original error as technical details.
-- Mounting: sshfs only says "remote host has disconnected" in this case. `_mount_direct()` then logs in once more with paramiko (`_sftp_unavailable()`, known hosts only, no questions from the mount thread) and returns `code="sftp_unavailable"` with that explanation; the main window shows it without the password question or a retry. Verified against Ubuntu 26.04 logged in as root with a key: 1.7.2 showed "code 1" and then asked for the password in a loop; 1.7.3 shows the server's notice.
+- Mounting: sshfs only says "remote host has disconnected" in this case. `_mount_direct()` then logs in once more with paramiko (`_sftp_unavailable()`, known hosts only, no questions from the mount thread) and returns `code="sftp_unavailable"` with that explanation; the main window shows it without the password question or a retry. Verified against Ubuntu 26.04 logged in as root with a key: 1.7.2 showed "code 1" and then asked for the password in a loop; 1.8.0 shows the server's notice.
 - Wrong credentials and a connection without any raise `AuthenticationFailed` and `NoCredentials`; the file browser shows the existing translations `sftp.error.auth_failed` and `sftp.error.no_credentials` instead of the English text.
 - `tests/sftp_test_server.py` can refuse the subsystem, close it after the login or print a notice instead; tests in `tests/test_sftp_unavailable.py`.
 
@@ -142,7 +140,7 @@ Thanks to cn-maomao for Chinese, the SSH config option and the faster drives in 
 
 ---
 
-## Version 1.7.2
+## [1.7.2]
 
 ### What changes for you
 

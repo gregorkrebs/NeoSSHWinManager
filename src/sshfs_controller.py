@@ -155,6 +155,20 @@ def _ssh_host_key_check_option() -> str:
     return "StrictHostKeyChecking=yes"
 
 
+def _sshfs_opt(name: str, value: str) -> str:
+    """
+    One "-oName=value" argument for sshfs.exe with the commas escaped.
+
+    sshfs parses -o like FUSE: a comma separates options, so
+    "-oPreferredAuthentications=publickey,password" reached ssh as
+    "PreferredAuthentications=publickey" and the password was never tried.
+    A backslash escapes the comma (and sshfs drops it), so ssh gets the whole
+    list. Paths already use forward slashes, so no other backslash is left.
+    """
+    escaped = value.replace(",", "\\,")
+    return f"-o{name}={escaped}"
+
+
 def _redact_remote(cmd: list[str], remote: str) -> str:
     """The sshfs command line for the log, without user, host and path."""
     return " ".join("<remote>" if a == remote else a for a in cmd)
@@ -402,7 +416,13 @@ class SSHFSController:
             f"-ovolname={safe_name}",
             "-f",
             f"-o{_ssh_host_key_check_option()}",
-            f"-oUserKnownHostsFile={sshfs_known_hosts}",
+            # The ssh of SSHFS-Win (OpenSSH 8.4) also compares the key stored
+            # for the server's IP address and, with strict checking, refuses
+            # when it differs, even if it is only another key type of the
+            # same server. confirm_host_key() above has checked the key for
+            # the host name; OpenSSH turned this check off by default in 8.5.
+            "-oCheckHostIP=no",
+            _sshfs_opt("UserKnownHostsFile", sshfs_known_hosts),
             "-oreconnect",
             "-oServerAliveInterval=15",
             "-oServerAliveCountMax=3",
@@ -510,7 +530,7 @@ class SSHFSController:
                 logger.error(f"Error reading key file: {e}")
                 return MountResult(False, f"Fehler beim Lesen des SSH-Keys: {e}", "auth_failed")
 
-            cmd.append(f"-oIdentityFile={key_path}")
+            cmd.append(_sshfs_opt("IdentityFile", key_path))
             cmd.append("-oBatchMode=yes")
             cmd.append("-oPreferredAuthentications=publickey")
             logger.info(f"Using SSH key: {key_path}")
@@ -521,12 +541,14 @@ class SSHFSController:
             keys = default_identity_files()
             for key in keys:
                 key = key.replace("\\", "/")
-                cmd.append(f"-oIdentityFile={key}")
+                cmd.append(_sshfs_opt("IdentityFile", key))
             if keys:
                 cmd.append("-oIdentitiesOnly=yes")
-                cmd.append("-oPreferredAuthentications=publickey,password,keyboard-interactive")
+                cmd.append(_sshfs_opt("PreferredAuthentications",
+                                      "publickey,password,keyboard-interactive"))
             else:
-                cmd.append("-oPreferredAuthentications=password,keyboard-interactive")
+                cmd.append(_sshfs_opt("PreferredAuthentications",
+                                      "password,keyboard-interactive"))
             cmd.append("-opassword_stdin")
             logger.info("Using password authentication"
                         + (f", default keys first: {', '.join(os.path.basename(k) for k in keys)}" if keys else ""))

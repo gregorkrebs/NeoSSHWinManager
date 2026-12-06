@@ -36,24 +36,43 @@ def test_notes_between_only_the_newest_version():
     assert notes.startswith("## Version 1.6.1") and "Version 1.6.0" not in notes
 
 
-@pytest.mark.parametrize("installed", ["1.6.1", "1.7.0", "1.7.1", "1.7.2"])
-def test_update_to_1_7_3_shows_the_notes_of_every_1_7_version(installed):
-    # The headings of 1.7.2, 1.7.1 and 1.7.0 have no brackets: their notes are
-    # part of the 1.7.3 section, so every update to 1.7.3 shows all four, once each.
+_NOTES_1_8_0 = (
+    "No way back after the update.",
+    "Import your sites from FileZilla.",
+    "Mounting checks the server's key against your known servers again.",
+    "A clear message when a server does not offer SFTP.",
+    "Chinese.",
+    "Your saved passwords are better protected.",
+    "No server is trusted behind your back.",
+)
+
+
+def test_update_from_1_7_2_to_1_8_0_shows_only_what_is_new():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    notes = updater.notes_between(changelog, installed, "1.7.3")
-    assert notes.startswith("## Version 1.7.3\n")
-    order = [notes.index(f"## Version {v}\n") for v in ("1.7.3", "1.7.2", "1.7.1", "1.7.0")]
+    notes = updater.notes_between(changelog, "1.7.2", "1.8.0")
+    assert notes.startswith("## Version 1.8.0\n")
+    for item in _NOTES_1_8_0:
+        assert notes.count(item) == 1
+    # 1.7.3 was never released; its notes are part of 1.8.0.
+    assert "1.7.3" not in notes.split("\n", 1)[0]
+    assert "## Version 1.7" not in notes
+    assert "<details>" not in notes and "Technical details" not in notes
+
+
+@pytest.mark.parametrize("installed", ["1.6.1", "1.7.0", "1.7.1"])
+def test_update_to_1_8_0_also_shows_the_1_7_versions(installed):
+    # 1.7.2 carries the brackets of the 1.7 series; 1.7.1 and 1.7.0 have none
+    # and belong to its section, so they show once each, after 1.8.0.
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = updater.notes_between(changelog, installed, "1.8.0")
+    assert notes.startswith("## Version 1.8.0\n")
+    order = [notes.index(f"## Version {v}\n") for v in ("1.8.0", "1.7.2", "1.7.1", "1.7.0")]
     assert order == sorted(order)
-    for v in ("1.7.3", "1.7.2", "1.7.1", "1.7.0"):
+    for v in ("1.8.0", "1.7.2", "1.7.1", "1.7.0"):
         assert notes.count(f"## Version {v}") == 1
-    for item in ("Import your sites from FileZilla.",
-                 "Mounting checks the server's key against your known servers again.",
-                 "A clear message when a server does not offer SFTP.",
-                 "Mounting no longer asks for the password over and over.",
-                 "New servers work in the terminal straight away.",
-                 "The app starts again on its own after an update.",
-                 "Start right away, no account to set up."):
+    for item in _NOTES_1_8_0 + ("New servers work in the terminal straight away.",
+                                "The app starts again on its own after an update.",
+                                "Start right away, no account to set up."):
         assert notes.count(item) == 1
     assert "Version 1.6.1" not in notes
     assert "2026-" not in notes

@@ -102,14 +102,33 @@ def test_mount_with_a_password_tries_the_default_keys_first(monkeypatch, tmp_pat
     assert "-oIdentityFile=C:/Users/alice/.ssh/id_ed25519" in cmd
     assert "-oIdentityFile=C:/Users/alice/.ssh/id_rsa" in cmd
     assert "-oIdentitiesOnly=yes" in cmd
-    assert "-oPreferredAuthentications=publickey,password,keyboard-interactive" in cmd
+    # sshfs splits -o at commas: unescaped, ssh got "publickey" only and the
+    # password was never tried.
+    assert r"-oPreferredAuthentications=publickey\,password\,keyboard-interactive" in cmd
     assert "-opassword_stdin" in cmd
 
 
 def test_mount_with_a_password_and_no_default_keys_is_unchanged(monkeypatch, tmp_path):
     _result, cmd, _kwargs = _mount(monkeypatch, tmp_path, [], code=1)
     assert not any(c.startswith("-oIdentityFile=") or c == "-oIdentitiesOnly=yes" for c in cmd)
-    assert "-oPreferredAuthentications=password,keyboard-interactive" in cmd
+    assert r"-oPreferredAuthentications=password\,keyboard-interactive" in cmd
+
+
+def test_no_sshfs_option_value_carries_an_unescaped_comma(monkeypatch, tmp_path):
+    keys = [r"C:\Users\Max, Muster\.ssh\id_ed25519"]
+    _result, cmd, _kwargs = _mount(monkeypatch, tmp_path, keys, code=1)
+    for arg in cmd:
+        if arg.startswith("-o"):
+            assert "," not in arg.replace("\\,", ""), arg
+    assert r"-oIdentityFile=C:/Users/Max\, Muster/.ssh/id_ed25519" in cmd
+
+
+def test_mount_does_not_compare_the_key_stored_for_the_ip(monkeypatch, tmp_path):
+    # OpenSSH 8.4 in SSHFS-Win refused a server whose IP had a key of another
+    # type in known_hosts; the host name's key is checked before sshfs starts.
+    _result, cmd, _kwargs = _mount(monkeypatch, tmp_path, [], code=1)
+    assert "-oCheckHostIP=no" in cmd
+    assert "-oStrictHostKeyChecking=yes" in cmd
 
 
 def test_failed_mount_shows_what_sshfs_said(monkeypatch, tmp_path):
