@@ -120,11 +120,13 @@ Thanks to cn-maomao for Chinese, the SSH config option and the faster drives in 
 
 - sshfs treats a backslash in an `-o` value as an escape and drops it, so `-oUserKnownHostsFile=C:\Users\me\.ssh\known_hosts` became the relative `C:Usersme.sshknown_hosts`, resolved from the SSHFS-Win folder. Running as administrator, ssh kept its own list there (`C:\Program Files\SSHFS-Win\C?Users….sshknown_hosts`). Without write access to that folder it could not save one and, with `StrictHostKeyChecking=accept-new`, accepted any host key on every mount.
 - The path now uses forward slashes, as the `IdentityFile` path already did. Verified against a real server: with wrong keys for it in `known_hosts`, 1.7.2 mounted anyway; 1.7.3 refuses with "REMOTE HOST IDENTIFICATION HAS CHANGED".
+- sshfs runs with `-oCheckHostIP=no`. The ssh of SSHFS-Win (OpenSSH 8.4) also compares the key stored for the server's IP address and, under strict checking, refused a server whose IP had a key of another type in `known_hosts` ("the ED25519 host key for … differs from the key for the IP address", "Host key verification failed"). `confirm_host_key()` checks the key for the host name before sshfs starts; OpenSSH turned this check off by default in 8.5.
 
 #### Fixed: password connections on servers that accept keys only
 
 - The terminal and the file browser log in with paramiko, which tries `~/.ssh/id_*` before the password. sshfs and the system info tried the password only. Both now pass the user's default keys first (`src/ssh_identities.py`: only keys that load without a passphrase, `IdentitiesOnly=yes`, `PreferredAuthentications=publickey,password,keyboard-interactive`). Without such keys the command is unchanged.
 - Verified against Ubuntu 26.04 (OpenSSH 10.2, `PasswordAuthentication no`): a password connection with a wrong password mounted through `id_ed25519`, and the system info showed the server.
+- sshfs splits `-o` at commas like FUSE, so `-oPreferredAuthentications=publickey,password,keyboard-interactive` reached ssh as `PreferredAuthentications=publickey`: with default keys present, no password connection could be mounted unless a key was accepted. `_sshfs_opt()` escapes commas as `\,` in `PreferredAuthentications`, `IdentityFile` and `UserKnownHostsFile`. Verified against two servers that want the password: both keys are offered, then the password, and the drive mounts.
 
 #### Improved: the mount error shows sshfs's own message
 
