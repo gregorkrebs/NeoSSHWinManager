@@ -2,8 +2,9 @@
 help_links.py – Links from the app into the online documentation.
 
 Every help button names a docs page and an anchor on it. The anchors are the
-same in both languages; the page is the German one while the UI speaks
-German and the English one otherwise (the site has no other languages).
+same in every language (the pages are built from one template); the page is
+the one in the UI language, or the English one where the site has none
+(Arabic).
 """
 
 from __future__ import annotations
@@ -12,12 +13,32 @@ from src.i18n import current_language
 
 SITE = "https://www.neosshwinmanager.org"
 
-# page -> (German path, English path)
+# page -> {site language: path}; the paths come from the site's _build/routes.json
 PAGES = {
-    "connections": ("/de/docs/verbindungen", "/en/docs/connections"),
-    "settings": ("/de/docs/einstellungen", "/en/docs/configuration"),
-    "interface": ("/de/docs/oberflaeche", "/en/docs/interface"),
-    "users": ("/de/docs/benutzer", "/en/docs/users"),
+    "connections": {
+        "de": "/de/docs/verbindungen", "en": "/en/docs/connections",
+        "es": "/es/docs/conexiones", "nl": "/nl/docs/verbindingen",
+        "ru": "/ru/docs/podklyucheniya", "uk": "/uk/docs/pidklyuchennya",
+        "zh-cn": "/zh-cn/docs/connections", "zh-tw": "/zh-tw/docs/connections",
+    },
+    "settings": {
+        "de": "/de/docs/einstellungen", "en": "/en/docs/configuration",
+        "es": "/es/docs/configuracion", "nl": "/nl/docs/instellingen",
+        "ru": "/ru/docs/nastroyki", "uk": "/uk/docs/nalashtuvannya",
+        "zh-cn": "/zh-cn/docs/configuration", "zh-tw": "/zh-tw/docs/configuration",
+    },
+    "interface": {
+        "de": "/de/docs/oberflaeche", "en": "/en/docs/interface",
+        "es": "/es/docs/interfaz", "nl": "/nl/docs/interface",
+        "ru": "/ru/docs/interfeys", "uk": "/uk/docs/interfeys",
+        "zh-cn": "/zh-cn/docs/interface", "zh-tw": "/zh-tw/docs/interface",
+    },
+    "users": {
+        "de": "/de/docs/benutzer", "en": "/en/docs/users",
+        "es": "/es/docs/usuarios", "nl": "/nl/docs/gebruikers",
+        "ru": "/ru/docs/polzovateli", "uk": "/uk/docs/korystuvachi",
+        "zh-cn": "/zh-cn/docs/users", "zh-tw": "/zh-tw/docs/users",
+    },
 }
 
 # Anchors on the connections page, one per field of the connection form.
@@ -32,8 +53,8 @@ CONNECTION_FIELDS = (
 
 def help_url(page: str, anchor: str = "") -> str:
     """The docs URL of *page* (a key of PAGES) at *anchor*, in the UI language."""
-    de, en = PAGES[page]
-    path = de if current_language() == "de" else en
+    paths = PAGES[page]
+    path = paths.get(current_language(), paths["en"])
     return SITE + path + (f"#{anchor}" if anchor else "")
 
 
