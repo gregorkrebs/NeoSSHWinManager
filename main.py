@@ -342,6 +342,29 @@ def main():
             else:
                 logger.debug(f"Auto-Login deaktiviert für '{windows_user}'")
 
+    # ── 3.8 Language choice after an installation or update ─────
+    # Once per version the user picks the language actively, with nothing
+    # preselected (src/language_choice.py): in-app updates run the setup
+    # silently and the portable version has none, so the app asks itself.
+    chosen_language = None
+    try:
+        from src.language_choice import needs_choice, record_choice
+        if needs_choice(APP_VERSION):
+            from PyQt6.QtCore import QLocale
+            from src.i18n import set_language
+            from src.ui.dialogs.language_choice_dialog import LanguageChoiceDialog
+            # Until something is picked, the dialog speaks the Windows language.
+            ui_langs = QLocale.system().uiLanguages()
+            set_language(ui_langs[0] if ui_langs else "en")
+            choice_dlg = LanguageChoiceDialog()
+            if choice_dlg.exec() != LanguageChoiceDialog.DialogCode.Accepted:
+                sys.exit(0)
+            chosen_language = record_choice(APP_VERSION, choice_dlg.selected_language())
+    except SystemExit:
+        raise
+    except Exception as e:
+        logger.warning(f"Language choice skipped: {e}")
+
     # ── 4. Login / Registration ──────────────────────────────────
     # AuthManager loads the persisted login attempts on import, so it is
     # imported only now, after the permission repair and init_db().
@@ -360,7 +383,7 @@ def main():
         look = AuthManager.login_screen_appearance()
         from src.i18n import set_language, is_rtl
         from src.ui.theme import set_current_accent
-        set_language(look["language"])
+        set_language(chosen_language or look["language"])
         app.setLayoutDirection(
             Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight
         )
@@ -383,6 +406,13 @@ def main():
         from src.i18n import set_language, is_rtl
         ucm = UserConnectionManager(Session.current())
         user_settings = ucm.get_settings()
+        # A language picked after an installation or update applies to
+        # whoever signs in first afterwards.
+        from src.language_choice import take_pending_language
+        pending_language = take_pending_language()
+        if pending_language and pending_language != user_settings.language:
+            user_settings.language = pending_language
+            ucm.update_settings(user_settings)
         set_language(user_settings.language)
         # Mirror the whole UI for right-to-left languages (Arabic).
         app.setLayoutDirection(

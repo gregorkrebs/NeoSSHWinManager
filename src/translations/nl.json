@@ -1063,5 +1063,9 @@
   "tip.fun_pills": "Rode of blauwe pil? De blauwe vindt u in de instellingen, als thema \"Blauw (klassiek)\". De rode mengt u zelf met de accentkleur.",
   "tip.fun_pills.title": "Volg het witte konijn",
   "tip.fun_binary": "Er zijn 10 soorten mensen: zij die binair begrijpen, en de rest.",
-  "tip.fun_binary.title": "Tellen voor gevorderden"
+  "tip.fun_binary.title": "Tellen voor gevorderden",
+  "langchoice.window_title": "Taal",
+  "langchoice.title": "Kies je taal",
+  "langchoice.body": "Kies de taal waarin NEO SSH-Win Manager moet werken. Je kunt deze later altijd wijzigen in de instellingen.",
+  "langchoice.ok": "Doorgaan"
 }

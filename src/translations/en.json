@@ -1065,5 +1065,9 @@
   "tip.fun_pills": "Red pill or blue pill? The blue one is in the settings, as the theme \"Blue (classic)\". Mix the red one yourself with the accent color.",
   "tip.fun_pills.title": "Follow the white rabbit",
   "tip.fun_binary": "There are 10 kinds of people: those who understand binary, and those who don't.",
-  "tip.fun_binary.title": "Advanced counting"
+  "tip.fun_binary.title": "Advanced counting",
+  "langchoice.window_title": "Language",
+  "langchoice.title": "Choose your language",
+  "langchoice.body": "Pick the language NEO SSH-Win Manager should use. You can change it at any time later in the settings.",
+  "langchoice.ok": "Continue"
 }

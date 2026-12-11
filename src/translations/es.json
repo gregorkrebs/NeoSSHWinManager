@@ -1063,5 +1063,9 @@
   "tip.fun_pills": "¿Pastilla roja o pastilla azul? La azul está en los ajustes, como el tema «Azul (clásico)». La roja te la preparas tú con el color de acento.",
   "tip.fun_pills.title": "Sigue al conejo blanco",
   "tip.fun_binary": "Hay 10 tipos de personas: las que entienden el binario y las que no.",
-  "tip.fun_binary.title": "Contar, nivel avanzado"
+  "tip.fun_binary.title": "Contar, nivel avanzado",
+  "langchoice.window_title": "Idioma",
+  "langchoice.title": "Elige tu idioma",
+  "langchoice.body": "Elige el idioma en el que debe funcionar NEO SSH-Win Manager. Puedes cambiarlo en cualquier momento en los ajustes.",
+  "langchoice.ok": "Continuar"
 }

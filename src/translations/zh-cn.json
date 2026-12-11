@@ -1050,5 +1050,9 @@
   "tip.fun_pills": "红色药丸还是蓝色药丸？蓝色的在设置里，就是“蓝色（经典）”主题。红色的可以用强调色自己调。",
   "tip.fun_pills.title": "跟着白兔走",
   "tip.fun_binary": "世界上有 10 种人：懂二进制的，和不懂二进制的。",
-  "tip.fun_binary.title": "进阶计数"
+  "tip.fun_binary.title": "进阶计数",
+  "langchoice.window_title": "语言",
+  "langchoice.title": "选择你的语言",
+  "langchoice.body": "请选择 NEO SSH-Win Manager 使用的语言。之后可以随时在设置中更改。",
+  "langchoice.ok": "继续"
 }

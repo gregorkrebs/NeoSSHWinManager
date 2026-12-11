@@ -1065,5 +1065,9 @@
   "tip.fun_pills": "Rote oder blaue Pille? Die blaue gibt es in den Einstellungen als Design „Blau (classic)“. Die rote mischst du dir mit der Akzentfarbe.",
   "tip.fun_pills.title": "Folge dem weißen Kaninchen",
   "tip.fun_binary": "Es gibt 10 Arten von Menschen: die, die Binärzahlen verstehen, und die anderen.",
-  "tip.fun_binary.title": "Zählen für Fortgeschrittene"
+  "tip.fun_binary.title": "Zählen für Fortgeschrittene",
+  "langchoice.window_title": "Sprache",
+  "langchoice.title": "Wähle deine Sprache",
+  "langchoice.body": "Wähle die Sprache, in der NEO SSH-Win Manager laufen soll. Du kannst sie später jederzeit in den Einstellungen ändern.",
+  "langchoice.ok": "Weiter"
 }

@@ -1064,5 +1064,9 @@
   "tip.fun_pills": "紅色藥丸還是藍色藥丸？藍色的在設定裡，就是「藍色（經典）」佈景主題。紅色的請用強調色自己調。",
   "tip.fun_pills.title": "跟著白兔走",
   "tip.fun_binary": "世上有 10 種人：懂二進位的，和不懂二進位的。",
-  "tip.fun_binary.title": "進階數數法"
+  "tip.fun_binary.title": "進階數數法",
+  "langchoice.window_title": "語言",
+  "langchoice.title": "選擇你的語言",
+  "langchoice.body": "請選擇 NEO SSH-Win Manager 使用的語言。之後可以隨時在設定中變更。",
+  "langchoice.ok": "繼續"
 }

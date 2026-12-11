@@ -72,6 +72,7 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "uk"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [CustomMessages]
 en.AutoStartTask=Start %1 automatically when Windows starts
@@ -79,84 +80,105 @@ de.AutoStartTask=%1 automatisch mit Windows starten
 es.AutoStartTask=Iniciar %1 automáticamente al arrancar Windows
 ru.AutoStartTask=Запускать %1 автоматически при загрузке Windows
 nl.AutoStartTask=%1 automatisch starten bij het opstarten van Windows
+uk.AutoStartTask=Автоматично запускати %1 під час запуску Windows
 
 en.AppPrefsPageCaption=Application Preferences
 de.AppPrefsPageCaption=Anwendungseinstellungen
 es.AppPrefsPageCaption=Preferencias de la aplicación
 ru.AppPrefsPageCaption=Настройки приложения
 nl.AppPrefsPageCaption=Toepassingsvoorkeuren
+uk.AppPrefsPageCaption=Налаштування застосунку
 
 en.AppPrefsPageDescription=Choose the language and appearance %1 should start with. You can change these anytime later in the app's Settings.
 de.AppPrefsPageDescription=Wähle die Sprache und das Erscheinungsbild, mit dem %1 starten soll. Diese Auswahl kann jederzeit in den Einstellungen der App geändert werden.
 es.AppPrefsPageDescription=Elige el idioma y la apariencia con la que debe iniciarse %1. Puedes cambiarlos más tarde en los ajustes de la aplicación.
 ru.AppPrefsPageDescription=Выберите язык и оформление, с которыми должно запускаться приложение %1. Позже это можно изменить в настройках приложения.
 nl.AppPrefsPageDescription=Kies de taal en het uiterlijk waarmee %1 moet starten. Dit kan later altijd worden gewijzigd in de instellingen van de app.
+uk.AppPrefsPageDescription=Оберіть мову та вигляд, з якими запускатиметься %1. Їх можна будь-коли змінити в налаштуваннях застосунку.
 
 en.AppLanguageLabel=Application language:
 de.AppLanguageLabel=Anwendungssprache:
 es.AppLanguageLabel=Idioma de la aplicación:
 ru.AppLanguageLabel=Язык приложения:
 nl.AppLanguageLabel=Applicatietaal:
+uk.AppLanguageLabel=Мова застосунку:
+
+en.ChooseLanguageHint=Choose a language to continue. Nothing is preselected on purpose.
+de.ChooseLanguageHint=Wähle eine Sprache, um fortzufahren. Es ist bewusst nichts vorausgewählt.
+es.ChooseLanguageHint=Elige un idioma para continuar. A propósito no hay nada preseleccionado.
+ru.ChooseLanguageHint=Выберите язык, чтобы продолжить. Ничего не выбрано заранее намеренно.
+nl.ChooseLanguageHint=Kies een taal om verder te gaan. Er is bewust niets vooraf gekozen.
+uk.ChooseLanguageHint=Оберіть мову, щоб продовжити. Нічого не вибрано заздалегідь навмисно.
 
 en.ThemeLabel=Appearance:
 de.ThemeLabel=Erscheinungsbild:
 es.ThemeLabel=Apariencia:
 ru.ThemeLabel=Внешний вид:
 nl.ThemeLabel=Uiterlijk:
+uk.ThemeLabel=Вигляд:
 
 en.ThemeDark=Black
 de.ThemeDark=Schwarz
 es.ThemeDark=Negro
 ru.ThemeDark=Чёрная
 nl.ThemeDark=Zwart
+uk.ThemeDark=Чорна
 
 en.ThemeBlue=Blue (classic)
 de.ThemeBlue=Blau (classic)
 es.ThemeBlue=Azul (clásico)
 ru.ThemeBlue=Синяя (классическая)
 nl.ThemeBlue=Blauw (klassiek)
+uk.ThemeBlue=Синя (класична)
 
 en.ThemeGray=Gray
 de.ThemeGray=Grau
 es.ThemeGray=Gris
 ru.ThemeGray=Серая
 nl.ThemeGray=Grijs
+uk.ThemeGray=Сіра
 
 en.ThemeLight=Light
 de.ThemeLight=Hell
 es.ThemeLight=Claro
 ru.ThemeLight=Светлая
 nl.ThemeLight=Licht
+uk.ThemeLight=Світла
 
 en.ComponentGui=GUI application (required)
 de.ComponentGui=Grafische Anwendung (erforderlich)
 es.ComponentGui=Aplicación gráfica (obligatoria)
 ru.ComponentGui=Графическое приложение (обязательно)
 nl.ComponentGui=Grafische toepassing (vereist)
+uk.ComponentGui=Графічний застосунок (обов'язково)
 
 en.ComponentCli=Command-line tool (NeoSSHWinManager-cli.exe)
 de.ComponentCli=Kommandozeilen-Tool (NeoSSHWinManager-cli.exe)
 es.ComponentCli=Herramienta de línea de comandos (NeoSSHWinManager-cli.exe)
 ru.ComponentCli=Инструмент командной строки (NeoSSHWinManager-cli.exe)
 nl.ComponentCli=Opdrachtregeltool (NeoSSHWinManager-cli.exe)
+uk.ComponentCli=Інструмент командного рядка (NeoSSHWinManager-cli.exe)
 
 en.MyFullInstallation=Full installation
 de.MyFullInstallation=Vollständige Installation
 es.MyFullInstallation=Instalación completa
 ru.MyFullInstallation=Полная установка
 nl.MyFullInstallation=Volledige installatie
+uk.MyFullInstallation=Повне встановлення
 
 en.MyCompactInstallation=Compact installation (GUI only)
 de.MyCompactInstallation=Kompakte Installation (nur GUI)
 es.MyCompactInstallation=Instalación compacta (solo GUI)
 ru.MyCompactInstallation=Компактная установка (только GUI)
 nl.MyCompactInstallation=Compacte installatie (alleen GUI)
+uk.MyCompactInstallation=Компактне встановлення (лише GUI)
 
 en.MyCustomInstallation=Custom installation
 de.MyCustomInstallation=Benutzerdefinierte Installation
 es.MyCustomInstallation=Instalación personalizada
 ru.MyCustomInstallation=Выборочная установка
 nl.MyCustomInstallation=Aangepaste installatie
+uk.MyCustomInstallation=Вибіркове встановлення
 
 [Types]
 Name: "full"; Description: "{cm:MyFullInstallation}"
@@ -193,6 +215,7 @@ var
   AppPrefsPage: TWizardPage;
   LangCombo: TNewComboBox;
   ThemeCombo: TNewComboBox;
+  LangHint: TNewStaticText;
   InstalledExe: String;
 
 // ── In-app updates (src/updater.py) ────────────────────────────────────────
@@ -269,6 +292,28 @@ begin
     ExtractFileDir(Exe), SW_HIDE, ewNoWait, ErrorCode);
 end;
 
+procedure LangComboChange(Sender: TObject);
+begin
+  WizardForm.NextButton.Enabled := LangCombo.ItemIndex >= 0;
+  LangHint.Visible := LangCombo.ItemIndex < 0;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = AppPrefsPage.ID then
+    WizardForm.NextButton.Enabled := LangCombo.ItemIndex >= 0;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = AppPrefsPage.ID) and (LangCombo.ItemIndex < 0) then
+  begin
+    MsgBox(CustomMessage('ChooseLanguageHint'), mbInformation, MB_OK);
+    Result := False;
+  end;
+end;
+
 procedure InitializeWizard;
 var
   LangLabel, ThemeLabel: TNewStaticText;
@@ -287,20 +332,33 @@ begin
   LangCombo.Style := csDropDownList;
   LangCombo.Top := LangLabel.Top + LangLabel.Height + ScaleY(4);
   LangCombo.Width := AppPrefsPage.SurfaceWidth;
+  // Every language in its own name, in the order of LangCodeFromIndex.
+  // Nothing is preselected: the user has to pick one actively (Next stays
+  // disabled until then), so nobody installs blindly in English.
   LangCombo.Items.Add('English');
   LangCombo.Items.Add('Deutsch');
   LangCombo.Items.Add('Español');
-  LangCombo.Items.Add('Русский');
   LangCombo.Items.Add('Nederlands');
+  LangCombo.Items.Add('Русский');
+  LangCombo.Items.Add('Українська');
   LangCombo.Items.Add('العربية');
   LangCombo.Items.Add('简体中文');
   LangCombo.Items.Add('繁體中文');
-  LangCombo.ItemIndex := 0;
+  LangCombo.ItemIndex := -1;
+  LangCombo.OnChange := @LangComboChange;
+
+  LangHint := TNewStaticText.Create(AppPrefsPage);
+  LangHint.Parent := AppPrefsPage.Surface;
+  LangHint.Caption := CustomMessage('ChooseLanguageHint');
+  LangHint.Top := LangCombo.Top + LangCombo.Height + ScaleY(4);
+  LangHint.Width := AppPrefsPage.SurfaceWidth;
+  LangHint.WordWrap := True;
+  LangHint.AutoSize := True;
 
   ThemeLabel := TNewStaticText.Create(AppPrefsPage);
   ThemeLabel.Parent := AppPrefsPage.Surface;
   ThemeLabel.Caption := CustomMessage('ThemeLabel');
-  ThemeLabel.Top := LangCombo.Top + LangCombo.Height + ScaleY(16);
+  ThemeLabel.Top := LangHint.Top + LangHint.Height + ScaleY(16);
   ThemeLabel.AutoSize := True;
 
   ThemeCombo := TNewComboBox.Create(AppPrefsPage);
@@ -318,13 +376,15 @@ end;
 function LangCodeFromIndex(Idx: Integer): String;
 begin
   case Idx of
+    0: Result := 'en';
     1: Result := 'de';
     2: Result := 'es';
-    3: Result := 'ru';
-    4: Result := 'nl';
-    5: Result := 'ar';
-    6: Result := 'zh-cn';
-    7: Result := 'zh-tw';
+    3: Result := 'nl';
+    4: Result := 'ru';
+    5: Result := 'uk';
+    6: Result := 'ar';
+    7: Result := 'zh-cn';
+    8: Result := 'zh-tw';
   else
     Result := 'en';
   end;
@@ -338,7 +398,8 @@ begin
     InstalledExe := ExpandConstant('{app}\{#MyAppExeName}');
 
   // A silent run (in-app update) never showed the preferences page: keep the
-  // choices of the first installation instead of writing the defaults.
+  // choices of the first installation instead of writing the defaults. The
+  // app then asks for the language itself on its first start.
   if (CurStep = ssPostInstall) and not WizardSilent then
   begin
     PrefsDir := ExpandConstant('{userappdata}\SSHWinManager');
@@ -358,7 +419,10 @@ begin
     else
       StartWithWindowsJson := 'false';
 
+    // "version" tells the app that this setup already asked for the language,
+    // so its first start does not ask again (src/language_choice.py).
     JsonContent := '{' + #13#10 +
+      '  "version": "{#MyAppVersion}",' + #13#10 +
       '  "language": "' + LangCodeFromIndex(LangCombo.ItemIndex) + '",' + #13#10 +
       '  "theme": "' + ThemeCode + '",' + #13#10 +
       '  "start_with_windows": ' + StartWithWindowsJson + #13#10 +
