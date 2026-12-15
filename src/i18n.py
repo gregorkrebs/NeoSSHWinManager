@@ -1,8 +1,8 @@
 """
 i18n.py – Simple translation system for NEO SSH-Win Manager.
 
-Supported languages: English (default), German, Spanish, Russian, Dutch, Arabic,
-Simplified Chinese and Traditional Chinese.
+Supported languages: English (default), German, Spanish, French, Russian, Dutch,
+Arabic, Simplified Chinese and Traditional Chinese.
 Language is stored per user in the app_settings table.
 Translations loaded from src/translations/<lang>.json.
 
@@ -18,7 +18,7 @@ import sys
 from typing import Dict
 
 _DEFAULT_LANG = "en"
-_SUPPORTED = ("en", "de", "es", "ru", "nl", "ar", "zh-cn", "zh-tw")
+_SUPPORTED = ("en", "de", "es", "fr", "ru", "nl", "ar", "zh-cn", "zh-tw")
 # Languages written right-to-left – the UI mirrors its layout for these.
 _RTL = ("ar",)
 
@@ -28,6 +28,7 @@ _ALIASES = {
     "deutsch": "de", "german": "de",
     "english": "en",
     "espanol": "es", "español": "es", "spanish": "es", "cas": "es",
+    "french": "fr", "français": "fr", "francais": "fr",
     "russian": "ru", "русский": "ru", "russkij": "ru",
     "nederlands": "nl", "dutch": "nl", "vls": "nl", "be-nl": "nl",
     "arabic": "ar", "عربي": "ar", "العربية": "ar",
@@ -109,6 +110,7 @@ LANGUAGE_NAMES = {
     "en": "English",
     "de": "Deutsch",
     "es": "Español",
+    "fr": "Français",
     "ru": "Русский",
     "nl": "Nederlands",
     "ar": "العربية",
