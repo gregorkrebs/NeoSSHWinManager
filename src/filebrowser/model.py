@@ -33,6 +33,7 @@ class FileEntry:
     group: str = ""
     is_link: bool = False
     is_up: bool = False         # the "..." row of a listing (path = the parent folder)
+    mtime_precision: float = 0.0  # seconds mtime may be off (FTP LIST: minute or day)
 
     @property
     def permissions(self) -> str:
@@ -476,8 +477,11 @@ def compare_trees(
             continue
 
         assert lf and rf
-        local_newer = lf.mtime > rf.mtime + tolerance
-        remote_newer = rf.mtime > lf.mtime + tolerance
+        # FTP LIST shows minutes, or only the day for older files: within that
+        # margin neither side is newer.
+        margin = max(tolerance, lf.mtime_precision, rf.mtime_precision)
+        local_newer = lf.mtime > rf.mtime + margin
+        remote_newer = rf.mtime > lf.mtime + margin
         size_differs = lf.size != rf.size
         if not size_differs and not local_newer and not remote_newer:
             continue
@@ -491,7 +495,11 @@ def compare_trees(
                 reason = "newer_remote" if remote_newer else "size"
                 items.append(SyncItem(rel, ACT_DOWNLOAD, reason, lf, rf))
         else:
-            if local_newer:
+            if not (lf.mtime and rf.mtime):
+                # A side whose time is unknown (0: the server sent none or one
+                # that could not be read) is not "older": no safe winner.
+                pass
+            elif local_newer:
                 items.append(SyncItem(rel, ACT_UPLOAD, "newer_local", lf, rf))
             elif remote_newer:
                 items.append(SyncItem(rel, ACT_DOWNLOAD, "newer_remote", lf, rf))

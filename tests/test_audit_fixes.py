@@ -356,3 +356,117 @@ def test_reconnect_button_reaches_python():
     html = open(os.path.join(os.path.dirname(__file__), "..", "assets", "terminal", "index.html"),
                 encoding="utf-8").read()
     assert "bridge.reconnect()" in html and "resize(-1, -1)" not in html
+
+
+# ── FTP: names, links, hidden files, unknown times ──────────────────────────
+
+class _ListFtp:
+    """ftplib stand-in: answers LIST/MLSD from fixed lines and tracks CWD."""
+
+    def __init__(self, lines, *, list_a=True, mlsd=None, dirs=()):
+        self.lines, self.list_a, self.mlsd_rows, self.dirs = lines, list_a, mlsd, set(dirs)
+        self.sent, self.cwd_path = [], "/"
+
+    def retrlines(self, cmd, callback):
+        self.sent.append(cmd)
+        if cmd == "LIST -a" and not self.list_a:
+            import ftplib
+            raise ftplib.error_perm("550 -a: No such file or directory")
+        for line in self.lines:
+            if cmd == "LIST" and line.split()[-1].startswith("."):
+                continue                                   # plain LIST hides dotfiles
+            callback(line)
+
+    def mlsd(self, facts=None):
+        if self.mlsd_rows is None:
+            import ftplib
+            raise ftplib.error_perm("500 MLSD not understood")
+        return iter(self.mlsd_rows)
+
+    def cwd(self, path):
+        if path not in self.dirs:
+            import ftplib
+            raise ftplib.error_perm("550 not a directory")
+        self.cwd_path = path
+
+    def sendcmd(self, cmd):
+        raise RuntimeError("no MDTM")
+
+
+def _client_with(ftp):
+    from src.ftp_client import FtpClient
+    client = FtpClient()
+    client._ftp, client._connected = ftp, True
+    client._require_connected = lambda: ftp
+    return client
+
+
+def test_ftp_listing_drops_names_with_path_separators():
+    ftp = _ListFtp([
+        "drwxr-xr-x 2 u g 4096 Dec 15 12:00 ..\\..\\public_html",
+        "-rw-r--r-- 1 u g 10 Dec 15 12:00 a\\b.txt",
+        "-rw-r--r-- 1 u g 10 Dec 15 12:00 ok.txt",
+    ], dirs={"/uploads"})
+    names = [e.name for e in _client_with(ftp).list_directory("/uploads")]
+    assert names == ["ok.txt"]
+    ftp = _ListFtp([], mlsd=[("..\\x", {"type": "dir"}), ("y", {"type": "file"})],
+                   dirs={"/uploads"})
+    assert [e.name for e in _client_with(ftp).list_directory("/uploads")] == ["y"]
+
+
+def test_ftp_listing_shows_hidden_files_and_falls_back_to_plain_list():
+    lines = ["-rw-r--r-- 1 u g 10 Dec 15 12:00 .htaccess",
+             "-rw-r--r-- 1 u g 10 Dec 15 12:00 index.php"]
+    ftp = _ListFtp(lines, dirs={"/www"})
+    assert {e.name for e in _client_with(ftp).list_directory("/www")} == {".htaccess", "index.php"}
+    old = _ListFtp(lines, list_a=False, dirs={"/www"})
+    client = _client_with(old)
+    assert [e.name for e in client.list_directory("/www")] == ["index.php"]
+    client.list_directory("/www")
+    assert old.sent == ["LIST -a", "LIST", "LIST"]          # "-a" is not tried again
+
+
+def test_ftp_links_to_folders_open_and_are_never_emptied():
+    from src.filebrowser.fs import FtpFS
+    ftp = _ListFtp([
+        "lrwxrwxrwx 1 u g 11 Dec 15 12:00 www -> public_html",
+        "lrwxrwxrwx 1 u g 8 Dec 15 12:00 cfg -> conf.ini",
+        "drwxr-xr-x 2 u g 4096 Dec 15 12:00 public_html",
+    ], dirs={"/", "/www", "/public_html"})
+    entries = {e.name: e for e in _client_with(ftp).list_directory("/")}
+    assert entries["www"].is_dir and entries["www"].is_link
+    assert not entries["cfg"].is_dir and entries["cfg"].is_link
+    assert not entries["public_html"].is_link
+
+    removed = []
+
+    class Client:
+        is_connected = True
+
+        def list_directory(self, path):
+            return list(entries.values()) if path == "/" else []
+
+        def mlst(self, path):
+            return {"type": "dir"}                 # MLST follows the link
+
+        def remove(self, path, is_dir=False):
+            removed.append((path, is_dir))
+    fs = FtpFS(Client(), factory=lambda: None)
+    assert fs.lstat("/www").is_link
+    fs.rmtree("/www")
+    assert removed == [("/www", False)]            # the link, not the folder behind it
+
+
+def test_two_way_sync_does_not_overwrite_when_a_time_is_unknown():
+    from src.filebrowser.model import FileEntry, SyncSide, compare_trees, SYNC_BOTH
+    def side(entry):
+        s = SyncSide()
+        s.files["a.txt"] = entry
+        return s
+    local = FileEntry("a.txt", "C:/a.txt", False, size=5, mtime=1_700_000_000)
+    unknown = FileEntry("a.txt", "/a.txt", False, size=6, mtime=0.0)
+    assert compare_trees(side(local), side(unknown), SYNC_BOTH) == []
+    # LIST only shows the day for older files: within that day nobody wins.
+    day = FileEntry("a.txt", "/a.txt", False, size=6, mtime=1_700_000_000 - 3600,
+                    mtime_precision=86400.0)
+    assert compare_trees(side(local), side(day), SYNC_BOTH) == []

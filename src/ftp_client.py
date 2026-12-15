@@ -107,6 +107,8 @@ class FtpClient:
         # yet). LIST shows the server's local time or UTC, depending on the
         # server; MDTM always answers in UTC.
         self._list_offset: Optional[float] = None
+        # Whether the server answers "LIST -a" (None = not known yet).
+        self._list_all: Optional[bool] = None
 
     @property
     def home_path(self) -> str:
@@ -274,6 +276,7 @@ class FtpClient:
             entries = self._list_mlsd(ftp, path)
             if entries is None:
                 entries = self._list_line_based(ftp, path)
+            self._resolve_links(ftp, path, entries)
 
         entries.sort(key=lambda e: (not e.is_dir, e.name.lower()))
         return entries
@@ -286,12 +289,13 @@ class FtpClient:
                 facts=["type", "size", "modify", "perm", "unix.mode"]
             ):
                 entry_type = (facts.get("type") or "").lower()
-                if entry_type in ("cdir", "pdir") or name in (".", ".."):
+                if entry_type in ("cdir", "pdir") or not _is_listable_name(name):
                     continue
                 is_dir = entry_type in ("dir", "cdir", "pdir")
-                if entry_type.startswith("os.unix=slink"):
-                    # Symlink: treat as file unless the target is a directory,
-                    # which MLSD does not tell us. A failed cwd is harmless.
+                # Symlink: MLSD does not say whether the target is a folder;
+                # _resolve_links() asks the server.
+                is_link = entry_type.startswith("os.unix=slink")
+                if is_link:
                     is_dir = False
                 entries.append(SftpEntry(
                     name=name,
@@ -300,6 +304,8 @@ class FtpClient:
                     modified=_parse_mlsd_time(facts.get("modify")),
                     permissions=_perm_string(facts, is_dir),
                     is_dir=is_dir,
+                    is_link=is_link,
+                    mtime_precision=1.0,
                 ))
         except ftplib.error_perm:
             return None            # 500/502: MLSD unknown → caller falls back
@@ -308,26 +314,75 @@ class FtpClient:
         return entries
 
     def _list_line_based(self, ftp: ftplib.FTP, path: str) -> list[SftpEntry]:
-        """Listing via LIST, parsing the common Unix and Windows/IIS formats."""
-        lines: list[str] = []
-        try:
-            ftp.retrlines("LIST", lines.append)
-        except Exception as e:
-            raise FtpClientError(str(e)) from e
+        """
+        Listing via LIST, parsing the common Unix and Windows/IIS formats.
 
-        rows = []
-        for line in lines:
-            parsed = _parse_list_line(line)
-            if parsed is None or parsed[0] in (".", ".."):
-                continue
-            rows.append(parsed)
+        "LIST -a" first: plain LIST leaves out names starting with "." on
+        vsftpd and others, and a sync would then take a local .git, .env or
+        .htaccess for "only here". A server that does not know "-a" refuses
+        it or lists nothing; then plain LIST.
+        """
+        rows = None
+        if self._list_all is not False:
+            try:
+                rows = self._list_rows(ftp, "LIST -a")
+            except FtpClientError:
+                rows = None
+            if rows:
+                self._list_all = True
+            elif self._list_all is None:
+                rows = None
+        if rows is None:
+            rows = self._list_rows(ftp, "LIST")
+            if self._list_all is None and rows:
+                self._list_all = False
         offset = self._list_time_offset(ftp, path, rows)
         return [
             SftpEntry(name=name, path=_join(path, name), size=size,
                       modified=modified - offset if modified else 0.0,
-                      permissions=perms, is_dir=is_dir)
-            for name, size, modified, perms, is_dir, _exact in rows
+                      permissions=perms, is_dir=is_dir,
+                      is_link=perms.startswith("l"),
+                      # Older entries only show the day, newer ones the minute.
+                      mtime_precision=60.0 if exact else 86400.0)
+            for name, size, modified, perms, is_dir, exact in rows
         ]
+
+    @staticmethod
+    def _list_rows(ftp: ftplib.FTP, command: str) -> list:
+        lines: list[str] = []
+        try:
+            ftp.retrlines(command, lines.append)
+        except Exception as e:
+            raise FtpClientError(str(e)) from e
+        rows = []
+        for line in lines:
+            parsed = _parse_list_line(line)
+            if parsed is None or not _is_listable_name(parsed[0]):
+                continue
+            rows.append(parsed)
+        return rows
+
+    @staticmethod
+    def _resolve_links(ftp: ftplib.FTP, path: str, entries: list[SftpEntry]) -> None:
+        """
+        Mark symlinks to folders as folders, so they can be opened. A link
+        stays is_link: deleting it removes the link, never the target's
+        contents, and a recursive walk does not follow it.
+        """
+        links = [e for e in entries if e.is_link]
+        if not links:
+            return
+        for entry in links:
+            try:
+                ftp.cwd(entry.path)
+            except Exception:
+                continue
+            entry.is_dir = True
+            entry.size = 0
+        try:
+            ftp.cwd(path)
+        except Exception:
+            pass
 
     def _list_time_offset(self, ftp: ftplib.FTP, path: str, rows: list) -> float:
         """
@@ -583,6 +638,22 @@ def _normalize(path: str) -> str:
 
 def _join(directory: str, name: str) -> str:
     return _normalize(directory).rstrip("/") + "/" + name
+
+
+def _is_listable_name(name: str) -> bool:
+    """
+    A name from a listing that is one plain entry of the folder.
+
+    Paths are sent with "\\" turned into "/" (_normalize, for paths the user
+    types), so a POSIX server's file named "..\\..\\public_html" would
+    address /public_html: deleting, renaming or uploading into that entry
+    would hit another folder. Such names are left out of the listing.
+    """
+    if name in ("", ".", "..") or "/" in name or "\\" in name:
+        if name not in ("", ".", ".."):
+            logger.warning("FTP: Eintrag mit Pfadtrenner im Namen ausgelassen: %r", name)
+        return False
+    return True
 
 
 def _safe_int(value) -> int:

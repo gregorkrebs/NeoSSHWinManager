@@ -46,6 +46,8 @@ class SftpEntry:
     modified: float     # Unix timestamp
     permissions: str    # e.g. "drwxr-xr-x"
     is_dir: bool
+    is_link: bool = False           # FTP: the listing marked it as a symlink
+    mtime_precision: float = 0.0    # seconds the listed time may be off (FTP LIST)
 
 
 class SftpClientError(Exception):
