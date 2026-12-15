@@ -19,6 +19,7 @@ from src.config import Connection, AppSettings
 from src.app_logger import logger
 from src.utils.secure_memory import SecureBytes
 from src.sshfs_controller import _is_safe_label
+from src.ssh_args import is_valid_host
 
 
 # ------------------------------------------------------------------
@@ -180,7 +181,7 @@ def _launch_native_ssh(conn: Connection, settings: AppSettings | None = None) ->
         return False, "ssh.exe nicht gefunden. Prüfe ob OpenSSH unter Windows installiert ist."
 
     # SECURITY: Validate host, user and name to prevent command injection
-    if not _is_safe_ssh_identifier(conn.host):
+    if not (is_valid_host(conn.host) and _is_safe_ssh_identifier(conn.host)):
         return False, f"Ungültiger Hostname: {conn.host}"
     if not _is_safe_ssh_identifier(conn.user):
         return False, f"Ungültiger Username: {conn.user}"
@@ -675,17 +676,17 @@ def _read_exec_output(channel, write_out, write_err, timeout=None) -> tuple[byte
 
 
 def _is_ipv6_literal(value: str) -> bool:
-    """An IPv6 address (optionally user@address), which contains colons."""
-    import ipaddress
+    """
+    An IPv6 address (optionally user@address), which contains colons. A
+    scope ("%eth0") may only hold plain characters: Python accepts any text
+    there, and the value would skip the metacharacter check below.
+    """
+    from src.ssh_args import is_ipv6_address
     host = value.rsplit("@", 1)[-1]
     user = value[:-len(host) - 1] if "@" in value else ""
     if user and not _is_safe_ssh_identifier(user):
         return False
-    try:
-        ipaddress.IPv6Address(host)
-    except ValueError:
-        return False
-    return True
+    return is_ipv6_address(host)
 
 
 def _is_safe_ssh_identifier(value: str) -> bool:
@@ -764,7 +765,7 @@ def _launch_putty(conn: Connection, putty_path: str, settings: AppSettings | Non
         )
 
     # SECURITY FIX: Validate inputs to prevent command injection
-    if not _is_safe_ssh_identifier(conn.host):
+    if not (is_valid_host(conn.host) and _is_safe_ssh_identifier(conn.host)):
         return False, f"Ungültiger Hostname: {conn.host}"
     if not _is_safe_ssh_identifier(conn.user):
         return False, f"Ungültiger Username: {conn.user}"

@@ -23,6 +23,7 @@ from urllib.parse import quote
 
 from src.auth_manager import Session, UserConnectionManager
 from src.sshfs_controller import SSHFSController, _is_safe_label
+from src.ssh_args import is_valid_host
 from src.config import (
     Connection, AppSettings, PROTOCOL_FTP, PROTOCOL_FTPS, PROTOCOL_SFTP,
     default_port,
@@ -4239,6 +4240,8 @@ class MainWindow(FramelessMainWindow):
                 invalid = not text
                 if attr == "_ef_name" and text and not _is_safe_label(text):
                     invalid = True
+                elif attr == "_ef_host" and text and not is_valid_host(text):
+                    invalid = True
                 elif attr == "_ef_name" and text and _is_safe_label(text):
                     excl = getattr(self, "_ef_conn", None)
                     excl_id = excl.id if excl and self._panel_mode == _PANEL_EDIT else None
@@ -4349,6 +4352,7 @@ class MainWindow(FramelessMainWindow):
         elif not _is_safe_label(name): errors.append(tr("addedit.name.invalid"))
         elif (not is_template or make_copy) and self._name_is_duplicate(name, exclude_id=conn.id): errors.append(tr("addedit.name.duplicate"))
         if not host: errors.append(tr("addedit.required.host"))
+        elif not is_valid_host(host): errors.append(tr("addedit.host.invalid"))
         if not user: errors.append(tr("addedit.required.user"))
         fields = self._ef_collect_protocol_fields()
         locked = bool(getattr(self, "_ef_mount_locked", False))
@@ -4434,6 +4438,7 @@ class MainWindow(FramelessMainWindow):
         elif not _is_safe_label(name): errors.append(tr("addedit.name.invalid"))
         elif not is_tpl and self._name_is_duplicate(name): errors.append(tr("addedit.name.duplicate"))
         if not host: errors.append(tr("addedit.required.host"))
+        elif not is_valid_host(host): errors.append(tr("addedit.host.invalid"))
         if not user: errors.append(tr("addedit.required.user"))
         if not is_tpl:
             letter_error = self._drive_letter_conflict(self._safe_current_data("_ef_drive", ""))
@@ -5373,10 +5378,18 @@ class MainWindow(FramelessMainWindow):
             )
             return
 
+        # The host goes into explorer.exe's command line unquoted: a comma
+        # starts another argument there, and "\\server" would make Windows
+        # log in to that server. Hosts saved before the check get refused.
+        if not is_valid_host(conn.host):
+            self._err_popup(tr("ftp.mount_unsupported.title", proto=conn.protocol_label),
+                            tr("addedit.host.invalid"))
+            return
         user = quote(conn.user or "anonymous", safe="")
         port = f":{conn.port}" if conn.port and conn.port != 21 else ""
         path = quote((conn.remote_path or "/").replace("\\", "/"), safe="/")
-        url = f"ftp://{user}@{conn.host}{port}{path}"
+        host = f"[{conn.host}]" if ":" in conn.host and not conn.host.startswith("[") else conn.host
+        url = f"ftp://{user}@{host}{port}{path}"
         try:
             subprocess.Popen(["explorer.exe", url])
             self._set_status(tr(

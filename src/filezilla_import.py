@@ -29,6 +29,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 from src.config import Connection, PROTOCOL_FTP, PROTOCOL_FTPS, PROTOCOL_SFTP
+from src.ssh_args import is_valid_host
 
 # FileZilla's protocol numbers (ServerProtocol in its server.h)
 FZ_FTP = 0             # FTP, explicit TLS if the server offers it
@@ -185,6 +186,12 @@ def _site(server, group: str) -> FzSite:
         site.supported, default_port = False, 0
         site.notes.append(("import.fz.note.unsupported",
                            {"proto": FZ_PROTOCOL_NAMES.get(fz_proto, str(fz_proto))}))
+    if site.supported and not is_valid_host(host):
+        # The host goes into command lines and URLs (ssh.exe, sshfs.exe,
+        # explorer.exe "ftp://…"): a file from someone else could hide a
+        # comma, a "\\server" path or an option in it.
+        site.supported = False
+        site.notes.append(("import.fz.note.invalid_host", {"host": host}))
     port = _int(server, "Port", 0)
     site.port = port if 0 < port < 65536 else default_port
     site.ftp_passive = _text(server, "PasvMode").upper() != "MODE_ACTIVE"

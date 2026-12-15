@@ -19,7 +19,7 @@ from src.config import Connection
 from src.app_logger import logger
 from src.i18n import tr
 from src.remote_os import detect_remote_os
-from src.ssh_args import is_safe_cli_value
+from src.ssh_args import is_safe_cli_value, is_valid_host
 from src.ssh_identities import default_identity_files
 from src.ui.host_key_utils import (
     PendingHostKey, check_host_key, default_known_hosts, is_host_known, openssh_config_path,
@@ -131,7 +131,7 @@ class SSHSystemInfoThread(QThread):
             info["error"] = "SSH client not found (ssh.exe or plink.exe)"
             return info
 
-        if not (is_safe_cli_value(self._conn.host) and is_safe_cli_value(self._conn.user)):
+        if not (is_valid_host(self._conn.host) and is_safe_cli_value(self._conn.user)):
             raise RuntimeError(f"Ungültige Verbindung: {self._conn.user}@{self._conn.host}")
 
         if client_type == 'ssh':

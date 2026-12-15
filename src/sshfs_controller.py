@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from src.config import Connection
 from src.remote_os import detect_remote_os
 from src.remote_path import looks_like_windows_path, normalize_remote_input
-from src.ssh_args import is_safe_cli_value
+from src.ssh_args import is_safe_sshfs_value, is_valid_host
 from src.ssh_identities import default_identity_files
 from src.ui.host_key_utils import confirm_host_key, default_known_hosts, openssh_config_path
 from src.utils.secure_memory import SecureBytes
@@ -393,8 +393,9 @@ class SSHFSController:
         logger.debug(f"SSHFS exe: {sshfs_exe}")
 
         # sshfs reads an argument starting with "-" as an option
-        # ("-oProxyCommand=…" would run a local program).
-        if not (is_safe_cli_value(conn.host) and is_safe_cli_value(conn.user)):
+        # ("-oProxyCommand=…" would run a local program), and Cygwin reads
+        # "@file", quotes and wildcards in its command line itself.
+        if not (is_valid_host(conn.host) and is_safe_sshfs_value(conn.user)):
             return MountResult(False, "Ungültiger Hostname oder Benutzername.")
 
         # Windows OpenSSH exposes drives as /C:/… — convert a Windows-style
