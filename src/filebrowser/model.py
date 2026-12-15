@@ -185,7 +185,17 @@ def is_safe_local_name(name: str) -> bool:
     """
     if not name or name.strip(". ") == "":
         return False
-    return not any(c in "/\\:" or ord(c) < 32 for c in name)
+    if any(c in "/\\:" or ord(c) < 32 for c in name):
+        return False
+    # Device names: "nul", "con.txt" or "COM1" open the device, not a file
+    # (a download reported "done" and nothing was saved, COM1 could hang).
+    return name.split(".")[0].rstrip(" ").lower() not in _DEVICE_NAMES
+
+
+_DEVICE_NAMES = frozenset(
+    ["con", "prn", "aux", "nul", "conin$", "conout$"]
+    + [f"{dev}{n}" for dev in ("com", "lpt") for n in "123456789\u00b9\u00b2\u00b3"]
+)
 
 
 def local_child(directory: str, name: str) -> str:
@@ -206,9 +216,25 @@ def local_relative(directory: str, rel: str) -> str:
 # File types Windows runs (or imports, installs, follows) instead of showing.
 _RUNS_ON_OPEN = frozenset((
     "exe com scr pif bat cmd js jse vbs vbe wsf wsh wsc sct hta msi msp msix appx "
-    "appinstaller application gadget msc cpl reg lnk url scf chm jar jnlp "
-    "py pyw pyz pyzw sh ps1 settingcontent-ms library-ms searchconnector-ms"
+    "msixbundle appxbundle appinstaller application appref-ms gadget msc cpl reg lnk "
+    "url website scf chm jar jnlp py pyw pyz pyzw sh ps1 settingcontent-ms library-ms "
+    "searchconnector-ms rdp theme themepack deskthemepack diagcab xll"
 ).split())
+
+
+def mark_from_internet(path: str) -> None:
+    """
+    Give a file from a server the Mark of the Web (Zone.Identifier, Internet
+    zone), as a browser does for downloads: Windows then shows SmartScreen
+    for programs, Office opens documents in Protected View and blocks their
+    macros. Used for files opened from the file browser; files on a disk
+    without streams (FAT) stay as they are.
+    """
+    try:
+        with open(path + ":Zone.Identifier", "w", encoding="ascii", newline="") as f:
+            f.write("[ZoneTransfer]\r\nZoneId=3\r\n")
+    except OSError:
+        pass
 
 # Programs that run a script they are given. Any other program assigned to
 # .js, .py, ... is taken for an editor.

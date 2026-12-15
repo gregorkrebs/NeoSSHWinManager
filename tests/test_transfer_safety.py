@@ -237,6 +237,36 @@ def test_archive_asks_before_replacing_a_file(fs, tmp_path):
     assert (tmp_path / "dest" / "notes.txt").read_bytes() == b"mine"
 
 
+def test_archive_with_links_out_of_the_folder_still_unpacks(fs, tmp_path):
+    # "tar" keeps absolute links as they are (Laravel: public/storage ->
+    # /var/www/app/storage/app/public). filter="data" refused them and the
+    # whole download failed.
+    q = _queue(fs)
+    messages = []
+    q.message.connect(messages.append)
+    archive = tmp_path / "server.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for name, data in {"proj/index.php": b"<?php", "proj/public/app.css": b"css"}.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+        for name, target in {"proj/public/storage": "/var/www/app/storage/app/public",
+                             "proj/up": "../../../etc"}.items():
+            link = tarfile.TarInfo(name)
+            link.type, link.linkname = tarfile.SYMTYPE, target
+            tar.addfile(link)
+    job = q._job("download", "/x.tar.gz", str(archive), q.new_batch(), decision=OVERWRITE,
+                 after=AFTER_EXTRACT_LOCAL, extra={"dest": str(tmp_path / "dest"), "names": ["proj"]})
+    (tmp_path / "dest").mkdir()
+    q._after(job)
+    dest = tmp_path / "dest" / "proj"
+    assert (dest / "index.php").read_bytes() == b"<?php"
+    assert (dest / "public" / "app.css").read_bytes() == b"css"
+    assert not os.path.lexists(dest / "public" / "storage")
+    assert not os.path.lexists(dest / "up")
+    assert messages and "storage" in messages[0]
+
+
 # ── sync ─────────────────────────────────────────────────────────────────────
 
 def _side(**files):
@@ -291,3 +321,53 @@ def test_walk_does_not_follow_junctions(tmp_path):
         pytest.skip("cannot create a junction here")
     seen = [f.name for _d, _dirs, files in LocalFS().walk(str(tmp_path / "root")) for f in files]
     assert seen == []
+
+
+def test_folder_archive_upload_leaves_junctions_out(fs, tmp_path, qapp):
+    folder = tmp_path / "site"
+    (folder / "css").mkdir(parents=True)
+    (folder / "css" / "a.css").write_text("css")
+    outside = tmp_path / "private"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("not for the server")
+    r = subprocess.run(["cmd", "/c", "mklink", "/J", str(folder / "docs"), str(outside)],
+                       capture_output=True)
+    if r.returncode != 0:
+        pytest.skip("cannot create a junction here")
+    from types import SimpleNamespace
+    q = _queue(fs)
+    jobs = []
+    q._scan = lambda fn: fn()                           # pack here, do not upload
+    q._jobs_found = SimpleNamespace(emit=jobs.extend)
+    q.upload_folder_as_archive(str(folder), "/srv")
+    assert jobs
+    with tarfile.open(jobs[0].source) as tar:
+        names = tar.getnames()
+    os.remove(jobs[0].source)
+    assert "site/css/a.css" in names
+    assert not any(n.startswith("site/docs") for n in names)
+
+
+@pytest.mark.parametrize("name, ok", [
+    ("nul", False), ("CON.txt", False), ("com1", False), ("LPT9.log", False), ("aux ", False),
+    ("com\u00b9", False), ("conin$", False), ("console.log", True), ("nullable.py", True),
+    ("com10", True), ("report.pdf", True),
+])
+def test_device_names_are_not_local_file_names(name, ok):
+    from src.filebrowser.model import is_safe_local_name
+    assert is_safe_local_name(name) is ok
+
+
+def test_files_opened_from_a_server_get_the_mark_of_the_web(tmp_path):
+    from src.filebrowser.model import mark_from_internet, runs_on_open
+    f = tmp_path / "invoice.docm"
+    f.write_bytes(b"x")
+    mark_from_internet(str(f))
+    try:
+        with open(str(f) + ":Zone.Identifier", encoding="ascii") as zone:
+            assert "ZoneId=3" in zone.read()
+    except OSError:
+        pytest.skip("no alternate data streams on this disk")
+    assert f.read_bytes() == b"x"
+    for name in ("x.appref-ms", "x.website", "x.rdp", "x.themepack", "x.xll", "x.msixbundle"):
+        assert runs_on_open(name, lambda ext: "")

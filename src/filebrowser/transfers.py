@@ -365,8 +365,19 @@ class TransferQueue(QObject):
         def scan() -> None:
             tmp = tempfile.NamedTemporaryFile(prefix="neossh-", suffix=".tar.gz", delete=False)
             tmp.close()
+            top = local_dir.rstrip("\\/")
+            base = os.path.dirname(top)
+
+            def no_links(info: tarfile.TarInfo) -> Optional[tarfile.TarInfo]:
+                # tar.add() enters junctions (they are not links to lstat):
+                # content from outside the folder went into the archive, and
+                # legacy junctions like "My Music" made the job fail.
+                # Links and junctions are left out, as LocalFS.walk() does.
+                path = os.path.join(base, *info.name.split("/"))
+                return None if path != top and _is_link(path) else info
+
             with tarfile.open(tmp.name, "w:gz") as tar:
-                tar.add(local_dir, arcname=os.path.basename(local_dir.rstrip("\\/")))
+                tar.add(local_dir, arcname=os.path.basename(top), filter=no_links)
             archive = rjoin(remote_dir, f".neossh-{uuid.uuid4().hex[:8]}.tar.gz")
             job = self._job(UPLOAD, tmp.name, archive, batch,
                             size=os.path.getsize(tmp.name), decision=OVERWRITE,
@@ -951,9 +962,19 @@ class TransferQueue(QObject):
         names = job.extra.get("names") or []
         stage = tempfile.mkdtemp(prefix=".neossh-", dir=dest)
         skipped: list[str] = []
+        def refuse_quietly(member, path):
+            # filter="data" raises for a link to an absolute path or out of
+            # the folder (e.g. Laravel's public/storage) and the whole job
+            # failed. Links are never placed anyway: skip what it refuses.
+            try:
+                return tarfile.data_filter(member, path)
+            except tarfile.FilterError:
+                skipped.append(member.name.lstrip("./") or member.name)
+                return None
+
         try:
             with tarfile.open(job.target) as tar:
-                tar.extractall(stage, filter="data")
+                tar.extractall(stage, filter=refuse_quietly)
             selected = {n for n in names if is_safe_local_name(n)}
             skipped += [n for n in os.listdir(stage) if n not in selected]
             for name in sorted(selected):
