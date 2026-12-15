@@ -40,6 +40,27 @@ Please give us a reasonable amount of time to fix the issue before disclosing it
 
 Details for each version are in the [changelog](CHANGELOG.md).
 
+- **Next release** (in the `[Unreleased]` section of the changelog)
+  - A file or folder name on a Windows SSH server could run PowerShell commands
+    when the file browser packed, extracted, duplicated, downloaded as an archive
+    or checksummed it (a typographic apostrophe ended the quoting).
+  - "Terminal here" typed a folder name from the server into the shell, so control
+    characters in it could run a command.
+  - A file name on an FTP server could make deleting, renaming or uploading act on
+    another folder.
+  - A `known_hosts` file with `@cert-authority` or `@revoked` lines turned off the
+    check for changed host keys, and keys marked `@revoked` were accepted. A known
+    server that presented a key of another type got the question for a new server.
+  - Text from servers and import files could contain markup that made Windows
+    contact another computer and send the user's login there; so could the server
+    address of an imported FileZilla site in "Open in Windows Explorer".
+  - Key paths and user names from an import file could add options to ssh or sshfs.
+  - Files from a server that Windows runs (`.js`, `.bat`, ...) were opened without a
+    warning, and a `.bat` program could be made to run commands from a file name.
+  - The F2 debug key showed passwords in the status bar and the log outside debug
+    mode.
+  - The startup permission repair, run as administrator, followed junctions out of
+    the data folder.
 - **1.8.0**
   - For accounts set up with an older version, the stored SSH passwords could be
     read from a copy of the database file without knowing the app password.
