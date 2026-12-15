@@ -249,16 +249,28 @@ def _wire(dlg: "UpdateDialog", updater, download_url: str = ""):
 
     dlg.rejected.connect(_dismissed)
 
+    def _main_window():
+        for w in QApplication.topLevelWidgets():
+            if hasattr(w, "quit_app"):
+                return w
+        return None
+
     def _shutdown():
         # Prefer the app's own shutdown (stops the IPC bridge); mounts stay up,
         # exactly like a normal "quit" — they are separate sshfs processes.
-        for w in QApplication.topLevelWidgets():
-            if hasattr(w, "quit_app"):
-                w.quit_app(unmount=False)
-                return
+        # Running transfers were asked about before Setup started.
+        w = _main_window()
+        if w is not None:
+            w.quit_app(unmount=False, confirm=False)
+            return
         QApplication.instance().quit()
 
     def _install_now():
+        # Ask about running transfers first: once started, Setup waits for
+        # this process and then installs over it, whatever the answer.
+        confirm = getattr(_main_window(), "_confirm_quit_with_transfers", None)
+        if confirm is not None and not confirm():
+            return
         record = updater.pending_update()
         if record and launch_pending_installer(record, from_version=updater.current_version):
             # Kurz auf den Versand warten: gleich beendet sich die App, und der

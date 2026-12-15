@@ -212,3 +212,72 @@ def test_password_field_keeps_leading_and_trailing_spaces():
     source = (Path(__file__).resolve().parents[1] / "src/ui/main_window.py").read_text(encoding="utf-8")
     assert '_safe_lineedit_text("_ef_pw")' not in source
     ast.parse(source)
+
+
+# ── Logout and "Install now" ask about running transfers first ──────────────
+
+def test_logout_cancelled_at_the_transfer_question_keeps_the_session():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    import types
+    session = SimpleNamespace(logout=Mock())
+    dialog_module = types.ModuleType("src.ui.dialogs.logout_dialog")
+    dialog_module.LogoutConfirmDialog = SimpleNamespace(ask=lambda parent: "logout")
+    import sys
+    sys.modules["src.ui.dialogs.logout_dialog"] = dialog_module
+    try:
+        ns = {"Session": session}
+        exec(_method("_on_logout"), ns)
+        fake = SimpleNamespace(_confirm_quit_with_transfers=lambda: False, quit_app=Mock())
+        ns["_on_logout"](fake)
+        session.logout.assert_not_called()
+        fake.quit_app.assert_not_called()
+        fake._confirm_quit_with_transfers = lambda: True
+        ns["_on_logout"](fake)
+        session.logout.assert_called_once()
+        fake.quit_app.assert_called_once_with(unmount=True, confirm=False)
+    finally:
+        del sys.modules["src.ui.dialogs.logout_dialog"]
+
+
+def test_install_now_does_not_start_setup_when_the_user_keeps_transfers(monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from unittest.mock import Mock
+    from PyQt6.QtCore import QObject, pyqtSignal
+    from PyQt6.QtWidgets import QApplication, QWidget
+    from src.ui.dialogs import update_dialog
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+
+    class Dialog(QObject):
+        install_now = pyqtSignal()
+        schedule_changed = pyqtSignal(bool)
+        browser_opened = pyqtSignal()
+        rejected = pyqtSignal()
+        start_background_download = pyqtSignal()
+
+    class Main(QWidget):
+        answer = False
+
+        def _confirm_quit_with_transfers(self):
+            return self.answer
+
+        def quit_app(self, unmount=True, confirm=True):
+            pass
+    main = Main()
+    launched = Mock(return_value=True)
+    import src.telemetry
+    import src.updater
+    monkeypatch.setattr(src.updater, "launch_pending_installer", launched)
+    monkeypatch.setattr(src.telemetry, "send_telemetry_async", Mock())
+    updater = Mock()
+    updater.pending_update.return_value = {"version": "9.9.9"}
+    dlg = Dialog()
+    dlg.version = "9.9.9"
+    update_dialog._wire(dlg, updater)
+    dlg.install_now.emit()
+    launched.assert_not_called()
+    main.answer = True
+    dlg.install_now.emit()
+    launched.assert_called_once()
+    main.deleteLater()

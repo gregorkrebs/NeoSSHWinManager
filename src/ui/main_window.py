@@ -5686,9 +5686,14 @@ class MainWindow(FramelessMainWindow):
         result = LogoutConfirmDialog.ask(self)
         if result == "cancel":
             return
+        # Ask about running transfers before the session ends: cancelling
+        # there left the app running without a session (no profile, no
+        # password change, no user management until a restart).
+        if not self._confirm_quit_with_transfers():
+            return
         # "logout" unmounts all; "quit" keeps hosts mounted
         Session.logout()
-        self.quit_app(unmount=(result == "logout"))
+        self.quit_app(unmount=(result == "logout"), confirm=False)
 
     def _on_profile(self):
         """Show user profile panel for password change."""
