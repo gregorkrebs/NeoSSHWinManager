@@ -13,6 +13,7 @@ Security properties:
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import logging
 import threading
@@ -325,7 +326,10 @@ class TerminalBridgeServer:
                     self._handle_control(conn_id, message)
                     continue
                 try:
-                    session.channel.sendall(message)
+                    # In a worker thread: sendall() waits while the SSH window
+                    # is full (a large paste) and would stop every session.
+                    await asyncio.get_running_loop().run_in_executor(
+                        None, session.channel.sendall, message)
                 except Exception as e:
                     logger.debug("Terminal: WS→SSH send error: %s", e)
                     break
@@ -351,25 +355,60 @@ class TerminalBridgeServer:
             self.resize_session(conn_id, cols, rows)
 
     async def _ssh_to_ws(self, session: TerminalSession):
-        loop = asyncio.get_event_loop()
-        while True:
-            try:
-                data = await loop.run_in_executor(None, self._recv_channel, session.channel)
-            except Exception:
-                break
-            if data is None:
-                break
-            if session.websocket:
+        """
+        Forward the shell's output to the WebSocket.
+
+        Every session reads in a thread of its own. Up to 1.8.0 the reads ran
+        in asyncio's default executor (min(32, CPUs + 4) threads), and an
+        idle shell held its thread for good: with more terminal tabs than
+        that, new tabs stayed blank until another session printed something.
+        """
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue = asyncio.Queue(maxsize=64)
+        stop = threading.Event()
+
+        def reader() -> None:
+            while True:
+                data = self._recv_channel(session.channel, stop)
+                # Bounded queue: a slow WebSocket holds the reader back instead
+                # of piling up output in memory.
                 try:
-                    await session.websocket.send(data)
-                except Exception:
+                    future = asyncio.run_coroutine_threadsafe(queue.put(data), loop)
+                except RuntimeError:            # the loop is gone
+                    return
+                while True:
+                    try:
+                        future.result(timeout=0.5)
+                        break
+                    except concurrent.futures.TimeoutError:
+                        if stop.is_set():
+                            future.cancel()
+                            return
+                    except Exception:
+                        return
+                if data is None:
+                    return
+
+        threading.Thread(target=reader, daemon=True,
+                         name=f"terminal-reader-{session.conn_id}").start()
+        try:
+            while True:
+                data = await queue.get()
+                if data is None:
                     break
+                if session.websocket:
+                    try:
+                        await session.websocket.send(data)
+                    except Exception:
+                        break
+        finally:
+            stop.set()
 
     @staticmethod
-    def _recv_channel(channel) -> bytes | None:
+    def _recv_channel(channel, stop: threading.Event | None = None) -> bytes | None:
         import select
         while True:
-            if channel.closed:
+            if channel.closed or (stop is not None and stop.is_set()):
                 return None
             r, _, _ = select.select([channel], [], [], 0.2)
             if r:

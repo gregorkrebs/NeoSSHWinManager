@@ -11,7 +11,8 @@ class TerminalWebBridge(QObject):
     Exposed to JavaScript via QWebChannel as 'bridge'.
 
     xterm.js calls bridge.resize(cols, rows) when the terminal dimensions
-    change, and bridge.reconnect() when the user presses "Reconnect".
+    change, bridge.reconnect() when the user presses "Reconnect" and
+    bridge.openUrl(uri) when a link in the output is clicked.
     """
 
     reconnect_requested = pyqtSignal()
@@ -25,6 +26,15 @@ class TerminalWebBridge(QObject):
     def resize(self, cols: int, rows: int):
         if cols > 0 and rows > 0:
             self._bridge_server.resize_session(self._conn_id, cols, rows)
+
+    @pyqtSlot(str)
+    def openUrl(self, uri: str):
+        """A link clicked in the terminal: http(s) only, in the default browser."""
+        from PyQt6.QtCore import QUrl
+        from PyQt6.QtGui import QDesktopServices
+        url = QUrl(uri, QUrl.ParsingMode.StrictMode)
+        if url.isValid() and url.scheme().lower() in ("http", "https") and url.host():
+            QDesktopServices.openUrl(url)
 
     @pyqtSlot()
     def reconnect(self):

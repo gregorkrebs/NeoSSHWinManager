@@ -136,7 +136,13 @@
   });
 
   const fitAddon      = new FitAddon.FitAddon();
-  const webLinksAddon = new WebLinksAddon.WebLinksAddon();
+  // The addon's default handler calls window.open(), which the embedded page
+  // cannot do: links did nothing. The app opens http(s) links in the browser.
+  const webLinksAddon = new WebLinksAddon.WebLinksAddon(function(event, uri) {
+    if (bridge) {
+      try { bridge.openUrl(uri); } catch(e) {}
+    }
+  });
   term.loadAddon(fitAddon);
   term.loadAddon(webLinksAddon);
   term.open(document.getElementById('terminal-container'));
@@ -199,10 +205,15 @@
 
   // Terminal input travels as binary frames; text frames are reserved for
   // control messages, so pasted text is never mistaken for one.
+  // Large pastes go in pieces: one frame above the bridge's 256 KiB limit
+  // closed the connection.
   const encoder = new TextEncoder();
+  const CHUNK = 64 * 1024;
   function sendInput(bytes) {
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(bytes);
+      for (let i = 0; i < bytes.length; i += CHUNK) {
+        ws.send(bytes.subarray(i, i + CHUNK));
+      }
     }
   }
   term.onData(function(data) { sendInput(encoder.encode(data)); });
