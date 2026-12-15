@@ -13,7 +13,6 @@ Security properties:
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
 import json
 import logging
 import threading
@@ -364,28 +363,22 @@ class TerminalBridgeServer:
         that, new tabs stayed blank until another session printed something.
         """
         loop = asyncio.get_running_loop()
-        queue: asyncio.Queue = asyncio.Queue(maxsize=64)
+        queue: asyncio.Queue = asyncio.Queue()
+        # At most 64 chunks in flight: a slow WebSocket holds the reader back
+        # instead of piling up output in memory.
+        slots = threading.Semaphore(64)
         stop = threading.Event()
 
         def reader() -> None:
             while True:
                 data = self._recv_channel(session.channel, stop)
-                # Bounded queue: a slow WebSocket holds the reader back instead
-                # of piling up output in memory.
+                while not slots.acquire(timeout=0.5):
+                    if stop.is_set():
+                        return
                 try:
-                    future = asyncio.run_coroutine_threadsafe(queue.put(data), loop)
+                    loop.call_soon_threadsafe(queue.put_nowait, data)
                 except RuntimeError:            # the loop is gone
                     return
-                while True:
-                    try:
-                        future.result(timeout=0.5)
-                        break
-                    except concurrent.futures.TimeoutError:
-                        if stop.is_set():
-                            future.cancel()
-                            return
-                    except Exception:
-                        return
                 if data is None:
                     return
 
@@ -394,6 +387,7 @@ class TerminalBridgeServer:
         try:
             while True:
                 data = await queue.get()
+                slots.release()
                 if data is None:
                     break
                 if session.websocket:
