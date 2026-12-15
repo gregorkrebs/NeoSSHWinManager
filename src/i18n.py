@@ -1,8 +1,9 @@
 """
 i18n.py – Simple translation system for NEO SSH-Win Manager.
 
-Supported languages: English (default), German, Spanish, French, Russian, Dutch,
-Arabic, Simplified Chinese and Traditional Chinese.
+Supported languages: English (default), German, Spanish, French, Brazilian
+Portuguese, Russian, Dutch, Arabic, Japanese, Simplified Chinese and Traditional
+Chinese.
 Language is stored per user in the app_settings table.
 Translations loaded from src/translations/<lang>.json.
 
@@ -18,7 +19,7 @@ import sys
 from typing import Dict
 
 _DEFAULT_LANG = "en"
-_SUPPORTED = ("en", "de", "es", "fr", "ru", "nl", "ar", "zh-cn", "zh-tw")
+_SUPPORTED = ("en", "de", "es", "fr", "pt-br", "ru", "nl", "ar", "ja", "zh-cn", "zh-tw")
 # Languages written right-to-left – the UI mirrors its layout for these.
 _RTL = ("ar",)
 
@@ -29,9 +30,13 @@ _ALIASES = {
     "english": "en",
     "espanol": "es", "español": "es", "spanish": "es", "cas": "es",
     "french": "fr", "français": "fr", "francais": "fr",
+    # Portuguese from Portugal and elsewhere reads the Brazilian texts.
+    "pt": "pt-br", "portuguese": "pt-br", "português": "pt-br", "portugues": "pt-br",
+    "brazilian portuguese": "pt-br", "português (brasil)": "pt-br",
     "russian": "ru", "русский": "ru", "russkij": "ru",
     "nederlands": "nl", "dutch": "nl", "vls": "nl", "be-nl": "nl",
     "arabic": "ar", "عربي": "ar", "العربية": "ar",
+    "japanese": "ja", "日本語": "ja", "jp": "ja",
     "zh": "zh-cn", "zh-sg": "zh-cn", "zh-my": "zh-cn",
     "zh-hk": "zh-tw", "zh-mo": "zh-tw",
     "简体中文": "zh-cn", "简体": "zh-cn", "中文": "zh-cn",
@@ -41,6 +46,8 @@ _ALIASES = {
 
 _current_lang: str = _DEFAULT_LANG
 _cache: Dict[str, Dict[str, str]] = {}
+# Called with the new code after every set_language (e.g. the UI's script fonts).
+_listeners: list = []
 
 
 def _normalize_lang(lang: str | None) -> str:
@@ -95,6 +102,17 @@ def set_language(lang: str) -> None:
         normalized = _DEFAULT_LANG
     _current_lang = normalized
     _load(normalized)
+    for callback in list(_listeners):
+        try:
+            callback(normalized)
+        except Exception:
+            pass
+
+
+def on_language_change(callback) -> None:
+    """Call *callback(code)* now and after every later set_language."""
+    _listeners.append(callback)
+    callback(_current_lang)
 
 
 def current_language() -> str:
@@ -111,9 +129,11 @@ LANGUAGE_NAMES = {
     "de": "Deutsch",
     "es": "Español",
     "fr": "Français",
+    "pt-br": "Português (Brasil)",
     "ru": "Русский",
     "nl": "Nederlands",
     "ar": "العربية",
+    "ja": "日本語",
     "zh-cn": "简体中文",
     "zh-tw": "繁體中文",
 }

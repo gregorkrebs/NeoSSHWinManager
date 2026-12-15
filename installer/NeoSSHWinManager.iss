@@ -71,107 +71,137 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [CustomMessages]
 en.AutoStartTask=Start %1 automatically when Windows starts
 de.AutoStartTask=%1 automatisch mit Windows starten
 es.AutoStartTask=Iniciar %1 automáticamente al arrancar Windows
 fr.AutoStartTask=Démarrer %1 automatiquement avec Windows
+ptbr.AutoStartTask=Iniciar o %1 automaticamente com o Windows
 ru.AutoStartTask=Запускать %1 автоматически при загрузке Windows
 nl.AutoStartTask=%1 automatisch starten bij het opstarten van Windows
+ja.AutoStartTask=Windows の起動時に %1 を自動的に開始する
 
 en.AppPrefsPageCaption=Application Preferences
 de.AppPrefsPageCaption=Anwendungseinstellungen
 es.AppPrefsPageCaption=Preferencias de la aplicación
 fr.AppPrefsPageCaption=Préférences de l'application
+ptbr.AppPrefsPageCaption=Preferências do aplicativo
 ru.AppPrefsPageCaption=Настройки приложения
 nl.AppPrefsPageCaption=Toepassingsvoorkeuren
+ja.AppPrefsPageCaption=アプリケーションの設定
 
 en.AppPrefsPageDescription=Choose the language and appearance %1 should start with. You can change these anytime later in the app's Settings.
 de.AppPrefsPageDescription=Wähle die Sprache und das Erscheinungsbild, mit dem %1 starten soll. Diese Auswahl kann jederzeit in den Einstellungen der App geändert werden.
 es.AppPrefsPageDescription=Elige el idioma y la apariencia con la que debe iniciarse %1. Puedes cambiarlos más tarde en los ajustes de la aplicación.
 fr.AppPrefsPageDescription=Choisissez la langue et l'apparence avec lesquelles %1 doit démarrer. Vous pourrez les modifier à tout moment dans les paramètres de l'application.
+ptbr.AppPrefsPageDescription=Escolha o idioma e a aparência com que o %1 deve iniciar. Você pode alterá-los a qualquer momento nas configurações do aplicativo.
 ru.AppPrefsPageDescription=Выберите язык и оформление, с которыми должно запускаться приложение %1. Позже это можно изменить в настройках приложения.
 nl.AppPrefsPageDescription=Kies de taal en het uiterlijk waarmee %1 moet starten. Dit kan later altijd worden gewijzigd in de instellingen van de app.
+ja.AppPrefsPageDescription=%1 を起動するときの言語と外観を選んでください。あとでアプリの設定からいつでも変更できます。
 
 en.AppLanguageLabel=Application language:
 de.AppLanguageLabel=Anwendungssprache:
 es.AppLanguageLabel=Idioma de la aplicación:
 fr.AppLanguageLabel=Langue de l'application :
+ptbr.AppLanguageLabel=Idioma do aplicativo:
 ru.AppLanguageLabel=Язык приложения:
 nl.AppLanguageLabel=Applicatietaal:
+ja.AppLanguageLabel=アプリケーションの言語：
 
 en.ThemeLabel=Appearance:
 de.ThemeLabel=Erscheinungsbild:
 es.ThemeLabel=Apariencia:
 fr.ThemeLabel=Apparence :
+ptbr.ThemeLabel=Aparência:
 ru.ThemeLabel=Внешний вид:
 nl.ThemeLabel=Uiterlijk:
+ja.ThemeLabel=外観：
 
 en.ThemeDark=Black
 de.ThemeDark=Schwarz
 es.ThemeDark=Negro
 fr.ThemeDark=Noir
+ptbr.ThemeDark=Preto
 ru.ThemeDark=Чёрная
 nl.ThemeDark=Zwart
+ja.ThemeDark=ブラック
 
 en.ThemeBlue=Blue (classic)
 de.ThemeBlue=Blau (classic)
 es.ThemeBlue=Azul (clásico)
 fr.ThemeBlue=Bleu (classique)
+ptbr.ThemeBlue=Azul (clássico)
 ru.ThemeBlue=Синяя (классическая)
 nl.ThemeBlue=Blauw (klassiek)
+ja.ThemeBlue=ブルー（クラシック）
 
 en.ThemeGray=Gray
 de.ThemeGray=Grau
 es.ThemeGray=Gris
 fr.ThemeGray=Gris
+ptbr.ThemeGray=Cinza
 ru.ThemeGray=Серая
 nl.ThemeGray=Grijs
+ja.ThemeGray=グレー
 
 en.ThemeLight=Light
 de.ThemeLight=Hell
 es.ThemeLight=Claro
 fr.ThemeLight=Clair
+ptbr.ThemeLight=Claro
 ru.ThemeLight=Светлая
 nl.ThemeLight=Licht
+ja.ThemeLight=ライト
 
 en.ComponentGui=GUI application (required)
 de.ComponentGui=Grafische Anwendung (erforderlich)
 es.ComponentGui=Aplicación gráfica (obligatoria)
 fr.ComponentGui=Application graphique (obligatoire)
+ptbr.ComponentGui=Aplicativo gráfico (obrigatório)
 ru.ComponentGui=Графическое приложение (обязательно)
 nl.ComponentGui=Grafische toepassing (vereist)
+ja.ComponentGui=GUI アプリケーション（必須）
 
 en.ComponentCli=Command-line tool (NeoSSHWinManager-cli.exe)
 de.ComponentCli=Kommandozeilen-Tool (NeoSSHWinManager-cli.exe)
 es.ComponentCli=Herramienta de línea de comandos (NeoSSHWinManager-cli.exe)
 fr.ComponentCli=Outil en ligne de commande (NeoSSHWinManager-cli.exe)
+ptbr.ComponentCli=Ferramenta de linha de comando (NeoSSHWinManager-cli.exe)
 ru.ComponentCli=Инструмент командной строки (NeoSSHWinManager-cli.exe)
 nl.ComponentCli=Opdrachtregeltool (NeoSSHWinManager-cli.exe)
+ja.ComponentCli=コマンド ライン ツール（NeoSSHWinManager-cli.exe）
 
 en.MyFullInstallation=Full installation
 de.MyFullInstallation=Vollständige Installation
 es.MyFullInstallation=Instalación completa
 fr.MyFullInstallation=Installation complète
+ptbr.MyFullInstallation=Instalação completa
 ru.MyFullInstallation=Полная установка
 nl.MyFullInstallation=Volledige installatie
+ja.MyFullInstallation=完全インストール
 
 en.MyCompactInstallation=Compact installation (GUI only)
 de.MyCompactInstallation=Kompakte Installation (nur GUI)
 es.MyCompactInstallation=Instalación compacta (solo GUI)
 fr.MyCompactInstallation=Installation compacte (interface graphique uniquement)
+ptbr.MyCompactInstallation=Instalação compacta (somente a interface gráfica)
 ru.MyCompactInstallation=Компактная установка (только GUI)
 nl.MyCompactInstallation=Compacte installatie (alleen GUI)
+ja.MyCompactInstallation=コンパクト インストール（GUI のみ）
 
 en.MyCustomInstallation=Custom installation
 de.MyCustomInstallation=Benutzerdefinierte Installation
 es.MyCustomInstallation=Instalación personalizada
 fr.MyCustomInstallation=Installation personnalisée
+ptbr.MyCustomInstallation=Instalação personalizada
 ru.MyCustomInstallation=Выборочная установка
 nl.MyCustomInstallation=Aangepaste installatie
+ja.MyCustomInstallation=カスタム インストール
 
 [Types]
 Name: "full"; Description: "{cm:MyFullInstallation}"
@@ -306,9 +336,11 @@ begin
   LangCombo.Items.Add('Deutsch');
   LangCombo.Items.Add('Español');
   LangCombo.Items.Add('Français');
+  LangCombo.Items.Add('Português (Brasil)');
   LangCombo.Items.Add('Русский');
   LangCombo.Items.Add('Nederlands');
   LangCombo.Items.Add('العربية');
+  LangCombo.Items.Add('日本語');
   LangCombo.Items.Add('简体中文');
   LangCombo.Items.Add('繁體中文');
   LangCombo.ItemIndex := 0;
@@ -337,11 +369,13 @@ begin
     1: Result := 'de';
     2: Result := 'es';
     3: Result := 'fr';
-    4: Result := 'ru';
-    5: Result := 'nl';
-    6: Result := 'ar';
-    7: Result := 'zh-cn';
-    8: Result := 'zh-tw';
+    4: Result := 'pt-br';
+    5: Result := 'ru';
+    6: Result := 'nl';
+    7: Result := 'ar';
+    8: Result := 'ja';
+    9: Result := 'zh-cn';
+    10: Result := 'zh-tw';
   else
     Result := 'en';
   end;
