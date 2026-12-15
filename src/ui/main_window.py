@@ -3901,46 +3901,49 @@ class MainWindow(FramelessMainWindow):
 
     @staticmethod
     def _create_desktop_shortcut() -> tuple[bool, str]:
-        import subprocess
+        """
+        Create the shortcut through the shell's IShellLink. Up to 1.8.0 a
+        PowerShell script got the paths in single quotes (an apostrophe in
+        the profile path, as in C:\\Users\\O'Brien, broke it) and the shortcut
+        went to %USERPROFILE%\\Desktop, which is not the desktop when OneDrive
+        or a policy has moved it.
+        """
+        try:
+            import pythoncom
+            from win32com.shell import shell, shellcon
+        except ImportError as e:
+            return False, str(e)
 
         # In packaged mode this is the app EXE path.
-        if getattr(sys, "frozen", False):
-            target_path = os.path.abspath(sys.executable)
-            args = ""
-        else:
-            target_path = os.path.abspath(sys.executable)
+        target_path = os.path.abspath(sys.executable)
+        args = ""
+        if not getattr(sys, "frozen", False):
+            import subprocess
             project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-            main_script = os.path.join(project_root, "main.py")
-            args = f'"{main_script}"'
-
-        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-        shortcut_path = os.path.join(desktop, "NEO SSH-Win Manager.lnk")
-
-        ps_script = (
-            "$WshShell = New-Object -ComObject WScript.Shell\n"
-            f"$Shortcut = $WshShell.CreateShortcut('{shortcut_path}')\n"
-            f"$Shortcut.TargetPath = '{target_path}'\n"
-            f"$Shortcut.WorkingDirectory = '{os.path.dirname(target_path)}'\n"
-            "$Shortcut.Description = 'NEO SSH-Win Manager'\n"
-            f"$Shortcut.IconLocation = '{target_path},0'\n"
-            + (f"$Shortcut.Arguments = '{args}'\n" if args else "")
-            + "$Shortcut.Save()"
-        )
+            args = subprocess.list2cmdline([os.path.join(project_root, "main.py")])
 
         try:
-            cp = subprocess.run(
-                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            if not os.path.exists(shortcut_path):
-                return False, "Shortcut file was not created"
-            return True, cp.stdout.strip()
-        except subprocess.CalledProcessError as e:
-            return False, (e.stderr or e.stdout or str(e)).strip()
+            desktop = shell.SHGetKnownFolderPath(shellcon.FOLDERID_Desktop, 0, None)
+        except Exception:
+            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        shortcut_path = os.path.join(desktop, "NEO SSH-Win Manager.lnk")
+
+        try:
+            pythoncom.CoInitialize()
+            link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None,
+                                              pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink)
+            link.SetPath(target_path)
+            link.SetWorkingDirectory(os.path.dirname(target_path))
+            link.SetDescription("NEO SSH-Win Manager")
+            link.SetIconLocation(target_path, 0)
+            if args:
+                link.SetArguments(args)
+            link.QueryInterface(pythoncom.IID_IPersistFile).Save(shortcut_path, 0)
         except Exception as e:
             return False, str(e)
+        if not os.path.exists(shortcut_path):
+            return False, "Shortcut file was not created"
+        return True, shortcut_path
 
     # ------------------------------------------------------------------
     # Right panel save / cancel

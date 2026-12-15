@@ -341,3 +341,29 @@ def test_external_console_starts_off_the_ui_thread(monkeypatch):
     assert seen == [False]
     fake._set_status.assert_called_once()
     fake._err_popup.assert_not_called()
+
+
+# ── Desktop shortcut ─────────────────────────────────────────────────────────
+
+def test_desktop_shortcut_with_an_apostrophe_on_a_moved_desktop(tmp_path, monkeypatch):
+    import pythoncom
+    from win32com.shell import shell, shellcon
+    desktop = tmp_path / "O'Brien" / "OneDrive" / "Desktop"
+    desktop.mkdir(parents=True)
+    real = shell.SHGetKnownFolderPath
+    monkeypatch.setattr(shell, "SHGetKnownFolderPath",
+                        lambda fid, flags, token: str(desktop) if fid == shellcon.FOLDERID_Desktop
+                        else real(fid, flags, token))
+    from pathlib import Path
+    ns = {"os": __import__("os"), "sys": __import__("sys"),
+          "__file__": str(Path(__file__).resolve().parents[1] / "src" / "ui" / "main_window.py")}
+    exec(_method("_create_desktop_shortcut"), ns)
+    ok, where = ns["_create_desktop_shortcut"]()
+    assert ok, where
+    lnk = desktop / "NEO SSH-Win Manager.lnk"
+    assert lnk.exists()
+    link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None,
+                                      pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink)
+    link.QueryInterface(pythoncom.IID_IPersistFile).Load(str(lnk))
+    import sys
+    assert link.GetPath(0)[0].lower() == sys.executable.lower()
