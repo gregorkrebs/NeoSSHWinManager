@@ -185,3 +185,30 @@ def test_start_with_windows_is_left_alone_in_a_development_run(monkeypatch):
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     assert autostart.is_enabled() is None
     assert autostart.set_enabled(True) is False
+
+
+# ── Connection form ──────────────────────────────────────────────────────────
+
+def test_template_names_can_be_saved():
+    from types import SimpleNamespace
+    from src.sshfs_controller import _is_safe_label
+    ns = {}
+    exec(_method("_next_unique_name"), ns)
+    taken = [SimpleNamespace(name=n) for n in ("web", "Web 2")]
+    fake = SimpleNamespace(_mgr=SimpleNamespace(get_all=lambda include_templates=False: taken))
+    name = ns["_next_unique_name"](fake, "web")
+    assert name == "web 3" and _is_safe_label(name)
+    assert ns["_next_unique_name"](fake, "db") == "db"
+
+
+def test_password_field_keeps_leading_and_trailing_spaces():
+    import ast
+    from pathlib import Path
+    from types import SimpleNamespace
+    ns = {}
+    exec(_method("_safe_lineedit_raw"), ns)
+    fake = SimpleNamespace(_ef_pw=SimpleNamespace(text=lambda: " pa ss "))
+    assert ns["_safe_lineedit_raw"](fake, "_ef_pw") == " pa ss "
+    source = (Path(__file__).resolve().parents[1] / "src/ui/main_window.py").read_text(encoding="utf-8")
+    assert '_safe_lineedit_text("_ef_pw")' not in source
+    ast.parse(source)

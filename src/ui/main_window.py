@@ -3166,14 +3166,18 @@ class MainWindow(FramelessMainWindow):
         popup.show()
 
     def _next_unique_name(self, base: str) -> str:
-        """Return base if unused, else base#2, base#3, … (first free slot)."""
+        """
+        Return base if unused, else "base 2", "base 3", … (first free slot).
+        No "#": the name check (_is_safe_label) refuses it, so the form could
+        not be saved.
+        """
         existing = {c.name.lower() for c in self._mgr.get_all(include_templates=False)}
         if base.lower() not in existing:
             return base
         n = 2
-        while f"{base}#{n}".lower() in existing:
+        while f"{base} {n}".lower() in existing:
             n += 1
-        return f"{base}#{n}"
+        return f"{base} {n}"
 
     def _on_ef_template_selected(self, conn):
         # Name: template name, auto-incremented if already taken
@@ -4032,6 +4036,20 @@ class MainWindow(FramelessMainWindow):
         except RuntimeError:
             return ""
 
+    def _safe_lineedit_raw(self, attr_name: str) -> str:
+        """
+        Like _safe_lineedit_text() but unchanged: a password may begin or end
+        with a space (FileZilla imports keep them), and stripping it broke the
+        login after the next save.
+        """
+        widget = getattr(self, attr_name, None)
+        if widget is None:
+            return ""
+        try:
+            return widget.text()
+        except RuntimeError:
+            return ""
+
     def _safe_current_data(self, attr_name: str, default=None):
         widget = getattr(self, attr_name, None)
         if widget is None:
@@ -4084,7 +4102,7 @@ class MainWindow(FramelessMainWindow):
             "path": self._safe_lineedit_text("_ef_path"),
             "port": self._safe_spin_value("_ef_port", 22),
             "auth": self._safe_current_data("_ef_auth", "password"),
-            "password": self._safe_lineedit_text("_ef_pw"),
+            "password": self._safe_lineedit_raw("_ef_pw"),
             "key": self._safe_lineedit_text("_ef_key"),
             "putty_key": self._safe_lineedit_text("_ef_putty_key"),
             "drive": self._safe_current_data("_ef_drive", "Z:"),
@@ -4387,7 +4405,7 @@ class MainWindow(FramelessMainWindow):
             remote_path=self._safe_lineedit_text("_ef_path") or "/",
             port=self._safe_spin_value("_ef_port", 22),
             auth_method=self._safe_current_data("_ef_auth", "password"),
-            password=self._safe_lineedit_text("_ef_pw"),
+            password=self._safe_lineedit_raw("_ef_pw"),
             groups=self._safe_lineedit_text("_ef_groups"),
             is_template=is_template and not make_copy,
             **fields,
@@ -4468,7 +4486,7 @@ class MainWindow(FramelessMainWindow):
             remote_path=self._safe_lineedit_text("_ef_path") or "/",
             port=self._safe_spin_value("_ef_port", 22),
             auth_method=self._safe_current_data("_ef_auth", "password"),
-            password="" if is_tpl else self._safe_lineedit_text("_ef_pw"),
+            password="" if is_tpl else self._safe_lineedit_raw("_ef_pw"),
             groups=self._safe_lineedit_text("_ef_groups"),
             is_template=is_tpl,
             **fields,
