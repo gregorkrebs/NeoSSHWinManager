@@ -315,7 +315,6 @@ class MainWindow(FramelessMainWindow):
         self._explicit_quit = False
         
         # Debug mode settings
-        self._debug_mode = False  # Can be toggled via F2
 
         # Integrated terminal (xterm.js)
         self._bridge_server = None
@@ -6016,10 +6015,18 @@ class MainWindow(FramelessMainWindow):
                 logger.warning(f"Unmount {letter} fehlgeschlagen: {e}")
 
     def _debug_widget_under_mouse(self):
-        """Debug the widget currently under the mouse cursor (triggered by F2)."""
+        """
+        Debug the widget currently under the mouse cursor (F2, debug mode only).
+
+        F2 is the rename key users know from the file browser: outside debug
+        mode it must not put the text of the field under the mouse into the
+        status bar and the log.
+        """
         from PyQt6.QtWidgets import QApplication
         from PyQt6.QtGui import QCursor
-        
+
+        if not self._mgr.get_settings().debug_mode:
+            return
         # Get widget under mouse cursor using global cursor position
         cursor_pos = QCursor.pos()
         widget = QApplication.widgetAt(cursor_pos)
@@ -6035,11 +6042,15 @@ class MainWindow(FramelessMainWindow):
 
     def _log_widget_debug_info(self, widget):
         """Log detailed widget information to debug console, logger, and statusbar."""
-        # Collect widget information
+        # Collect widget information. QLineEdit.text() is the plain text in
+        # every echo mode: a password field shows "<hidden>" instead.
+        text = getattr(widget, 'text', lambda: 'N/A')()
+        if isinstance(widget, QLineEdit) and widget.echoMode() != QLineEdit.EchoMode.Normal:
+            text = '<hidden>'
         widget_info = {
             'widget_type': type(widget).__name__,
             'object_name': widget.objectName(),
-            'text': getattr(widget, 'text', lambda: 'N/A')(),
+            'text': text,
             'tooltip': getattr(widget, 'toolTip', lambda: 'N/A')(),
             'accessible_name': getattr(widget, 'accessibleName', lambda: 'N/A')(),
             'parent': type(widget.parent()).__name__ if widget.parent() else None,

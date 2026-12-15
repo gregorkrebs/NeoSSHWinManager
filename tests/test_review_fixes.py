@@ -109,3 +109,35 @@ def test_ftp_explorer_refuses_a_host_explorer_would_split():
     fake._err_popup.assert_called_once()
     popen, _ = run("2001:db8::5")
     popen.assert_called_once_with(["explorer.exe", "ftp://u@[2001:db8::5]/pub"])
+
+
+# ── F2 debug shortcut ────────────────────────────────────────────────────────
+
+def test_f2_debug_never_shows_a_password_and_needs_debug_mode():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from PyQt6 import sip
+    from PyQt6.QtWidgets import QApplication, QLineEdit
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    logged = []
+    logger = SimpleNamespace(debug=logged.append)
+    ns = {"QLineEdit": QLineEdit, "logger": logger, "sip": sip}
+    exec(_method("_log_widget_debug_info"), ns)
+    exec(_method("_debug_widget_under_mouse"), ns)
+
+    field = QLineEdit("s3cret-pass")
+    field.setEchoMode(QLineEdit.EchoMode.Password)
+    status = Mock()
+    fake = SimpleNamespace(statusBar=lambda: status, _debug_window=None)
+    ns["_log_widget_debug_info"](fake, field)
+    shown = status.showMessage.call_args[0][0]
+    assert "s3cret" not in shown and "s3cret" not in "".join(logged)
+    assert "<hidden>" in "".join(logged)
+
+    # Outside debug mode F2 does nothing at all.
+    off = SimpleNamespace(_mgr=SimpleNamespace(get_settings=lambda: SimpleNamespace(debug_mode=False)),
+                          _log_widget_debug_info=Mock())
+    ns["_debug_widget_under_mouse"](off)
+    off._log_widget_debug_info.assert_not_called()
