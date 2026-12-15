@@ -265,6 +265,11 @@ def main():
 
     _install_global_exception_handlers()
 
+    # Kanji in their Japanese form while the UI speaks Japanese (see script_fonts).
+    from src.i18n import on_language_change
+    from src.ui.script_fonts import apply_for_language
+    on_language_change(apply_for_language)
+
     def get_resource_path(relative_path):
         if hasattr(sys, '_MEIPASS'):
             return os.path.join(sys._MEIPASS, relative_path)

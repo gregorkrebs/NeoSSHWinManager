@@ -86,7 +86,7 @@ Manage all your SSH servers in one place: mount them as Windows drives with one 
 
 ### Interface
 
-- **Nine languages**: English, German, Spanish, French, Russian, Dutch, Arabic (right-to-left), Simplified Chinese and Traditional Chinese, chosen per user, right on the login screen, too.
+- **Eleven languages**: English, German, Spanish, French, Brazilian Portuguese, Russian, Dutch, Arabic (right-to-left), Japanese, Simplified Chinese and Traditional Chinese, chosen per user, right on the login screen, too.
 - **Four themes** — Black, Blue (classic), Gray and Light — with an accent colour of your own and the text colour on it.
 - **Filter the connection list** by name, host or user name as you type.
 - **Groups and templates** to keep many hosts tidy and set up new ones quickly.
@@ -268,7 +268,7 @@ neosshwinmanager/
 │   ├── i18n.py                   # Translation loader, language list
 │   ├── tips.py                   # Tips in the empty overview
 │   ├── help_links.py             # Links into the online documentation
-│   ├── translations/             # en, de, es, fr, ru, nl, ar, zh-cn, zh-tw
+│   ├── translations/             # en, de, es, fr, pt-br, ru, nl, ar, ja, zh-cn, zh-tw
 │   ├── filebrowser/              # File browser (SFTP / FTP / FTPS)
 │   ├── terminal/                 # Integrated terminal (xterm.js bridge)
 │   └── ui/                       # Main window, dialogs, theme, widgets

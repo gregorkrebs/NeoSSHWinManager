@@ -20,30 +20,35 @@ PAGES = {
         "es": "/es/docs/primeros-pasos", "fr": "/fr/docs/premiers-pas", "nl": "/nl/docs/aan-de-slag",
         "ru": "/ru/docs/nachalo-raboty", "uk": "/uk/docs/pochatok-roboty",
         "zh-cn": "/zh-cn/docs/getting-started", "zh-tw": "/zh-tw/docs/getting-started",
+        "ja": "/ja/docs/getting-started", "pt-br": "/pt-br/docs/primeiros-passos",
     },
     "connections": {
         "de": "/de/docs/verbindungen", "en": "/en/docs/connections",
         "es": "/es/docs/conexiones", "fr": "/fr/docs/connexions", "nl": "/nl/docs/verbindingen",
         "ru": "/ru/docs/podklyucheniya", "uk": "/uk/docs/pidklyuchennya",
         "zh-cn": "/zh-cn/docs/connections", "zh-tw": "/zh-tw/docs/connections",
+        "ja": "/ja/docs/connections", "pt-br": "/pt-br/docs/conexoes",
     },
     "settings": {
         "de": "/de/docs/einstellungen", "en": "/en/docs/configuration",
         "es": "/es/docs/configuracion", "fr": "/fr/docs/parametres", "nl": "/nl/docs/instellingen",
         "ru": "/ru/docs/nastroyki", "uk": "/uk/docs/nalashtuvannya",
         "zh-cn": "/zh-cn/docs/configuration", "zh-tw": "/zh-tw/docs/configuration",
+        "ja": "/ja/docs/configuration", "pt-br": "/pt-br/docs/configuracoes",
     },
     "interface": {
         "de": "/de/docs/oberflaeche", "en": "/en/docs/interface",
         "es": "/es/docs/interfaz", "fr": "/fr/docs/interface", "nl": "/nl/docs/interface",
         "ru": "/ru/docs/interfeys", "uk": "/uk/docs/interfeys",
         "zh-cn": "/zh-cn/docs/interface", "zh-tw": "/zh-tw/docs/interface",
+        "ja": "/ja/docs/interface", "pt-br": "/pt-br/docs/interface",
     },
     "users": {
         "de": "/de/docs/benutzer", "en": "/en/docs/users",
         "es": "/es/docs/usuarios", "fr": "/fr/docs/utilisateurs", "nl": "/nl/docs/gebruikers",
         "ru": "/ru/docs/polzovateli", "uk": "/uk/docs/korystuvachi",
         "zh-cn": "/zh-cn/docs/users", "zh-tw": "/zh-tw/docs/users",
+        "ja": "/ja/docs/users", "pt-br": "/pt-br/docs/usuarios",
     },
 }
 
