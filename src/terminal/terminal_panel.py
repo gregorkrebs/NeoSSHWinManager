@@ -21,11 +21,6 @@ from src.terminal.web_channel_bridge import TerminalWebBridge
 
 logger = logging.getLogger(__name__)
 
-# Reconnect sentinel: bridge.resize(-1, -1) means "user pressed Reconnect"
-_RECONNECT_SENTINEL_COLS = -1
-_RECONNECT_SENTINEL_ROWS = -1
-
-
 def _assets_dir() -> str:
     if hasattr(sys, "_MEIPASS"):
         return os.path.join(sys._MEIPASS, "assets", "terminal")
@@ -67,16 +62,8 @@ class TerminalPanel(QWidget):
         layout.setSpacing(0)
         layout.addWidget(self._view)
 
-        # Wire up the reconnect sentinel from the bridge
-        original_resize = self._bridge.resize
-
-        def _intercept_resize(cols: int, rows: int):
-            if cols == _RECONNECT_SENTINEL_COLS and rows == _RECONNECT_SENTINEL_ROWS:
-                self.reconnect_requested.emit(self._conn_id)
-            else:
-                original_resize(cols, rows)
-
-        self._bridge.resize = _intercept_resize  # type: ignore[method-assign]
+        self._bridge.reconnect_requested.connect(
+            lambda: self.reconnect_requested.emit(self._conn_id))
 
     def load_session(self, token: str):
         """Load the xterm.js page for the given session token."""

@@ -15,7 +15,7 @@ from typing import Optional
 from PyQt6.QtCore import QEvent, QItemSelectionModel, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QDragLeaveEvent, QFont, QFontMetrics, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QSizePolicy,
+    QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QMenu, QSizePolicy,
     QSplitter, QStackedWidget, QToolButton, QTreeView, QVBoxLayout, QWidget,
 )
 
@@ -29,6 +29,7 @@ from src.filebrowser.ui.tree import FsTree
 from src.i18n import tr
 from src.remote_path import normalize_remote_input
 from src.ui.icons import icon as svg_icon
+from src.ui.plain_label import PlainLabel, plain_tooltip
 
 
 def tool_button(icon_name: str, tooltip: str, color: str, text: str = "",
@@ -216,14 +217,14 @@ class Breadcrumbs(QStackedWidget):
             self._crumbs_l.addWidget(more)
         for i, (label, target) in enumerate(visible):
             if i or hidden:
-                sep = QLabel("›")
+                sep = PlainLabel("›")
                 sep.setObjectName("fbCrumbSep")
                 self._crumbs_l.addWidget(sep)
             btn = CrumbButton(self, target)
             is_last = i == len(visible) - 1
             btn.setText(last if is_last else self._label(label))
             if is_last and last != self._label(label):
-                btn.setToolTip(self._label(label))
+                btn.setToolTip(plain_tooltip(self._label(label)))
             btn.clicked.connect(lambda _c=False, t=target: self.navigate.emit(t))
             self._crumbs_l.addWidget(btn)
         self._crumbs_l.addStretch()
@@ -398,7 +399,7 @@ class FilePane(QWidget):
         for b in (self._btn_back, self._btn_fwd, self._btn_up, self._btn_refresh):
             h.addWidget(b)
 
-        side_label = QLabel(tr("fb.side.local") if self.local else tr("fb.side.remote"))
+        side_label = PlainLabel(tr("fb.side.local") if self.local else tr("fb.side.remote"))
         side_label.setObjectName("fbHint")
         side_label.setMinimumWidth(1)            # gives way first when the pane is narrow
         h.addSpacing(4)

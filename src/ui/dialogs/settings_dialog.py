@@ -14,6 +14,7 @@ from src.ui.dialogs.styled_message_box import StyledMessageBox
 from src.ui.dialog_utils import match_parent_height, make_maximize_button
 from src.ui.widgets.no_wheel import NoWheelComboBox, NoWheelScrollArea, NoWheelSpinBox
 from src.i18n import tr, available_languages, LANGUAGE_NAMES
+from src.ui.plain_label import PlainLabel
 
 
 _LANG_LABELS = LANGUAGE_NAMES
@@ -39,7 +40,7 @@ class SettingsDialog(QDialog):
 
     def _section_header(self, title: str) -> QLabel:
         """Floating section title above each group card."""
-        lbl = QLabel(title)
+        lbl = PlainLabel(title)
         lbl.setObjectName("sectionLabel")
         return lbl
 
@@ -47,7 +48,7 @@ class SettingsDialog(QDialog):
         return self._section_header(title)
 
     def _hint(self, text: str) -> QLabel:
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("hintLabel")
         lbl.setWordWrap(True)
         return lbl
@@ -82,7 +83,7 @@ class SettingsDialog(QDialog):
         hl = QHBoxLayout(w)
         hl.setContentsMargins(16, 11, 16, 11)
         hl.setSpacing(0)
-        lbl = QLabel(label_text)
+        lbl = PlainLabel(label_text)
         lbl.setObjectName("rowLabel")
         hl.addWidget(lbl, stretch=1)
         hl.addWidget(combo)
@@ -136,7 +137,7 @@ class SettingsDialog(QDialog):
         vl = QVBoxLayout(w)
         vl.setContentsMargins(16, 11, 16, 11)
         vl.setSpacing(6)
-        lbl = QLabel(label_text)
+        lbl = PlainLabel(label_text)
         lbl.setObjectName("rowLabel")
         vl.addWidget(lbl)
         hl = QHBoxLayout()
@@ -172,10 +173,10 @@ class SettingsDialog(QDialog):
         hero_l = QVBoxLayout(hero)
         hero_l.setContentsMargins(22, 18, 22, 18)
         hero_l.setSpacing(4)
-        title_lbl = QLabel(tr("settings.title"))
+        title_lbl = PlainLabel(tr("settings.title"))
         title_lbl.setObjectName("dialogTitle")
         hero_l.addWidget(title_lbl)
-        lead = QLabel(tr("dialog.lead.settings"))
+        lead = PlainLabel(tr("dialog.lead.settings"))
         lead.setObjectName("dialogLead")
         lead.setWordWrap(True)
         hero_l.addWidget(lead)
@@ -320,7 +321,9 @@ class SettingsDialog(QDialog):
 
         from PyQt6.QtGui import QDesktopServices
         from PyQt6.QtCore import QUrl as _QUrl
-        self._putty_download_lbl = QLabel(
+        self._putty_download_lbl = QLabel()
+        self._putty_download_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self._putty_download_lbl.setText(
             f'<a href="https://www.putty.org" style="color:#00b4d8;">'
             f'{tr("settings.putty_download_link")}</a>'
         )

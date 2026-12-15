@@ -12,9 +12,11 @@ What maps to a connection:
 - The stored password when FileZilla kept it in plain or base64 form. With a
   FileZilla master password it is encrypted; the connection then asks for the
   password when it connects, like the sites set to "Ask for password".
-- A key file: an OpenSSH key goes to ``key_path``, a PuTTY key (.ppk) to
-  ``putty_key_path`` (the terminal and the file browser use it; mounting a
-  drive needs an OpenSSH key).
+- A key file on this computer: an OpenSSH key goes to ``key_path``, a PuTTY
+  key (.ppk) to ``putty_key_path`` (the terminal and the file browser use it
+  if it has no passphrase; mounting a drive needs an OpenSSH key). A key on a
+  network path is not taken over.
+- The site name, cleaned to the characters connection names allow.
 - The remote folder FileZilla opens first, as the connection's remote path.
 """
 from __future__ import annotations
@@ -195,9 +197,15 @@ def _site(server, group: str) -> FzSite:
     elif logon == LOGON_KEY:
         keyfile = _text(server, "Keyfile")
         site.auth_method = "key"
-        if keyfile.lower().endswith(".ppk"):
+        if not is_local_key_path(keyfile):
+            # A network path would make Windows log in to that host (and
+            # send the user's login response) as soon as the key is read.
+            site.auth_method = "ask"
+            site.notes.append(("import.fz.note.key_not_local", {"path": keyfile}))
+        elif keyfile.lower().endswith(".ppk"):
             site.putty_key_path = keyfile
-            site.notes.append(("import.fz.note.ppk", {}))
+            site.notes.append(("import.fz.note.ppk_passphrase" if _ppk_encrypted(keyfile)
+                               else "import.fz.note.ppk", {}))
         else:
             site.key_path = keyfile
     elif logon in (LOGON_ASK, LOGON_INTERACTIVE) or locked or not password:
@@ -210,6 +218,50 @@ def _site(server, group: str) -> FzSite:
     if path and path != "/":
         site.remote_path = path
     return site
+
+
+def is_local_key_path(path: str) -> bool:
+    """
+    True for a key path on this computer: absolute, with a drive letter, not
+    a network (UNC) or device path, and nothing cmd.exe or ssh would read as
+    part of the command line.
+    """
+    if not re.match(r"^[A-Za-z]:[\\/]", path or ""):
+        return False
+    return not any(c in path for c in '"%<>|?*\0') and not any(ord(c) < 32 for c in path)
+
+
+def _ppk_encrypted(path: str) -> bool:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            head = f.read(4096)
+    except OSError:
+        return False
+    m = re.search(r"^Encryption:\s*(\S+)", head, re.MULTILINE)
+    return bool(m) and m.group(1) != "none"
+
+
+# Characters the app allows in connection names (the drive label and the
+# window title are made from them, see sshfs_controller._is_safe_label).
+_NAME_CHARS = re.compile(r"[^A-Za-z0-9 ._-]+")
+_SPELLED = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue",
+                          "ß": "ss", "@": " at ", "&": " and ", "+": " plus "})
+
+
+def import_name(name: str, fallback: str) -> str:
+    """
+    A connection name the app accepts, made from FileZilla's site name:
+    umlauts spelled out, accents dropped, other characters replaced by a
+    space. Falls back to the host for a name with no usable character
+    (e.g. one in Chinese).
+    """
+    import unicodedata
+    text = unicodedata.normalize("NFKD", (name or "").translate(_SPELLED))
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub(r"\s+", " ", _NAME_CHARS.sub(" ", text)).strip(" .")
+    if not re.search(r"[A-Za-z0-9]", text):
+        text = re.sub(r"\s+", " ", _NAME_CHARS.sub("-", fallback or "")).strip(" .-")
+    return text[:64].strip() or "FileZilla"
 
 
 def parse_site_manager(data: bytes | str) -> list[FzSite]:
@@ -250,14 +302,18 @@ def is_duplicate(site: FzSite, existing) -> bool:
 
 
 def unique_name(name: str, taken: set[str]) -> str:
-    """*name*, or "name (2)", "name (3)" … if it is taken (case-insensitive)."""
+    """*name*, or "name 2", "name 3" … if it is taken (case-insensitive).
+
+    No brackets: they are not allowed in connection names, so "web (2)"
+    could be imported but not mounted.
+    """
     low = {t.lower() for t in taken}
     if name.lower() not in low:
         return name
     n = 2
-    while f"{name} ({n})".lower() in low:
+    while f"{name} {n}".lower() in low:
         n += 1
-    return f"{name} ({n})"
+    return f"{name} {n}"
 
 
 def to_connection(site: FzSite, name: str, drive_letter: str) -> Connection:

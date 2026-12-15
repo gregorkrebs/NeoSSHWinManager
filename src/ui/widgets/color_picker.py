@@ -19,13 +19,14 @@ from PyQt6.QtGui import (
     QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRegularExpressionValidator,
 )
 from PyQt6.QtWidgets import (
-    QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton,
+    QButtonGroup, QFrame, QHBoxLayout, QLineEdit, QPushButton, QRadioButton,
     QVBoxLayout, QWidget,
 )
 
 from src.i18n import tr
 from src.ui.frameless_dialog import FramelessDialog
 from src.ui.theme import DEFAULT_ACCENT, accent_text_color, normalize_hex
+from src.ui.plain_label import PlainLabel
 
 PRESETS = (
     DEFAULT_ACCENT,  # Türkis (default)
@@ -243,7 +244,7 @@ class AccentColorDialog(FramelessDialog):
         root.setContentsMargins(22, 18, 22, 18)
         root.setSpacing(14)
 
-        title = QLabel(tr("colorpicker.title"))
+        title = PlainLabel(tr("colorpicker.title"))
         title.setObjectName("dialogTitle")
         root.addWidget(title)
 
@@ -259,7 +260,7 @@ class AccentColorDialog(FramelessDialog):
         pick_row.addWidget(self._hue)
         root.addLayout(pick_row)
 
-        presets_lbl = QLabel(tr("colorpicker.presets"))
+        presets_lbl = PlainLabel(tr("colorpicker.presets"))
         presets_lbl.setObjectName("fieldLabel")
         root.addWidget(presets_lbl)
         presets = QHBoxLayout()
@@ -278,7 +279,7 @@ class AccentColorDialog(FramelessDialog):
 
         hex_row = QHBoxLayout()
         hex_row.setSpacing(10)
-        hex_lbl = QLabel(tr("colorpicker.hex"))
+        hex_lbl = PlainLabel(tr("colorpicker.hex"))
         hex_lbl.setObjectName("fieldLabel")
         hex_row.addWidget(hex_lbl)
         self._hex = QLineEdit()
@@ -298,9 +299,9 @@ class AccentColorDialog(FramelessDialog):
         cmp_l = QHBoxLayout(compare)
         cmp_l.setContentsMargins(0, 0, 0, 0)
         cmp_l.setSpacing(0)
-        self._old_sw = QLabel()
+        self._old_sw = PlainLabel()
         self._old_sw.setToolTip(self._initial)
-        self._new_sw = QLabel()
+        self._new_sw = PlainLabel()
         cmp_l.addWidget(self._old_sw)
         cmp_l.addWidget(self._new_sw)
         self._old_sw.setStyleSheet(
@@ -310,7 +311,7 @@ class AccentColorDialog(FramelessDialog):
         root.addLayout(hex_row)
 
         # Text colour on the accent
-        text_lbl = QLabel(tr("colorpicker.text.label"))
+        text_lbl = PlainLabel(tr("colorpicker.text.label"))
         text_lbl.setObjectName("fieldLabel")
         root.addWidget(text_lbl)
         choices = QHBoxLayout()
@@ -338,7 +339,7 @@ class AccentColorDialog(FramelessDialog):
             QRegularExpression(r"#?[0-9A-Fa-f]{0,6}"), self._text_hex))
         self._text_hex.textEdited.connect(self._on_text_hex_edited)
         sample_row.addWidget(self._text_hex)
-        self._sample = QLabel(tr("colorpicker.text.sample"))
+        self._sample = PlainLabel(tr("colorpicker.text.sample"))
         self._sample.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._sample.setFixedHeight(32)
         self._sample.setMinimumWidth(150)

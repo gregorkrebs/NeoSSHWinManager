@@ -187,13 +187,29 @@ class HostKeyVerifier(paramiko.MissingHostKeyPolicy):
                               + [k for k in opts.key_types if k not in wanted])
         return transport
 
-    def missing_host_key(self, client, hostname: str, key) -> None:
-        key_type = key.get_name()
-        stored = self.known.get(key_type)
-        if stored is not None:
-            if stored.asbytes() == key.asbytes():
-                return
+    def is_known(self, key) -> bool:
+        """
+        True if known_hosts holds exactly this key, False if it holds none for
+        the host (first contact).
+
+        Raises HostKeyChanged if the host is known with other keys only. That
+        includes a key of another type: the stored types are offered first
+        (transport_factory), so a server that still has one of its known keys
+        presents it. One that does not may be someone in between who only
+        offers a type the user has not stored; asking the first-contact
+        question there would hide that. OpenSSH refuses this case as well.
+        """
+        stored = self.known.get(key.get_name())
+        if stored is not None and stored.asbytes() == key.asbytes():
+            return True
+        if self.known:
             raise HostKeyChanged(self.name, key_fingerprint(key), self.known_hosts)
+        return False
+
+    def missing_host_key(self, client, hostname: str, key) -> None:
+        if self.is_known(key):
+            return
+        key_type = key.get_name()
         if _session_keys.get((self.name, key_type)) == key.asbytes():
             return
         fingerprint = key_fingerprint(key)
@@ -205,6 +221,18 @@ class HostKeyVerifier(paramiko.MissingHostKeyPolicy):
         except OSError as e:
             logger.warning("SftpClient: could not save the host key to %s: %s",
                            self.known_hosts, e)
+
+
+def load_putty_key(path: str):
+    """The paramiko key of a .ppk file; SftpClientError with a clear text if it cannot be used."""
+    from src.i18n import tr
+    from src.ppk import PpkEncrypted, PpkError, load_ppk
+    try:
+        return load_ppk(path)
+    except PpkEncrypted as e:
+        raise SftpClientError(tr("ssh.ppk_encrypted", path=path)) from e
+    except (PpkError, OSError) as e:
+        raise SftpClientError(f"{path}: {e}") from e
 
 
 class SftpClient:
@@ -254,8 +282,8 @@ class SftpClient:
         Establish SSH + SFTP session using credentials from conn.
 
         tofu_callback(host, port, fingerprint) -> bool is called when the host
-        is not in known_hosts (or presents a key type not stored there yet).
-        Return True to accept and save the key.
+        is not in known_hosts. Return True to accept and save the key.
+        A known host that presents none of its stored keys is refused.
         Raises SftpClientError on any failure (HostKeyRejected / HostKeyChanged
         for host-key problems).
         """
@@ -278,7 +306,7 @@ class SftpClient:
             if conn.auth_method == "key" and key_path:
                 client.connect(conn.host, key_filename=key_path, **common)
             elif conn.auth_method == "key" and putty_key_path:
-                client.connect(conn.host, key_filename=putty_key_path, **common)
+                client.connect(conn.host, pkey=load_putty_key(putty_key_path), **common)
             elif conn.auth_method in ("password", "ask") and password:
                 client.connect(conn.host, password=password, **common)
             else:

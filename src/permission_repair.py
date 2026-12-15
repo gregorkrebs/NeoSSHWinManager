@@ -31,6 +31,7 @@ to a warning log if this module doesn't fix things first.
 from __future__ import annotations
 
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -199,6 +200,10 @@ def repair_owner(paths: list[Path], target_sid_str: str | None = None) -> bool:
     for base in paths:
         if not base.exists():
             continue
+        if not _is_own_data_path(base):
+            logger.error(f"Rechte-Reparatur verweigert für {base}: kein Datenordner der App.")
+            ok = False
+            continue
         # The folder itself first: a folder we are locked out of cannot be
         # walked, so os.walk() would silently return nothing and leave every
         # file inside it broken.
@@ -208,13 +213,53 @@ def repair_owner(paths: list[Path], target_sid_str: str | None = None) -> bool:
             continue
         for root, dirs, files in os.walk(base):
             root_p = Path(root)
+            # Links, junctions and hard-linked files lead to objects outside
+            # the folder: run elevated, the repair would hand those to the
+            # user (os.walk enters junctions). They are left alone.
+            kept = []
             for name in dirs:
+                if _leads_elsewhere(root_p / name):
+                    logger.warning(f"Rechte-Reparatur: übersprungen (Verknüpfung): {root_p / name}")
+                    continue
+                kept.append(name)
                 if not fix(root_p / name):
                     ok = False
+            dirs[:] = kept
             for name in files:
+                if _leads_elsewhere(root_p / name):
+                    logger.warning(f"Rechte-Reparatur: übersprungen (Verknüpfung): {root_p / name}")
+                    continue
                 if not fix(root_p / name):
                     ok = False
     return ok
+
+
+def _leads_elsewhere(path: Path) -> bool:
+    """A symbolic link, junction or other reparse point, or a file with more than one name."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return True
+    reparse = getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(reparse) or (not stat.S_ISDIR(st.st_mode) and st.st_nlink > 1)
+
+
+def _is_own_data_path(path: Path) -> bool:
+    """
+    The app's data folder (or a file in it), reached without any link: the
+    elevated helper takes its paths from the command line, so it must not be
+    usable to take over other folders.
+    """
+    folder = path if path.is_dir() else path.parent
+    if folder.name.lower() != "sshwinmanager":
+        return False
+    try:
+        real = os.path.realpath(path, strict=True)
+    except OSError:
+        return False
+    if os.path.normcase(real) != os.path.normcase(os.path.abspath(path)):
+        return False
+    return not _leads_elsewhere(path)
 
 
 def request_elevated_repair(paths: list[Path]) -> bool:

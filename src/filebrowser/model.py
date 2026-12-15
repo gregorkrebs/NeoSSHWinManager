@@ -202,6 +202,70 @@ def local_relative(directory: str, rel: str) -> str:
     return path
 
 
+# File types Windows runs (or imports, installs, follows) instead of showing.
+_RUNS_ON_OPEN = frozenset((
+    "exe com scr pif bat cmd js jse vbs vbe wsf wsh wsc sct hta msi msp msix appx "
+    "appinstaller application gadget msc cpl reg lnk url scf chm jar jnlp "
+    "py pyw pyz pyzw sh ps1 settingcontent-ms library-ms searchconnector-ms"
+).split())
+
+# Programs that run a script they are given. Any other program assigned to
+# .js, .py, ... is taken for an editor.
+_SCRIPT_HOSTS = frozenset((
+    "wscript cscript mshta cmd powershell pwsh python pythonw py pyw java javaw javaws "
+    "node deno bun sh bash git-bash wsl regedit regsvr32 rundll32 msiexec mmc control hh "
+    "explorer"
+).split())
+
+
+def _associated_program(extension: str) -> str:
+    """Path of the program Windows opens files of this type with ("" if unknown)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        ASSOCF_NONE, ASSOCSTR_EXECUTABLE = 0, 2
+        size = wintypes.DWORD(1024)
+        buf = ctypes.create_unicode_buffer(size.value)
+        result = ctypes.windll.shlwapi.AssocQueryStringW(
+            ASSOCF_NONE, ASSOCSTR_EXECUTABLE, f".{extension}", None, buf, ctypes.byref(size))
+        return buf.value if result == 0 else ""
+    except Exception:
+        return ""
+
+
+def runs_on_open(name: str, program_for: Callable[[str], str] = _associated_program) -> bool:
+    """
+    True if Windows runs a file of this name when it is opened with its
+    default program. SSH users open .js, .bat or .py files to read them;
+    Windows Script Host, cmd or Python would execute them. False when the user
+    has assigned an editor to the type.
+
+    Trailing dots and spaces do not count, Windows drops them ("x.bat. ").
+    """
+    _stem, dot, ext = name.rstrip(". ").lower().rpartition(".")
+    if not dot:
+        return False
+    if ext not in _RUNS_ON_OPEN and f".{ext}" not in os.environ.get("PATHEXT", "").lower().split(";"):
+        return False
+    program = ntpath.basename(program_for(ext)).lower()
+    if not program.endswith(".exe"):
+        return True                    # the file itself is the program ("%1"), or unknown
+    return program[:-4] in _SCRIPT_HOSTS
+
+
+def is_batch_file(program: str) -> bool:
+    return (program or "").rstrip(". ").lower().endswith((".bat", ".cmd"))
+
+
+def is_safe_batch_argument(path: str) -> bool:
+    """
+    False if cmd.exe would interpret characters of this path. Windows starts
+    batch files through cmd.exe, which reads the arguments again: a file
+    named "a&b&.txt" would run b.
+    """
+    return not any(c in '&|<>^%!"' or ord(c) < 32 for c in path)
+
+
 def lparent(path: str) -> str:
     """'C:\\a\\b' -> 'C:\\a', 'C:\\' -> '' (drive list)."""
     if not path:
@@ -373,9 +437,31 @@ def compare_trees(
     it never deletes.
     """
     items: list[SyncItem] = []
-    for rel in sorted(set(local.files) | set(remote.files), key=_natural_key):
-        lf = local.files.get(rel)
-        rf = remote.files.get(rel)
+    # The local side (Windows) does not tell "Readme.md" from "README.md":
+    # files are matched by their case-folded path. The remote spelling is
+    # used for both sides, Windows finds the local file by it.
+    local_by_key: dict[str, list[str]] = {}
+    remote_by_key: dict[str, list[str]] = {}
+    for rel in local.files:
+        local_by_key.setdefault(rel.casefold(), []).append(rel)
+    for rel in remote.files:
+        remote_by_key.setdefault(rel.casefold(), []).append(rel)
+    pairs: list[tuple[str, Optional[FileEntry], Optional[FileEntry]]] = []
+    for key in set(local_by_key) | set(remote_by_key):
+        lrels, rrels = local_by_key.get(key, []), remote_by_key.get(key, [])
+        if len(lrels) > 1 or len(rrels) > 1:
+            # Names that differ only in case on the server: they cannot both
+            # exist on this PC. Shown, not ticked; never deleted.
+            for rel in rrels:
+                lf = local.files.get(lrels[0]) if lrels else None
+                if direction != SYNC_UPLOAD:
+                    items.append(SyncItem(rel, ACT_DOWNLOAD, "case_clash", lf, remote.files[rel],
+                                          selected=False))
+            continue
+        lrel, rrel = (lrels or [None])[0], (rrels or [None])[0]
+        pairs.append((rrel or lrel, local.files.get(lrel) if lrel else None,
+                      remote.files.get(rrel) if rrel else None))
+    for rel, lf, rf in sorted(pairs, key=lambda p: _natural_key(p[0])):
         if lf and not rf:
             if direction in (SYNC_UPLOAD, SYNC_BOTH):
                 items.append(SyncItem(rel, ACT_UPLOAD, "only_local", lf, None))

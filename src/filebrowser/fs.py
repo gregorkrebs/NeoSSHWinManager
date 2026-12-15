@@ -145,15 +145,35 @@ def _recycle(paths: list[str]) -> bool:
 
     FO_DELETE = 3
     FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 0x4, 0x10, 0x40, 0x400
+    # Without it, a drive that has no recycle bin (network, SSHFS) deletes
+    # for good, silently; with it, Windows asks first.
+    FOF_WANTNUKEWARNING = 0x4000
     op = SHFILEOPSTRUCTW()
     op.wFunc = FO_DELETE
     op.pFrom = "\0".join(os.path.abspath(p) for p in paths) + "\0\0"
-    op.fFlags = FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI
+    op.fFlags = (FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI
+                 | FOF_WANTNUKEWARNING)
     try:
         result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
     except Exception:
         return False
     return result == 0 and not op.fAnyOperationsAborted
+
+
+class RecycleFailed(FsError):
+    """The recycle bin refused the paths; nothing was deleted."""
+
+    def __init__(self, paths: list[str]) -> None:
+        super().__init__("Could not move to the recycle bin")
+        self.paths = paths
+
+
+def _is_link(path: str) -> bool:
+    """A symbolic link or a junction (os.path.islink is False for junctions)."""
+    try:
+        return os.path.islink(path) or os.path.isjunction(path)
+    except OSError:
+        return False
 
 
 class LocalFS:
@@ -225,7 +245,18 @@ class LocalFS:
         return os.path.lexists(path)
 
     def walk(self, top: str) -> Iterator[tuple[str, list[FileEntry], list[FileEntry]]]:
-        for dirpath, dirnames, filenames in os.walk(top):
+        """
+        Like os.walk, for uploads and sync. A folder that cannot be read
+        raises FsError instead of counting as empty: a mirror would otherwise
+        delete its files on the server. Links and junctions are not entered,
+        so nothing outside `top` is uploaded or deleted (os.walk enters
+        junctions); like the remote side, they are skipped.
+        """
+        def failed(e: OSError) -> None:
+            raise FsError(f"{e.filename or top}: {e.strerror or e}") from e
+
+        for dirpath, dirnames, filenames in os.walk(top, onerror=failed):
+            dirnames[:] = [n for n in dirnames if not _is_link(os.path.join(dirpath, n))]
             dirs = [self._entry(os.path.join(dirpath, n), n) for n in dirnames]
             files = [self._entry(os.path.join(dirpath, n), n) for n in filenames]
             yield dirpath, dirs, files
@@ -275,15 +306,21 @@ class LocalFS:
             raise FsError(str(e)) from e
 
     def remove_many(self, paths: list[str]) -> None:
-        """Delete files and folders, via the recycle bin where possible."""
-        if _recycle(paths):
-            return
+        """
+        Move files and folders to the recycle bin. Raises FsError when that is
+        not possible (a file is open, a drive without recycle bin): nothing
+        is deleted for good without being asked, see delete_permanently().
+        """
+        if not _recycle(paths):
+            raise RecycleFailed(paths)
+
+    def delete_permanently(self, paths: list[str]) -> None:
         for p in paths:
             try:
-                if os.path.isdir(p) and not os.path.islink(p):
+                if os.path.isdir(p) and not _is_link(p):
                     shutil.rmtree(p)
-                else:
-                    os.remove(p)
+                elif os.path.lexists(p):
+                    os.remove(p) if not os.path.isdir(p) else os.rmdir(p)
             except OSError as e:
                 raise FsError(str(e)) from e
 
@@ -349,8 +386,14 @@ class _RemoteBase:
         for d in dirs:
             yield from self.walk(d.path)
 
+    def lstat(self, path: str) -> Optional[FileEntry]:
+        """stat() without following a link (FTP shows links as they are)."""
+        return self.stat(path)
+
     def rmtree(self, path: str, progress: Optional[Callable[[str], None]] = None) -> None:
-        entry = self.stat(path)
+        # lstat: deleting a link to a folder removes the link, never the
+        # folder's contents.
+        entry = self.lstat(path)
         if entry is None:
             return
         if not entry.is_dir or entry.is_link:
@@ -524,6 +567,18 @@ class SftpFS(_RemoteBase):
             return entry
         return self._browse(_do)
 
+    def lstat(self, path: str) -> Optional[FileEntry]:
+        def _do(sftp):
+            try:
+                attr = sftp.lstat(path)
+            except FileNotFoundError:
+                return None
+            attr.filename = rname(path)
+            entry = FileEntry.from_sftp_attr(attr, rparent(path))
+            entry.path = path
+            return entry
+        return self._browse(_do)
+
     def realpath(self, path: str) -> str:
         return self._browse(lambda sftp: sftp.normalize(path))
 
@@ -610,14 +665,29 @@ class SftpFS(_RemoteBase):
                     rf.seek(append_at)
                 rf.set_pipelined(True)
                 block = CHUNK_LIMITED if limited else CHUNK_FAST
+                written = append_at
                 while True:
                     data = fp.read(block)
                     if not data:
                         break
                     rf.write(data)
+                    written += len(data)
                     on_data(len(data))
+                # Pipelined writes are not acknowledged one by one, and
+                # paramiko does not report a refused write (full disk, quota)
+                # when the file is closed: compare what the server stored.
+                rf.flush()
+                stored = rf.stat().st_size
+                if append_at and stored is not None and stored > written:
+                    rf.truncate(written)       # an older, longer file was resumed into
+                    stored = rf.stat().st_size
+            if stored is not None and stored != written:
+                raise FsError(f"The server stored {stored} of {written} bytes "
+                              "(disk full or quota exceeded?)")
         except TransferAborted:
             broken = True
+            raise
+        except FsError:
             raise
         except OSError as e:
             broken = _is_connection_error(e) or not self.connected()
@@ -789,8 +859,32 @@ class FtpFS(_RemoteBase):
         try:
             siblings = self.listdir(rparent(path))
         except FsError:
+            siblings = []
+        found = next((e for e in siblings if e.name == name), None)
+        return found or self._probe(path)
+
+    def _probe(self, path: str) -> Optional[FileEntry]:
+        """
+        Ask for the path itself. LIST leaves out what the server hides (vsftpd:
+        every name starting with "."), and "not listed" must not count as "does
+        not exist": an upload of .htaccess would replace it without asking.
+        """
+        from src.ftp_client import _parse_mlsd_time
+        try:
+            size = int(self._client.command(f"SIZE {path}").split()[-1])
+        except Exception:
+            size = None
+        if size is not None:
+            try:
+                mtime = _parse_mlsd_time(self._client.command(f"MDTM {path}").split()[-1])
+            except Exception:
+                mtime = 0.0
+            return FileEntry(name=rname(path), path=path, is_dir=False, size=size, mtime=mtime)
+        try:
+            self._client.list_directory(path)
+        except Exception:
             return None
-        return next((e for e in siblings if e.name == name), None)
+        return FileEntry(name=rname(path), path=path, is_dir=True)
 
     def mkdir(self, path: str) -> None:
         self._wrap(lambda: self._client.make_directory(path))
@@ -845,17 +939,30 @@ class FtpFS(_RemoteBase):
                  limited: bool = False) -> None:
         session = self._acquire()
         broken = False
+        target: dict = {}
+
+        def _open():
+            # Only once the server sends data: a refused download (550) must
+            # leave an existing local file untouched.
+            lf = open(local, "r+b" if offset else "wb")
+            if offset:
+                lf.seek(offset)
+                lf.truncate()
+            target["file"] = lf
+            return lf
+
         try:
-            with open(local, "r+b" if offset else "wb") as lf:
-                if offset:
-                    lf.seek(offset)
-                    lf.truncate()
+            def _block(data: bytes) -> None:
+                (target.get("file") or _open()).write(data)
+                on_data(len(data))
 
-                def _block(data: bytes) -> None:
-                    lf.write(data)
-                    on_data(len(data))
-
+            try:
                 session.retrieve(remote, _block, rest=offset)
+            finally:
+                if "file" in target:
+                    target["file"].close()
+            if "file" not in target:
+                _open().close()             # an empty file: create (or truncate) it now
         except TransferAborted:
             broken = True          # the data connection was cut mid-transfer
             raise

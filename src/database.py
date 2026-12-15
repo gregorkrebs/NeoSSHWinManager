@@ -237,6 +237,25 @@ def get_db_path() -> Path:
     return db_path
 
 
+def set_aside_database() -> str:
+    """
+    Rename data.db (with its -wal and -shm files) to data-<time>.db in the
+    same folder, so it can be restored, and return the new file name.
+    """
+    import gc
+    import time as _time
+    gc.collect()                    # connections still referenced somewhere
+    db = get_db_path()
+    name = f"data-{_time.strftime('%Y%m%d-%H%M%S')}.db"
+    target = db.with_name(name)
+    os.replace(db, target)
+    for suffix in ("-wal", "-shm"):
+        side = db.with_name(db.name + suffix)
+        if side.exists():
+            os.replace(side, target.with_name(name + suffix))
+    return name
+
+
 def get_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(str(get_db_path()))
     conn.row_factory = sqlite3.Row

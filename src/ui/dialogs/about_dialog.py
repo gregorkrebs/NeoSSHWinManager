@@ -29,6 +29,7 @@ from src.ui.theme import accent_tone, current_accent, is_light, text_on_accent
 from src.ui.widgets.no_wheel import NoWheelScrollArea
 from src.help_links import help_url
 from src.i18n import current_language, tr
+from src.ui.plain_label import PlainLabel
 
 try:
     with open(os.path.join(os.path.dirname(__file__), "..", "..", "version.txt"), "r", encoding="utf-8") as f:
@@ -90,7 +91,7 @@ def _resource(rel: str) -> str:
     return os.path.join(root, rel)
 
 
-class _ElidedLabel(QLabel):
+class _ElidedLabel(PlainLabel):
     """One line that ends in "…" instead of being cut off when too narrow."""
 
     def __init__(self, text: str, obj_name: str):
@@ -107,7 +108,7 @@ class _ElidedLabel(QLabel):
 
 
 def _label(text: str, obj_name: str, wrap: bool = False) -> QLabel:
-    lbl = QLabel(text)
+    lbl = PlainLabel(text)
     lbl.setObjectName(obj_name)
     lbl.setWordWrap(wrap)
     return lbl
@@ -128,7 +129,7 @@ class _Banner(QFrame):
         row.setContentsMargins(24, 24, 24, 22)
         row.setSpacing(18)
 
-        self._icon_tile = QLabel()
+        self._icon_tile = PlainLabel()
         self._icon_tile.setFixedSize(80, 80)
         self._icon_tile.setAlignment(Qt.AlignmentFlag.AlignCenter)
         icon_path = _resource(os.path.join("assets", "app_icon.png"))
@@ -145,8 +146,8 @@ class _Banner(QFrame):
 
         text = QVBoxLayout()
         text.setSpacing(6)
-        self._name = QLabel(display_name())
-        self._tagline = QLabel(tr("about.desc"))
+        self._name = PlainLabel(display_name())
+        self._tagline = PlainLabel(tr("about.desc"))
         self._tagline.setWordWrap(True)
         text.addWidget(self._name)
         text.addWidget(self._tagline)
@@ -154,8 +155,8 @@ class _Banner(QFrame):
         pills = QHBoxLayout()
         pills.setSpacing(6)
         pills.setContentsMargins(0, 6, 0, 0)
-        self._version = QLabel(display_version(APP_VERSION))
-        self._license = QLabel(tr("about.open_source"))
+        self._version = PlainLabel(display_version(APP_VERSION))
+        self._license = PlainLabel(tr("about.open_source"))
         for pill in (self._version, self._license):
             pills.addWidget(pill)
         pills.addStretch()
@@ -222,7 +223,7 @@ class _LinkRow(QPushButton):
         row = QHBoxLayout(self)
         row.setContentsMargins(10, 0, 10, 0)
         row.setSpacing(10)
-        self._icon = QLabel()
+        self._icon = PlainLabel()
         self._icon.setFixedSize(18, 18)
         row.addWidget(self._icon)
 
@@ -235,7 +236,7 @@ class _LinkRow(QPushButton):
         text.addStretch()
         row.addLayout(text, 1)
 
-        self._arrow = QLabel()
+        self._arrow = PlainLabel()
         self._arrow.setFixedSize(14, 14)
         row.addWidget(self._arrow)
 
@@ -382,7 +383,7 @@ class AboutDialog(FramelessDialog):
         auth, auth_l = _card()
         who = QHBoxLayout()
         who.setSpacing(10)
-        self._avatar = QLabel("".join(part[0] for part in AUTHOR_NAME.split()))
+        self._avatar = PlainLabel("".join(part[0] for part in AUTHOR_NAME.split()))
         self._avatar.setObjectName("aboutAvatar")
         self._avatar.setFixedSize(36, 36)
         self._avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)

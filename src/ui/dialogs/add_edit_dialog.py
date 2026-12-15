@@ -25,6 +25,7 @@ from src.ui.icons import icon as svg_icon
 from src.ui.widgets.no_wheel import NoWheelComboBox, NoWheelScrollArea, NoWheelSpinBox
 from src.i18n import tr
 from src.sshfs_controller import _is_safe_label
+from src.ui.plain_label import PlainLabel
 
 
 class AddEditDialog(QDialog):
@@ -66,12 +67,12 @@ class AddEditDialog(QDialog):
     # ------------------------------------------------------------------
 
     def _section(self, title: str) -> QLabel:
-        lbl = QLabel(title)
+        lbl = PlainLabel(title)
         lbl.setObjectName("sectionLabel")
         return lbl
 
     def _field_label(self, text: str) -> QLabel:
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("fieldLabel")
         return lbl
 
@@ -107,11 +108,11 @@ class AddEditDialog(QDialog):
         hero_l.setContentsMargins(22, 20, 22, 20)
         hero_l.setSpacing(8)
 
-        title = QLabel(title_text)
+        title = PlainLabel(title_text)
         title.setObjectName("dialogTitle")
         hero_l.addWidget(title)
 
-        lead = QLabel(tr("dialog.lead.addedit.edit") if self._is_edit else tr("dialog.lead.addedit.add"))
+        lead = PlainLabel(tr("dialog.lead.addedit.edit") if self._is_edit else tr("dialog.lead.addedit.add"))
         lead.setObjectName("dialogLead")
         lead.setWordWrap(True)
         hero_l.addWidget(lead)
@@ -143,7 +144,7 @@ class AddEditDialog(QDialog):
 
             form.addLayout(template_row)
 
-            hint = QLabel(tr("addedit.template.hint"))
+            hint = PlainLabel(tr("addedit.template.hint"))
             hint.setObjectName("fieldLabel")
             hint.setWordWrap(True)
             form.addWidget(hint)
@@ -157,7 +158,7 @@ class AddEditDialog(QDialog):
         self._name_edit.setPlaceholderText(tr("addedit.placeholder.name"))
         form.addWidget(self._name_edit)
 
-        name_hint = QLabel(tr("addedit.name.hint"))
+        name_hint = PlainLabel(tr("addedit.name.hint"))
         name_hint.setObjectName("hintLabel")
         name_hint.setWordWrap(True)
         form.addWidget(name_hint)
@@ -168,7 +169,7 @@ class AddEditDialog(QDialog):
         self._groups_edit.setPlaceholderText(tr("addedit.placeholder.groups"))
         form.addWidget(self._groups_edit)
 
-        groups_hint = QLabel(tr("addedit.groups.hint"))
+        groups_hint = PlainLabel(tr("addedit.groups.hint"))
         groups_hint.setObjectName("hintLabel")
         groups_hint.setWordWrap(True)
         form.addWidget(groups_hint)
@@ -330,7 +331,7 @@ class AddEditDialog(QDialog):
         putty_row.addWidget(putty_browse_btn)
         putty_key_layout.addLayout(putty_row)
 
-        putty_hint = QLabel(tr("addedit.putty_key.hint"))
+        putty_hint = PlainLabel(tr("addedit.putty_key.hint"))
         putty_hint.setObjectName("fieldLabel")
         putty_hint.setWordWrap(True)
         putty_key_layout.addWidget(putty_hint)

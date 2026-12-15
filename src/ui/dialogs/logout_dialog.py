@@ -1,10 +1,11 @@
 """logout_dialog.py – Logout options dialog for NEO SSH-Win Manager."""
 
-from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame
+from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout, QPushButton, QFrame
 from PyQt6.QtCore import Qt
 
 from src.ui.frameless_dialog import FramelessDialog
 from src.i18n import tr
+from src.ui.plain_label import PlainLabel
 
 
 class LogoutConfirmDialog(FramelessDialog):
@@ -54,11 +55,11 @@ class LogoutConfirmDialog(FramelessDialog):
         text_col = QVBoxLayout()
         text_col.setSpacing(6)
 
-        title_lbl = QLabel(tr("logout.title"))
+        title_lbl = PlainLabel(tr("logout.title"))
         title_lbl.setObjectName("msgTitle")
         text_col.addWidget(title_lbl)
 
-        msg_lbl = QLabel(tr("logout.dialog_text"))
+        msg_lbl = PlainLabel(tr("logout.dialog_text"))
         msg_lbl.setObjectName("msgText")
         msg_lbl.setWordWrap(True)
         text_col.addWidget(msg_lbl)

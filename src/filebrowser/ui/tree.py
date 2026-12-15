@@ -19,6 +19,7 @@ from src.filebrowser.model import FileEntry, is_hidden
 from src.filebrowser.threads import TaskRunner
 from src.filebrowser.ui.models import MIME_ENTRIES, icon_for, make_mime, read_mime
 from src.i18n import tr
+from src.ui.plain_label import plain_tooltip
 
 _ENTRY = Qt.ItemDataRole.UserRole + 1
 _LOADED = Qt.ItemDataRole.UserRole + 2
@@ -77,7 +78,7 @@ class FsTree(QTreeWidget):
         item = QTreeWidgetItem([entry.name])
         item.setData(0, _ENTRY, entry)
         item.setIcon(0, icon_for(entry, self._local))
-        item.setToolTip(0, entry.path)
+        item.setToolTip(0, plain_tooltip(entry.path))
         if entry.is_dir:
             item.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator)
             item.setData(0, _LOADED, False)

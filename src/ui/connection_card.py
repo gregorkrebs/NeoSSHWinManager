@@ -6,13 +6,14 @@ FTPS connections cannot be mounted (SSHFS speaks SSH only), so their card shows
 the protocol badge and the toggle turns into a "open file browser" button.
 """
 
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy, QWidget
 from PyQt6.QtCore import Qt, pyqtSignal, QSize
 from PyQt6.QtGui import QIcon
 from src.config import Connection
 from src.ui.icons import icon as svg_icon, pixmap as svg_pixmap
 from src.ui.theme import accent_tone, current_accent
 from src.i18n import tr
+from src.ui.plain_label import PlainLabel, plain_tooltip
 
 
 class ConnectionCard(QFrame):
@@ -50,7 +51,7 @@ class ConnectionCard(QFrame):
         layout.setSpacing(10)
         layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
-        self._cloud_lbl = QLabel()
+        self._cloud_lbl = PlainLabel()
         self._cloud_lbl.setObjectName("cloudIcon")
         self._cloud_lbl.setFixedSize(QSize(32, 32))
         self._cloud_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -67,14 +68,14 @@ class ConnectionCard(QFrame):
         name_row.setSpacing(6)
         name_row.setContentsMargins(0, 0, 0, 0)
 
-        self._name_lbl = QLabel(self._conn.name)
+        self._name_lbl = PlainLabel(self._conn.name)
         self._name_lbl.setObjectName("connName")
         # Let the name only take what it needs, but allow it to shrink if needed
         self._name_lbl.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         name_row.addWidget(self._name_lbl)
 
         # Warning: this host's drive letter is assigned to other hosts too.
-        self._letter_warn_lbl = QLabel()
+        self._letter_warn_lbl = PlainLabel()
         self._letter_warn_lbl.setObjectName("letterWarning")
         self._letter_warn_lbl.setPixmap(svg_pixmap("alert-triangle", "#f59e0b", 15))
         self._letter_warn_lbl.setFixedSize(QSize(16, 16))
@@ -89,7 +90,7 @@ class ConnectionCard(QFrame):
         name_row.addStretch() # Push both to the left
         info_col.addLayout(name_row)
 
-        self._detail_lbl = QLabel()
+        self._detail_lbl = PlainLabel()
         self._detail_lbl.setObjectName("connDetail")
         self._detail_lbl.setWordWrap(False)
         self._detail_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -104,7 +105,7 @@ class ConnectionCard(QFrame):
         info_wrapper.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         layout.addWidget(info_wrapper, stretch=1)
 
-        self._drive_badge = QLabel(self._badge_text())
+        self._drive_badge = PlainLabel(self._badge_text())
         self._drive_badge.setObjectName("driveBadge")
         self._drive_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._drive_badge.setFixedSize(QSize(42, 30))
@@ -259,7 +260,7 @@ class ConnectionCard(QFrame):
         self._detail_lbl.setText(detail)
         # Full text as tooltip so user can see the whole path
         self._detail_lbl.setToolTip(
-            f"{self._conn.user}@{self._conn.host}:{self._conn.remote_path}"
+            plain_tooltip(f"{self._conn.user}@{self._conn.host}:{self._conn.remote_path}")
         )
 
     def _build_groups_pills(self) -> QWidget | None:
@@ -280,14 +281,14 @@ class ConnectionCard(QFrame):
         # Show max 3 pills, then +N indicator
         max_pills = 3
         for i, group in enumerate(groups[:max_pills]):
-            pill = QLabel(group)
+            pill = PlainLabel(group)
             pill.setObjectName("groupPill")
             pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
             pill.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
             layout.addWidget(pill)
         
         if len(groups) > max_pills:
-            more = QLabel(f"+{len(groups) - max_pills}")
+            more = PlainLabel(f"+{len(groups) - max_pills}")
             more.setObjectName("groupPillMore")
             more.setAlignment(Qt.AlignmentFlag.AlignCenter)
             more.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)

@@ -32,13 +32,14 @@ import os
 import sys
 
 from PyQt6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QApplication
+    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QApplication
 )
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from PyQt6.QtGui import QCursor, QPixmap
 
 from src.ui.titlebar_theme import get_palette, TitlebarPalette
 from src.i18n import tr
+from src.ui.plain_label import PlainLabel
 
 
 # ── compact dialog titlebar ──────────────────────────────────────────────────
@@ -103,7 +104,7 @@ class _DialogTitleBar(QWidget):
         layout.setSpacing(0)
 
         # App icon zone (always present; shows icon or empty padding)
-        self._icon_lbl = QLabel()
+        self._icon_lbl = PlainLabel()
         self._icon_lbl.setFixedSize(self._ICON_ZONE_W, self.HEIGHT)
         self._icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if app_icon is not None:
@@ -115,7 +116,7 @@ class _DialogTitleBar(QWidget):
         layout.addWidget(self._icon_lbl)
         layout.addSpacing(6)
 
-        self._title_lbl = QLabel(title)
+        self._title_lbl = PlainLabel(title)
         self._title_lbl.setObjectName("dlgTitlebarTitle")
         self._title_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         layout.addWidget(self._title_lbl)

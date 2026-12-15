@@ -22,8 +22,9 @@ from src.remote_os import detect_remote_os
 from src.ssh_args import is_safe_cli_value
 from src.ssh_identities import default_identity_files
 from src.ui.host_key_utils import (
-    PendingHostKey, check_host_key, default_known_hosts, is_host_known,
+    PendingHostKey, check_host_key, default_known_hosts, is_host_known, openssh_config_path,
 )
+from src.ui.plain_label import PlainLabel, plain_tooltip
 
 class AuthLevelError(Exception):
     """Raised when the connection's auth method is not permitted at the current security level."""
@@ -34,26 +35,12 @@ class AuthLevelError(Exception):
 
 def _is_safe_file_path(path: str) -> bool:
     """
-    Validate file path to prevent path traversal and command injection.
+    An existing file, for plink.exe and its key. The command runs as an
+    argument list without a shell, so only an option-like or empty value and
+    control characters matter (backslashes and "Program Files (x86)" are
+    fine; refusing them made the plink path always fail).
     """
-    if not path or not isinstance(path, str):
-        return False
-
-    # Normalize path and check for traversal
-    try:
-        normalized = os.path.normpath(path)
-    except Exception:
-        return False
-
-    if '..' in normalized or normalized.startswith('/..'):
-        return False
-
-    # Reject shell metacharacters
-    dangerous = set(';|&`$(){}[]<>!\\"\'\n\r\t')
-    if any(c in dangerous for c in path):
-        return False
-
-    return True
+    return is_safe_cli_value(path) and os.path.isfile(path)
 
 
 def _fmt_kb(kb: int) -> str:
@@ -460,11 +447,12 @@ class SSHSystemInfoThread(QThread):
         # Key is only "available" if auth_method is "key" AND key exists
         has_key = self._conn.auth_method == "key" and bool(self._conn.putty_key_path or self._conn.key_path)
 
-        # Password-only connections at level 2 always use native ssh.exe + SSH_ASKPASS,
-        # even when PuTTY is active — plink's -pw flag exposes the password in the process list.
+        # Password logins always use native ssh.exe + SSH_ASKPASS, even when
+        # PuTTY is active: plink's -pw would show the password in the process
+        # list, at every refresh.
         is_password_only = self._conn.auth_method == "password" and not has_key
 
-        if use_putty and not (is_password_only and sec_level >= 2):
+        if use_putty and not is_password_only:
             # Use plink for key-based auth when PuTTY is active
             key_to_use = self._conn.putty_key_path or self._conn.key_path
 
@@ -525,7 +513,7 @@ class SSHSystemInfoThread(QThread):
         cmd_base = [
             ssh_exe,
             "-o", _ssh_host_key_check_option(),
-            "-o", f"UserKnownHostsFile={known_hosts_path}",
+            "-o", f"UserKnownHostsFile={openssh_config_path(known_hosts_path)}",
             "-o", "ConnectTimeout=10",
         ]
         cmd_base.extend(auth_options)
@@ -550,13 +538,10 @@ class SSHSystemInfoThread(QThread):
             "-P", str(self._conn.port),
         ]
 
-        sec_level = getattr(self._settings, 'security_level', 0) if self._settings else 0
         # Key is only "available" if auth_method is "key" AND key exists
         key_to_use = None
         if self._conn.auth_method == "key":
             key_to_use = self._conn.putty_key_path or self._conn.key_path
-        has_password = self._conn.auth_method == "password" and bool(self._conn.password)
-
         if key_to_use:
             # SECURITY: Validate key path
             if not _is_safe_file_path(key_to_use):
@@ -569,9 +554,6 @@ class SSHSystemInfoThread(QThread):
                     "Bitte konvertieren Sie den Key mit PuTTYgen oder verwenden Sie nativen SSH."
                 )
             cmd_base.extend(["-i", key_to_use])
-        elif has_password:
-            logger.warning("Using password authentication with plink — password briefly visible in process list.")
-            cmd_base.extend(["-pw", self._conn.password])
         else:
             raise ValueError("Bitte hinterlegen Sie einen SSH-Key oder Passwort für diese Verbindung.")
 
@@ -644,16 +626,16 @@ class SystemInfoPanel(QFrame):
         title_col = QVBoxLayout()
         title_col.setContentsMargins(0, 0, 0, 0)
         title_col.setSpacing(4)
-        self._hero_title = QLabel(self._conn.name)
+        self._hero_title = PlainLabel(self._conn.name)
         self._hero_title.setObjectName("sysinfoHeroTitle")
         title_col.addWidget(self._hero_title)
-        self._hero_meta = QLabel(f"{self._conn.user}@{self._conn.host}:{self._conn.port}")
+        self._hero_meta = PlainLabel(f"{self._conn.user}@{self._conn.host}:{self._conn.port}")
         self._hero_meta.setObjectName("sysinfoHeroMeta")
         title_col.addWidget(self._hero_meta)
         hero_top.addLayout(title_col)
         hero_top.addStretch()
 
-        self._state_pill = QLabel(tr("panel.status.connected"))
+        self._state_pill = PlainLabel(tr("panel.status.connected"))
         self._state_pill.setObjectName("sysinfoStatePill")
         self._state_pill.setProperty("connected", "true")
         hero_top.addWidget(self._state_pill, 0, Qt.AlignmentFlag.AlignTop)
@@ -669,7 +651,7 @@ class SystemInfoPanel(QFrame):
         hero_top.addWidget(self._refresh_btn, 0, Qt.AlignmentFlag.AlignTop)
         hero_l.addLayout(hero_top)
 
-        self._hero_path = QLabel(f"{self._conn.remote_path}  ->  {self._conn.drive_letter}")
+        self._hero_path = PlainLabel(f"{self._conn.remote_path}  ->  {self._conn.drive_letter}")
         self._hero_path.setObjectName("dialogLead")
         self._hero_path.setWordWrap(True)
         hero_l.addWidget(self._hero_path)
@@ -684,7 +666,7 @@ class SystemInfoPanel(QFrame):
         state_l = QVBoxLayout(self._state_card)
         state_l.setContentsMargins(0, 0, 0, 0)
         state_l.setSpacing(6)
-        self._error_lbl = QLabel()
+        self._error_lbl = PlainLabel()
         self._error_lbl.setObjectName("sysinfoErrorText")
         self._error_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._error_lbl.setWordWrap(True)
@@ -738,7 +720,7 @@ class SystemInfoPanel(QFrame):
         self._drives_box_l = QVBoxLayout(self._drives_box)
         self._drives_box_l.setContentsMargins(0, 0, 0, 0)
         self._drives_box_l.setSpacing(18)
-        placeholder = QLabel("—")
+        placeholder = PlainLabel("—")
         placeholder.setObjectName("sysinfoDriveMeta")
         self._drives_box_l.addWidget(placeholder)
         drives_l.addWidget(self._drives_box)
@@ -784,19 +766,19 @@ class SystemInfoPanel(QFrame):
         loading_l.setContentsMargins(18, 16, 18, 16)
         loading_l.setSpacing(8)
 
-        self._loading_icon = QLabel()
+        self._loading_icon = PlainLabel()
         self._loading_icon.setObjectName("sysinfoLoadingIcon")
         self._loading_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._set_overlay_icon("hourglass", "info")
         loading_l.addWidget(self._loading_icon)
 
-        self._loading_title = QLabel(tr("sysinfo.loading"))
+        self._loading_title = PlainLabel(tr("sysinfo.loading"))
         self._loading_title.setObjectName("sysinfoLoadingTitle")
         self._loading_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._loading_title.setWordWrap(True)
         loading_l.addWidget(self._loading_title)
 
-        self._loading_dots = QLabel("…")
+        self._loading_dots = PlainLabel("…")
         self._loading_dots.setObjectName("sysinfoLoadingDots")
         self._loading_dots.setAlignment(Qt.AlignmentFlag.AlignCenter)
         loading_l.addWidget(self._loading_dots)
@@ -868,7 +850,7 @@ class SystemInfoPanel(QFrame):
         return frame, layout, section
 
     def _make_section_label(self, text: str) -> QLabel:
-        lbl = QLabel(text.upper())
+        lbl = PlainLabel(text.upper())
         lbl.setObjectName("rpSectionLabel")
         return lbl
 
@@ -885,10 +867,10 @@ class SystemInfoPanel(QFrame):
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(12)
-        lbl = QLabel(label)
+        lbl = PlainLabel(label)
         lbl.setObjectName("sysinfoStatLabel")
         lbl.setProperty("strong", "true" if strong else "false")
-        val = QLabel(value)
+        val = PlainLabel(value)
         val.setObjectName("sysinfoStatValue")
         val.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         h.addWidget(lbl)
@@ -911,7 +893,7 @@ class SystemInfoPanel(QFrame):
                 old.deleteLater()
 
         if not drives:
-            empty = QLabel(tr("sysinfo.drives.none"))
+            empty = PlainLabel(tr("sysinfo.drives.none"))
             empty.setObjectName("sysinfoDriveMeta")
             self._drives_box_l.addWidget(empty)
             return
@@ -926,7 +908,7 @@ class SystemInfoPanel(QFrame):
             stat = self._make_stat_row(
                 drive["title"], f"{drive['used']} / {drive['total']}  ({pct:.0f}%)"
             )
-            stat._label_lbl.setToolTip(drive["title"])
+            stat._label_lbl.setToolTip(plain_tooltip(drive["title"]))
             v.addWidget(stat)
 
             meta_text = drive.get("detail", "")
@@ -934,7 +916,7 @@ class SystemInfoPanel(QFrame):
                 meta_text = f"{meta_text} · {tr('sysinfo.drive.external')}" if meta_text \
                     else tr("sysinfo.drive.external")
             if meta_text:
-                meta = QLabel(meta_text)
+                meta = PlainLabel(meta_text)
                 meta.setObjectName("sysinfoDriveMeta")
                 v.addSpacing(2)
                 v.addWidget(meta)
@@ -1086,6 +1068,7 @@ class SystemInfoPanel(QFrame):
         from PyQt6.QtWidgets import QMessageBox
         dlg = QMessageBox(self)
         dlg.setWindowTitle(tr("terminal.host_key_dialog.title"))
+        dlg.setTextFormat(Qt.TextFormat.PlainText)
         dlg.setText(tr("terminal.host_key_dialog.body").format(
             host=pending.name, fingerprint=pending.fingerprint))
         dlg.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)

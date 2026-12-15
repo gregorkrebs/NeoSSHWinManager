@@ -149,10 +149,14 @@ def launch_ssh_terminal(conn: Connection, settings: AppSettings) -> tuple[bool, 
     # Audit Log für Sicherheits-Tracking
     logger.info(f"Auth-Versuch: SSH-Terminal für {conn.name} (Methode: {conn.auth_method})")
     
-    if conn.auth_method == "key" and not conn.key_path:
+    use_putty = bool(getattr(settings, 'use_putty', False) and getattr(settings, 'putty_path', ''))
+    if conn.auth_method == "key" and not conn.key_path and not (use_putty and conn.putty_key_path):
+        if conn.putty_key_path:
+            from src.i18n import tr
+            return False, tr("ssh.ppk_needs_putty")
         return False, "Fehler: Passwortloser Login erfordert einen gültigen SSH-Key-Pfad."
 
-    if getattr(settings, 'use_putty', False) and getattr(settings, 'putty_path', ''):
+    if use_putty:
         return _launch_putty(conn, settings.putty_path, settings)
     else:
         return _launch_native_ssh(conn, settings)
@@ -183,7 +187,7 @@ def _launch_native_ssh(conn: Connection, settings: AppSettings | None = None) ->
     if not _is_safe_label(conn.name):
         return False, f"Ungültiger Verbindungsname: {conn.name}"
 
-    from src.ui.host_key_utils import default_known_hosts
+    from src.ui.host_key_utils import default_known_hosts, openssh_config_path
     known_hosts_path = default_known_hosts()
     sec_level = getattr(settings, 'security_level', 0) if settings else 0
     use_askpass = sec_level >= 1 and conn.auth_method == "password" and bool(conn.password)
@@ -212,16 +216,18 @@ def _launch_native_ssh(conn: Connection, settings: AppSettings | None = None) ->
         # unknown key and asks; a changed key is refused.
         host_key_check = "StrictHostKeyChecking=ask"
 
-    ssh_cmd_list = [
-        ssh_exe,
-        "-o", host_key_check,
-        "-o", f"UserKnownHostsFile={known_hosts_path}",
-        "-p", str(conn.port),
-    ]
+    ssh_cmd_list = [ssh_exe, "-o", host_key_check]
+    # The default of ssh is the same file; it is named so that a different
+    # setting in the user's ssh config cannot make ssh check another list
+    # than the one confirm_host_key() used. A path cmd.exe would interpret
+    # (see _cmd_line) is left to that default.
+    if not any(c in _CMD_SPECIAL for c in known_hosts_path):
+        ssh_cmd_list += ["-o", "UserKnownHostsFile=" + openssh_config_path(known_hosts_path)]
+    ssh_cmd_list += ["-p", str(int(conn.port))]
 
     if conn.auth_method == "key" and conn.key_path:
         # SECURITY FIX: Validate key path
-        if not _is_safe_file_path(conn.key_path):
+        if not _is_safe_file_path(conn.key_path) or not os.path.isfile(conn.key_path):
             return False, f"Ungültiger Key-Pfad: {conn.key_path}"
         ssh_cmd_list.extend(["-i", conn.key_path])
 
@@ -245,13 +251,11 @@ def _launch_native_ssh(conn: Connection, settings: AppSettings | None = None) ->
 
     logger.debug(f"Native SSH cmd: {ssh_cmd_list}")
     try:
-        # CWE-78: cmd.exe
-        # CREATE_NEW_CONSOLE opens a new window; /k keeps it open after SSH ends.
-        # title sets the window title; & is a cmd internal concatenator, not a shell risk,
-        # since conn.name is already sanitized by _is_safe_label().
-        cmd_str = subprocess.list2cmdline(ssh_cmd_list)
+        # CREATE_NEW_CONSOLE opens a new window; /k keeps it open after SSH
+        # ends, so its last message stays readable. title sets the window
+        # title (conn.name is checked by _is_safe_label()).
         subprocess.Popen(
-            ['cmd.exe', '/k', f'title "{conn.name} SSH" & {cmd_str}'],
+            _cmd_line(f"title {conn.name} SSH", ssh_cmd_list),
             env=env,
             creationflags=subprocess.CREATE_NEW_CONSOLE,
             close_fds=True,
@@ -259,6 +263,35 @@ def _launch_native_ssh(conn: Connection, settings: AppSettings | None = None) ->
         return True, ""
     except Exception as e:
         return False, str(e)
+
+
+# Characters cmd.exe interprets, also inside quotes (%) or outside them.
+_CMD_SPECIAL = set('"%&|<>^!()') | {chr(c) for c in range(32)}
+
+
+def _cmd_line(prefix: str, args: list[str]) -> str:
+    """
+    The command line for "cmd.exe /k <prefix> & <args>", with every argument
+    reaching the program exactly as given.
+
+    cmd.exe reads the line itself before the program does: subprocess's own
+    quoting (backslash-escaped quotes) is not understood by it, so an
+    argument with a space was split into several, and a key path could add
+    options to ssh. Here every argument is put in quotes, which cmd leaves
+    alone; one containing a quote or % (expanded by cmd even inside quotes)
+    is refused. Arguments that need quotes of their own (an OpenSSH config
+    value, see openssh_config_path) may contain only characters that are
+    harmless to cmd outside quotes.
+    """
+    parts = []
+    for arg in args:
+        inner = arg.count('"')
+        if "%" in arg or any(ord(c) < 32 for c in arg) or arg.endswith("\\") \
+                or (inner and (inner % 2 or any(c in _CMD_SPECIAL - {'"'} for c in arg))):
+            raise ValueError(f"Argument not allowed on the cmd.exe command line: {arg!r}")
+        parts.append('"' + arg.replace('"', '\\"') + '"')
+    cmd = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe")
+    return f'"{cmd}" /d /v:off /s /k "{prefix} & {" ".join(parts)}"'
 
 
 def launch_ssh_in_current_terminal(conn_data: dict, exec_command: str = None, cli_key: str = None) -> int:
@@ -451,15 +484,11 @@ def launch_ssh_in_current_terminal(conn_data: dict, exec_command: str = None, cl
             exec_timeout = None
         try:
             stdin_, stdout_, stderr_ = client.exec_command(exec_command, timeout=exec_timeout)
-            out = stdout_.read()
-            err = stderr_.read()
+            out, err = _read_exec_output(stdout_.channel, _write_stdout, _write_stderr,
+                                         exec_timeout)
             # Exit-Code des entfernten Kommandos durchreichen, damit Skripte
             # darauf prüfen können.
             rc = stdout_.channel.recv_exit_status()
-            if out:
-                _write_stdout(out)
-            if err:
-                _write_stderr(err)
         except Exception as e:
             # socket.timeout & Co. haben oft einen leeren str(e) — dann bliebe
             # nur "Fehler beim Ausführen des Befehls:" ohne jeden Hinweis.
@@ -607,6 +636,62 @@ def launch_ssh_in_current_terminal(conn_data: dict, exec_command: str = None, cl
     return 0
 
 
+def _read_exec_output(channel, write_out, write_err, timeout=None) -> tuple[bytes, bytes]:
+    """
+    Read stdout and stderr of a remote command together, passing both on as
+    they arrive; returns everything that was read.
+
+    Reading stdout to the end first hung for good once the command wrote more
+    than the channel window (2 MB) to stderr: the server waits until stderr
+    is read, stdout never ends. timeout: seconds without any output after
+    which TimeoutError is raised (None = no limit).
+    """
+    import time
+    out, err = bytearray(), bytearray()
+    last = time.monotonic()
+    while True:
+        got = False
+        while channel.recv_ready():
+            data = channel.recv(65536)
+            if not data:
+                break
+            out += data
+            write_out(data)
+            got = True
+        while channel.recv_stderr_ready():
+            data = channel.recv_stderr(65536)
+            if not data:
+                break
+            err += data
+            write_err(data)
+            got = True
+        if got:
+            last = time.monotonic()
+            continue
+        if channel.exit_status_ready() or channel.closed or channel.eof_received:
+            if not channel.recv_ready() and not channel.recv_stderr_ready():
+                break
+            continue
+        if timeout is not None and time.monotonic() - last > timeout:
+            raise TimeoutError("no output from the remote command")
+        time.sleep(0.01)
+    return bytes(out), bytes(err)
+
+
+def _is_ipv6_literal(value: str) -> bool:
+    """An IPv6 address (optionally user@address), which contains colons."""
+    import ipaddress
+    host = value.rsplit("@", 1)[-1]
+    user = value[:-len(host) - 1] if "@" in value else ""
+    if user and not _is_safe_ssh_identifier(user):
+        return False
+    try:
+        ipaddress.IPv6Address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def _is_safe_ssh_identifier(value: str) -> bool:
     """
     Validate that a hostname or username doesn't contain shell metacharacters.
@@ -618,6 +703,8 @@ def _is_safe_ssh_identifier(value: str) -> bool:
     # (e.g. "-oProxyCommand=..." runs a local program).
     if value.startswith("-"):
         return False
+    if _is_ipv6_literal(value):
+        return True
     # Allow alphanumeric, dots, dashes, underscores, @ for user@host
     allowed = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_@')
     # Reject common shell metacharacters
@@ -642,9 +729,9 @@ def _is_safe_file_path(path: str) -> bool:
     if '..' in normalized:
         return False
 
-    # Check for dangerous characters
-    dangerous = set(';|&`$(){}[]<>!\n\r')
-    if any(c in dangerous for c in path):
+    # Check for dangerous characters (" and % would reach cmd.exe, see _cmd_line)
+    dangerous = set(';|&`$(){}[]<>!"%^\n\r\t')
+    if any(c in dangerous or ord(c) < 32 for c in path):
         return False
 
     # Ensure path is within expected directories (e.g., only under user's .ssh)

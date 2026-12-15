@@ -31,7 +31,7 @@ import re
 import ssl
 import stat
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Callable, Optional
 
 from src.app_logger import logger
@@ -49,7 +49,23 @@ class FtpClientError(Exception):
     """Raised for all FTP-level errors (auth failures, network, IO)."""
 
 
-class _ImplicitFTP_TLS(ftplib.FTP_TLS):
+class _FTP_TLS(ftplib.FTP_TLS):
+    """
+    FTP_TLS that resumes the control connection's TLS session on every data
+    connection. vsftpd (require_ssl_reuse) and ProFTPD refuse data connections
+    without it by default: the login worked, but every listing and transfer
+    failed with 425/522.
+    """
+
+    def ntransfercmd(self, cmd, rest=None):
+        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        if self._prot_p:
+            conn = self.context.wrap_socket(conn, server_hostname=self.host,
+                                            session=self.sock.session)
+        return conn, size
+
+
+class _ImplicitFTP_TLS(_FTP_TLS):
     """
     FTP_TLS variant for implicit FTPS (port 990).
 
@@ -87,6 +103,10 @@ class FtpClient:
         self._connected: bool = False
         self._home: str = "/"
         self._lock = threading.RLock()
+        # Seconds the times in LIST output are ahead of UTC (None = not known
+        # yet). LIST shows the server's local time or UTC, depending on the
+        # server; MDTM always answers in UTC.
+        self._list_offset: Optional[float] = None
 
     @property
     def home_path(self) -> str:
@@ -132,7 +152,7 @@ class FtpClient:
             context = self._build_ssl_context(conn)
             ftp: ftplib.FTP = (
                 _ImplicitFTP_TLS(context=context) if implicit
-                else ftplib.FTP_TLS(context=context)
+                else _FTP_TLS(context=context)
             )
         else:
             ftp = ftplib.FTP()
@@ -295,23 +315,42 @@ class FtpClient:
         except Exception as e:
             raise FtpClientError(str(e)) from e
 
-        entries: list[SftpEntry] = []
+        rows = []
         for line in lines:
             parsed = _parse_list_line(line)
-            if parsed is None:
+            if parsed is None or parsed[0] in (".", ".."):
                 continue
-            name, size, modified, perms, is_dir = parsed
-            if name in (".", ".."):
-                continue
-            entries.append(SftpEntry(
-                name=name,
-                path=_join(path, name),
-                size=size,
-                modified=modified,
-                permissions=perms,
-                is_dir=is_dir,
-            ))
-        return entries
+            rows.append(parsed)
+        offset = self._list_time_offset(ftp, path, rows)
+        return [
+            SftpEntry(name=name, path=_join(path, name), size=size,
+                      modified=modified - offset if modified else 0.0,
+                      permissions=perms, is_dir=is_dir)
+            for name, size, modified, perms, is_dir, _exact in rows
+        ]
+
+    def _list_time_offset(self, ftp: ftplib.FTP, path: str, rows: list) -> float:
+        """
+        How far the LIST times of this server are from UTC, learned once from
+        MDTM of a listed file. Without MDTM the times are taken as this PC's
+        local time, as before.
+        """
+        if self._list_offset is not None:
+            return self._list_offset
+        sample = next((r for r in rows if not r[4] and r[5] and r[2]), None)
+        if sample is None:
+            return _local_utc_offset()
+        try:
+            reply = ftp.sendcmd(f"MDTM {_join(path, sample[0])}")
+            utc = _parse_mlsd_time(reply.split()[-1])
+        except Exception:
+            utc = 0.0
+        if not utc:
+            self._list_offset = _local_utc_offset()
+        else:
+            # LIST has minutes; time zones are whole quarter hours.
+            self._list_offset = round((sample[2] - utc) / 900) * 900
+        return self._list_offset
 
     def make_directory(self, remote_path: str) -> None:
         """Create a remote directory. Raises FtpClientError on failure."""
@@ -595,8 +634,19 @@ _DOS_LIST_RE = re.compile(
 )
 
 
-def _parse_list_line(line: str) -> tuple[str, int, float, str, bool] | None:
-    """Parse one LIST line into (name, size, mtime, permissions, is_dir)."""
+def _local_utc_offset() -> float:
+    offset = datetime.now().astimezone().utcoffset()
+    return offset.total_seconds() if offset else 0.0
+
+
+def _parse_list_line(line: str) -> tuple[str, int, float, str, bool, bool] | None:
+    """
+    Parse one LIST line into (name, size, mtime, permissions, is_dir, exact).
+
+    mtime is the listed wall-clock time read as if it were UTC; the caller
+    corrects it by the server's offset. exact: the line has a time of day
+    (older files only show the year).
+    """
     line = line.rstrip("\r\n")
     if not line.strip():
         return None
@@ -615,6 +665,7 @@ def _parse_list_line(line: str) -> tuple[str, int, float, str, bool] | None:
             _parse_unix_list_time(m.group("date")),
             perms,
             is_dir,
+            ":" in m.group("date"),
         )
 
     m = _DOS_LIST_RE.match(line)
@@ -626,6 +677,7 @@ def _parse_list_line(line: str) -> tuple[str, int, float, str, bool] | None:
             _parse_dos_list_time(m.group("date"), m.group("time")),
             "",
             is_dir,
+            True,
         )
 
     return None
@@ -642,17 +694,17 @@ def _parse_unix_list_time(value: str) -> float:
     if len(parts) != 3:
         return 0.0
     month, day, last = parts
-    now = datetime.now()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     try:
         if ":" in last:
             parsed = datetime.strptime(
                 f"{month} {day} {now.year} {last}", "%b %d %Y %H:%M"
             )
-            if parsed.timestamp() - now.timestamp() > 24 * 3600:
+            if (parsed - now).total_seconds() > 24 * 3600:
                 parsed = parsed.replace(year=now.year - 1)
         else:
             parsed = datetime.strptime(f"{month} {day} {last}", "%b %d %Y")
-        return parsed.timestamp()
+        return float(calendar.timegm(parsed.timetuple()))
     except ValueError:
         return 0.0
 
@@ -660,7 +712,7 @@ def _parse_unix_list_time(value: str) -> float:
 def _parse_dos_list_time(date: str, clock: str) -> float:
     for fmt in ("%m-%d-%y %I:%M%p", "%m-%d-%Y %I:%M%p", "%m-%d-%y %H:%M", "%m-%d-%Y %H:%M"):
         try:
-            return datetime.strptime(f"{date} {clock}", fmt).timestamp()
+            return float(calendar.timegm(datetime.strptime(f"{date} {clock}", fmt).timetuple()))
         except ValueError:
             continue
     return 0.0

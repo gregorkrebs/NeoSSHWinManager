@@ -31,6 +31,7 @@ from src.filebrowser.transfers import (
 from src.filebrowser.ui.pane import tool_button
 from src.i18n import tr
 from src.ui.icons import icon as svg_icon
+from src.ui.plain_label import plain_tooltip
 
 _JOB_ID = Qt.ItemDataRole.UserRole + 1
 _PROGRESS = Qt.ItemDataRole.UserRole + 2
@@ -358,7 +359,7 @@ class TransferPanel(QTabWidget):
             self._update_title()
         label = job.extra.get("label") or job.name
         item.setText(C_NAME, label)
-        item.setToolTip(C_NAME, job.source)
+        item.setToolTip(C_NAME, plain_tooltip(job.source))
         item.setText(C_KIND, kind_label(job.kind))
         item.setData(C_PROGRESS, _PROGRESS, 1.0 if job.state == DONE else job.progress)
         item.setData(C_PROGRESS, _STATE, job.state)
@@ -371,9 +372,9 @@ class TransferPanel(QTabWidget):
         state = state_label(job.state)
         detail = job.error or job.note
         item.setText(C_STATE, f"{state} – {detail}" if detail else state)
-        item.setToolTip(C_STATE, detail)
+        item.setToolTip(C_STATE, plain_tooltip(detail))
         item.setText(C_TARGET, job.target)
-        item.setToolTip(C_TARGET, job.target)
+        item.setToolTip(C_TARGET, plain_tooltip(job.target))
         color = {FAILED: self._p.error, CANCELLED: self._p.text_dim, SKIPPED: self._p.text_dim,
                  DONE: self._p.ok, PAUSED: self._p.warn}.get(job.state)
         item.setForeground(C_STATE, QColor(color or self._p.text))
@@ -450,7 +451,7 @@ class TransferPanel(QTabWidget):
             f"{e.duration:.1f} s", state_label(e.result), e.message, host,
         ])
         for col in (2, 3, 7):
-            item.setToolTip(col, item.text(col))
+            item.setToolTip(col, plain_tooltip(item.text(col)))
         if e.result == FAILED:
             item.setForeground(6, QColor(self._p.error))
         self.log.insertTopLevelItem(0, item)

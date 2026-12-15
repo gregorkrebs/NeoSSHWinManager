@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import ctypes
 
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QLabel, QPushButton
+from PyQt6.QtWidgets import QWidget, QHBoxLayout, QPushButton
 from PyQt6.QtCore import Qt, QSize, QRect, pyqtSignal
 from PyQt6.QtGui import QPixmap, QCursor
 
 from src.ui.titlebar_theme import TitlebarPalette, get_palette
 from src.ui.icons import icon as svg_icon
 from src.i18n import tr
+from src.ui.plain_label import PlainLabel
 
 
 # ── control button ──────────────────────────────────────────────────────────
@@ -236,7 +237,7 @@ class CustomTitleBar(QWidget):
         layout.setSpacing(0)
 
         if app_icon is not None:
-            icon_lbl = QLabel()
+            icon_lbl = PlainLabel()
             icon_lbl.setPixmap(
                 app_icon.scaled(
                     16, 16,
@@ -250,14 +251,14 @@ class CustomTitleBar(QWidget):
             layout.addWidget(icon_lbl)
             layout.addSpacing(6)
 
-        self._title_lbl = QLabel(title)
+        self._title_lbl = PlainLabel(title)
         self._title_lbl.setObjectName("customTitlebarTitle")
         self._title_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         layout.addWidget(self._title_lbl)
 
         if version:
             layout.addSpacing(8)
-            self._ver_lbl = QLabel(version)
+            self._ver_lbl = PlainLabel(version)
             self._ver_lbl.setObjectName("customTitlebarVersion")
             self._ver_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             layout.addWidget(self._ver_lbl)

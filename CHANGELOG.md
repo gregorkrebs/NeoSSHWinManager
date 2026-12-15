@@ -8,6 +8,109 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## [Unreleased]
+
+Fixes from a security review of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
+
+### What changes for you
+
+- **Files from a server no longer run without a warning.** Opening a `.js`, `.bat`, `.vbs`, `.hta`, `.jar`, `.py` or similar file from a server with the Windows default program runs it as a program. The app now warns every time and suggests an editor instead. If an editor is assigned to the file type in Windows, nothing changes.
+- **A server that suddenly shows a key of another type is refused.** A known server that presents none of its stored host keys is now blocked like in OpenSSH, instead of showing the harmless question for a new server. The terminal also says why a connection was refused.
+- **Text from servers and import files is shown as plain text.** File names, server messages and system details could contain markup that made Windows contact another computer and send your login there.
+- **"Download as archive" only unpacks what you selected**, and asks before it replaces a file, like a normal download.
+- **File names cannot run commands any more.** With a `.bat` or `.cmd` file set as the program to open files with, a file named like `notes&command&.txt` ran the command.
+- **Deleting a link to a folder on the server deletes only the link**, no longer the contents of the folder it points to.
+- **"Move to the recycle bin" never deletes for good without asking.** When the recycle bin cannot take the files (one is open in a program, the drive has no recycle bin), nothing is deleted and you are asked.
+- **Transfers that failed are no longer shown as done.** A write the server refused (disk full, quota), a URL download the web server cut short and a retry after a failed start ended as "done" with a wrong or empty file.
+- **A refused FTP download keeps your local file** instead of emptying it.
+- **Synchronizing no longer overwrites or deletes the wrong files.** `Readme.md` and `README.md` are the same file on Windows; a folder that cannot be read stops the comparison instead of counting as empty (a mirror then deleted its files on the server); links and junctions are not followed out of the chosen folder.
+- **FTP:** existing hidden files such as `.htaccess` are no longer overwritten without asking, file times from servers without MLSD are in the right time zone, and FTPS works with servers that require TLS session reuse (vsftpd, ProFTPD).
+- **Mounting and the OpenSSH console work when the Windows user folder or the key folder has a space in its name**, for example `C:\Users\John Smith`. The key path can no longer add options to ssh.
+- **PuTTY keys (.ppk) without a passphrase work in the terminal and the file browser.** A connection with only a PuTTY key opens in PuTTY when PuTTY is the terminal client; otherwise a message says how to convert the key.
+- **The FileZilla import gives names the app can mount** ("Büro" becomes "Buero", a second "web" becomes "web 2"), shows the key file of each site and does not take over key files on a network path.
+- **System information works with PuTTY**, and passwords never go to plink's command line.
+- **The terminal's "Reconnect" button works.**
+- **"Always run as administrator" works.**
+- **"Quit and disconnect" only disconnects this app's drives**, no longer SSHFS drives of other programs or users.
+- **Resetting another user's password says what happens:** that user's connections cannot be read without the old password and are deleted, instead of staying in the list without name and server.
+- **Single-user mode without its stored password** (after copying the app data to another PC, reinstalling Windows or clearing the Credential Manager) explains what happened and offers to try again or to start over. Starting over keeps the old database file.
+- **CLI:** `--exec` no longer hangs when a command writes a lot of error output, and the output appears while the command runs. IPv6 addresses work as host names.
+
+<details>
+<summary>Technical details</summary>
+
+#### Host keys
+
+- `HostKeyVerifier.is_known()` raises `HostKeyChanged` when known_hosts holds keys for the host but none matches, whatever its type. Before, only a different key of the same type was refused; a key of a type not stored led to the first-contact question, and after "Yes" it was saved. `check_host_key()` (sshfs, ssh.exe with askpass) uses the same check. Regression from 92e7889.
+- `TerminalBridgeServer.take_connect_error()` passes the reason (`fb.hostkey.changed`, `fb.hostkey.rejected`, an unusable .ppk) to the error dialog instead of the generic "SSH connection failed".
+
+#### Plain text
+
+- New `src/ui/plain_label.py`: `PlainLabel` sets `Qt.TextFormat.PlainText` before its text, `plain_tooltip()` escapes tooltips that contain markup. Every `QLabel` in the app is a `PlainLabel` except the four that need rich text (credits, release notes, the two PuTTY links), which set their format explicitly; the host-key `QMessageBox`es use plain text; the password prompt is a `StyledInputDialog` instead of `QInputDialog`; the compare progress dialog gets a plain label. `tests/test_plain_text.py` fails for new labels or message boxes without a format.
+
+#### Opening files from the server
+
+- `model.runs_on_open()` combines a list of types Windows runs (plus `PATHEXT`) with the program Windows has assigned (`AssocQueryStringW`): script hosts (wscript, mshta, python, java, …) or the file itself count as running, any other program as an editor. Trailing dots and spaces are ignored.
+- `_open_remote()` asks every time before a running type is opened with the Windows default; `OpenWithDialog` suggests Notepad for these types.
+- With a `.bat`/`.cmd` program, paths containing `& | < > ^ % ! "` are refused (`is_safe_batch_argument()`), and the path is passed quoted, so names with `,` `;` `=` arrive whole.
+
+#### Transfers and file operations
+
+- `_RemoteBase.rmtree()` uses `lstat()` (new `SftpFS.lstat()`), so a link is removed as a link.
+- `_transfer_with_retries()` resumes only when the target is not larger than what this job wrote; otherwise it starts over.
+- `SftpFS.upload_stream()` compares the size the server stored with the bytes sent (paramiko does not report refused pipelined writes) and truncates an older, longer file that was resumed into.
+- `FtpFS.download()` opens the local file when the first data arrives.
+- `LocalFS.remove_many()` raises `RecycleFailed` instead of falling back to `shutil.rmtree()`; the view asks and then calls `delete_permanently()`. `FOF_WANTNUKEWARNING` is set.
+- `LocalFS.walk()` raises `FsError` for folders it cannot read and does not enter links or junctions.
+- `_run_url_client()` compares the bytes received with `Content-Length`.
+- `_extract_selected()` unpacks the archive into an empty folder next to the target and moves only the selected entries, without links, through `_resolve_conflict()`.
+- `compare_trees()` matches paths case-insensitively; names that differ only in case on the server are listed unticked (`case_clash`) and never deleted.
+- `download()` returns its batch again; `_report_unsafe()` raised a `NameError`.
+- `tests/sftp_test_server.py` reports links like OpenSSH (`lstat`, link attributes in listings). New tests in `tests/test_transfer_safety.py`.
+
+#### FTP
+
+- `FtpFS.stat()` asks `SIZE`/`MDTM` (or lists the path as a folder) when the parent listing does not show the name.
+- LIST times are read as UTC and corrected by the server's offset, learned once per session from `MDTM` of a listed file; without `MDTM` they stay local time as before.
+- `_FTP_TLS.ntransfercmd()` wraps data connections with `session=self.sock.session`; `_ImplicitFTP_TLS` inherits it.
+
+#### External programs
+
+- The OpenSSH console was started as `cmd.exe /k` with a list, so subprocess quoted the ssh command line a second time and cmd.exe passed `\"` through: every argument with a space was split, and a key path could add ssh options (e.g. from an imported FileZilla file). `_cmd_line()` puts every argument in quotes and refuses `"`, `%` and control characters; the key path must also be an existing file without `" % ^`.
+- `openssh_config_path()` (in `host_key_utils`) quotes paths with spaces in `-o` values for sshfs, ssh.exe and the system info; OpenSSH and the Cygwin ssh of SSHFS-Win split such values at spaces. Checked with a real mount against the test server with known_hosts and key in folders with spaces.
+- System info: `_is_safe_file_path()` refused every Windows path (backslash); it now requires an existing file that cannot be read as an option. Password logins always go through ssh.exe with askpass, never plink `-pw`.
+- `kill_mount_processes()` ends the sshfs process of each of the app's drives by PID instead of `taskkill /IM sshfs.exe`; `_find_sshfs_pid_for_drive()` skips processes of other accounts.
+- sshfs gets `user@[addr]:path` for IPv6; the launchers accept IPv6 literals.
+- `_read_exec_output()` reads stdout and stderr of `--exec` together.
+- The terminal page calls the new slot `TerminalWebBridge.reconnect()`; the old `resize(-1, -1)` signal never reached the Python override.
+- `save_startup_flags()` writes `require_admin` to config.json, which `main.py` reads before the database is open.
+- New tests in `tests/test_launch_arguments.py`.
+
+#### PuTTY keys and the FileZilla import
+
+- New `src/ppk.py` reads PPK format 2 and 3 without encryption (RSA, ECDSA, Ed25519) for paramiko; encrypted keys raise `PpkEncrypted` with a hint. The terminal and the file browser pass the key as `pkey`.
+- `launch_ssh_terminal()` accepts a connection with only a `.ppk` key when PuTTY is the client; mounting one explains that an OpenSSH key is needed.
+- `filezilla_import.import_name()` makes names `_is_safe_label()` accepts (umlauts spelled out, accents dropped, other characters replaced, the host when nothing is left); `unique_name()` appends " 2" instead of " (2)". `is_local_key_path()` refuses network, device and relative paths; the import dialog shows the key file and notes renamed sites and PuTTY keys with a passphrase. Template names get " 1" instead of " (1)" too.
+
+#### Accounts
+
+- `admin_reset_password()` deletes the connections whose metadata are encrypted with the old key, CLI history and active mounts of that user, clears the encrypted settings blobs and CLI keys, with `secure_delete`. The confirmation text says so in every language.
+- `authenticate(..., stored=True)` skips the lockout for the password from Credential Manager, so guesses at the `default` account no longer block the automatic login.
+- When single-user mode is on but its password is missing, `main.py` shows `SingleUserRecoveryDialog` instead of the login dialog: try again, start over (`AuthManager.start_over()` renames `data.db` with its `-wal`/`-shm` to `data-<time>.db` and creates an empty one) or quit.
+
+#### Permission repair
+
+- `repair_owner()` refuses paths that are not the `SSHWinManager` folder or are reached through a link, and skips links, junctions and hard-linked files while walking: run elevated, it followed junctions out of the folder.
+
+#### Tests
+
+- New: `tests/test_audit_fixes.py`, `tests/test_launch_arguments.py`, `tests/test_plain_text.py`, `tests/test_transfer_safety.py`; changed expectations in `tests/test_sftp_hostkey.py`, `tests/test_host_key_checks.py`, `tests/test_ssh_identities.py` and `tests/test_filezilla_import.py`.
+
+</details>
+
+---
+
+
 ## [1.8.0]
 
 This version also brings everything that was planned for 1.7.3, which was never released. It has new features, among them the import from FileZilla and Chinese, so the middle number goes up.

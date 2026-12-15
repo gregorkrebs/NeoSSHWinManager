@@ -87,7 +87,8 @@ class _SftpImpl(SFTPServerInterface):
         try:
             out = []
             for name in os.listdir(real):
-                attr = SFTPAttributes.from_stat(os.stat(os.path.join(real, name)))
+                # Like OpenSSH: the attributes of a link itself (S_IFLNK).
+                attr = SFTPAttributes.from_stat(os.lstat(os.path.join(real, name)))
                 attr.filename = name
                 out.append(attr)
             return out
@@ -100,7 +101,11 @@ class _SftpImpl(SFTPServerInterface):
         except OSError as e:
             return _errno_to_sftp(e)
 
-    lstat = stat
+    def lstat(self, path):
+        try:
+            return SFTPAttributes.from_stat(os.lstat(self._real(path)))
+        except OSError as e:
+            return _errno_to_sftp(e)
 
     def open(self, path, flags, attr):
         real = self._real(path)
