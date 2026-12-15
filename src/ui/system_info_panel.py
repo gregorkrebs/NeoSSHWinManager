@@ -69,6 +69,28 @@ class HostKeyUnknown(Exception):
         self.pending = pending
 
 
+def _resolve_ask(conn: Connection) -> Connection:
+    """
+    "Ask when connecting" has no question here (the panel refreshes on its
+    own): use the stored key, else the stored password. Before, such
+    connections always got "No SSH key or password configured".
+    """
+    if conn.auth_method != "ask":
+        return conn
+    import copy
+    conn = copy.copy(conn)
+    if conn.key_path or conn.putty_key_path:
+        conn.auth_method = "key"
+    elif conn.password:
+        conn.auth_method = "password"
+    return conn
+
+
+# Threads still running after their panel was removed (deleteLater does not
+# call closeEvent): a QThread destroyed while it runs aborts the app.
+_RUNNING_THREADS: set = set()
+
+
 class SSHSystemInfoThread(QThread):
     """Fetches system info via SSH in background."""
 
@@ -77,7 +99,7 @@ class SSHSystemInfoThread(QThread):
 
     def __init__(self, conn: Connection, settings=None, os_hint: str | None = None):
         super().__init__()
-        self._conn = conn
+        self._conn = _resolve_ask(conn)
         self._settings = settings
         self._stopped = False
         # Set when the host presented an unknown key (see HostKeyUnknown).
@@ -962,12 +984,15 @@ class SystemInfoPanel(QFrame):
             self._info_thread.stop()
             self._info_thread.wait()
 
-        self._info_thread = SSHSystemInfoThread(
+        thread = SSHSystemInfoThread(
             self._conn, settings=self._settings, os_hint=self._remote_os
         )
-        self._info_thread.info_ready.connect(self._on_info_ready)
-        self._info_thread.error.connect(self._on_error)
-        self._info_thread.start()
+        self._info_thread = thread
+        _RUNNING_THREADS.add(thread)
+        thread.finished.connect(lambda t=thread: _RUNNING_THREADS.discard(t))
+        thread.info_ready.connect(self._on_info_ready)
+        thread.error.connect(self._on_error)
+        thread.start()
 
     def _on_info_ready(self, info: dict):
         self._state_card.hide()

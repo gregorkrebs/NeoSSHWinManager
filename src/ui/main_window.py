@@ -5216,13 +5216,32 @@ class MainWindow(FramelessMainWindow):
         conn = self._prepare_auth(conn)
         if conn is None:
             return
+        settings = self._mgr.get_settings()
+        self._launch_console(conn, settings, "PuTTY" if settings.use_putty else "SSH")
+
+    def _launch_console(self, conn, settings, backend_label: str) -> None:
+        """
+        Start the external SSH console off the UI thread. ssh.exe with a
+        password checks the host key first (up to 8 s per address for a host
+        that does not answer), and the window froze meanwhile. A host-key
+        question still comes up on the main thread (the registered prompt).
+        """
+        from src.filebrowser.threads import TaskRunner
         from src.ssh_launcher import launch_ssh_terminal
-        success, error = launch_ssh_terminal(conn, self._mgr.get_settings())
-        if success:
-            backend = "PuTTY" if self._mgr.get_settings().use_putty else "SSH"
-            self._set_status(tr("status.ssh_started", backend=backend, name=conn.name))
-        else:
-            self._err_popup("SSH-Terminal", error)
+        if getattr(self, "_console_runner", None) is None:
+            self._console_runner = TaskRunner(self)
+
+        def done(result) -> None:
+            success, error = result
+            if success:
+                self._set_status(tr("status.ssh_started", backend=backend_label, name=conn.name))
+            else:
+                self._err_popup("SSH-Terminal", error)
+
+        def failed(error: BaseException) -> None:
+            self._err_popup("SSH-Terminal", str(error))
+
+        self._console_runner.run(lambda: launch_ssh_terminal(conn, settings), done, failed)
 
     def _on_ssh_terminal_with_backend(self, conn_id: str, backend: str):
         if self._reject_ftp_action(self._mgr.get_by_id(conn_id), "ftp.ssh_unsupported"):
@@ -5239,17 +5258,10 @@ class MainWindow(FramelessMainWindow):
             return
 
         import copy as _copy
-        from src.ssh_launcher import launch_ssh_terminal
         settings = _copy.copy(self._mgr.get_settings())
         settings.terminal_client = backend
         settings.use_putty = (backend == "putty")
-
-        success, error = launch_ssh_terminal(conn, settings)
-        if success:
-            backend_label = "PuTTY" if backend == "putty" else "SSH"
-            self._set_status(tr("status.ssh_started", backend=backend_label, name=conn.name))
-        else:
-            self._err_popup("SSH-Terminal", error)
+        self._launch_console(conn, settings, "PuTTY" if backend == "putty" else "SSH")
 
     def _open_sftp_browser(self, conn_id: str, mounted_only: bool = True):
         """

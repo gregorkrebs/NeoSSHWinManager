@@ -281,3 +281,63 @@ def test_install_now_does_not_start_setup_when_the_user_keeps_transfers(monkeypa
     dlg.install_now.emit()
     launched.assert_called_once()
     main.deleteLater()
+
+
+# ── System information ───────────────────────────────────────────────────────
+
+def test_system_info_uses_the_stored_key_or_password_for_ask_connections():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from src.ui.system_info_panel import AuthLevelError, SSHSystemInfoThread
+    key = SSHSystemInfoThread(Connection(name="k", host="h", user="u", auth_method="ask",
+                                         key_path=r"C:\keys\id_ed25519", password="pw"))
+    key._validate_auth()
+    assert key._conn.auth_method == "key"
+    pw = SSHSystemInfoThread(Connection(name="p", host="h", user="u", auth_method="ask",
+                                        password="pw"))
+    pw._validate_auth()
+    assert pw._conn.auth_method == "password"
+    none = SSHSystemInfoThread(Connection(name="n", host="h", user="u", auth_method="ask"))
+    with pytest.raises(AuthLevelError):
+        none._validate_auth()
+    original = Connection(name="o", host="h", user="u", auth_method="ask", password="pw")
+    SSHSystemInfoThread(original)
+    assert original.auth_method == "ask"                 # the stored connection is unchanged
+
+
+def test_external_console_starts_off_the_ui_thread(monkeypatch):
+    import os
+    import threading
+    import time
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from PyQt6.QtCore import QObject
+    from PyQt6.QtWidgets import QApplication
+    import src.ssh_launcher
+    app = QApplication.instance() or QApplication([])
+    seen = []
+
+    def slow_launch(conn, settings):
+        seen.append(threading.current_thread() is threading.main_thread())
+        time.sleep(0.3)                          # like confirm_host_key() waiting
+        return True, ""
+    monkeypatch.setattr(src.ssh_launcher, "launch_ssh_terminal", slow_launch)
+    ns = {"tr": lambda key, **kw: key}
+    exec(_method("_launch_console"), ns)
+    parent = QObject()
+    fake = SimpleNamespace(_console_runner=None, _set_status=Mock(), _err_popup=Mock())
+    # TaskRunner(self) needs a QObject parent: give the fake one through a property-less hook.
+    import src.filebrowser.threads as threads
+    real = threads.TaskRunner
+    monkeypatch.setattr(threads, "TaskRunner", lambda _owner: real(parent))
+    started = time.time()
+    ns["_launch_console"](fake, SimpleNamespace(name="web"), SimpleNamespace(), "SSH")
+    assert time.time() - started < 0.2            # returned at once
+    deadline = time.time() + 5
+    while not fake._set_status.called and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert seen == [False]
+    fake._set_status.assert_called_once()
+    fake._err_popup.assert_not_called()
