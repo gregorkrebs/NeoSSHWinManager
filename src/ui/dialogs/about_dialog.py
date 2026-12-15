@@ -27,6 +27,7 @@ from src.ui.icons import icon as svg_icon, pixmap as svg_pixmap
 from src.ui.node_network import paint_node_network
 from src.ui.theme import accent_tone, current_accent, is_light, text_on_accent
 from src.ui.widgets.no_wheel import NoWheelScrollArea
+from src.help_links import help_url
 from src.i18n import current_language, tr
 
 try:
@@ -41,11 +42,6 @@ _URL_AUTHOR_WEBSITE  = "https://www.gregorkrebs.dev"
 _URL_AUTHOR_GITHUB   = "https://github.com/gregorkrebs"
 _URL_WINFSP          = "https://winfsp.dev/"
 _URL_SSHFS_WIN       = "https://github.com/winfsp/sshfs-win"
-
-# The documentation exists in German and English; every other UI language
-# gets the English pages.
-_URL_DOCS_DE = "https://www.neosshwinmanager.org/de/docs/erste-schritte"
-_URL_DOCS_EN = "https://www.neosshwinmanager.org/en/docs/getting-started"
 
 AUTHOR_NAME = "Gregor Krebs"
 
@@ -65,7 +61,7 @@ _FEATURES = (
 
 def docs_url() -> str:
     """Getting-started page in the UI language (a language switch needs a restart)."""
-    return _URL_DOCS_DE if current_language() == "de" else _URL_DOCS_EN
+    return help_url("getting-started")
 
 
 def version_info() -> str:
