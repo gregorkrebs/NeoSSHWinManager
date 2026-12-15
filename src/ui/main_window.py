@@ -384,8 +384,8 @@ class MainWindow(FramelessMainWindow):
 
     def _setup_ipc(self):
         import threading
-        from src.ipc_security import PIPE_NAME
-        self._ipc_pipe_name = PIPE_NAME
+        from src.ipc_security import pipe_name
+        self._ipc_pipe_name = pipe_name()
         self._ipc_running = True
         self._ipc_thread = threading.Thread(target=self._ipc_listener, daemon=True)
         self._ipc_thread.start()

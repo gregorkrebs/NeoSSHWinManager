@@ -24,6 +24,9 @@ import sys
 from ctypes import wintypes
 from typing import Optional
 
+# Pipe names are machine-wide. The name in use is pipe_name(): this base plus
+# the account's SID and the session, so every Windows account (and each of its
+# sessions) has its own pipe. PIPE_NAME alone is the fallback.
 PIPE_NAME = r"\\.\pipe\SSHWinManager_IPC_v1"
 
 PIPE_ACCESS_DUPLEX = 0x00000003
@@ -80,6 +83,10 @@ def _libs():
 
     k.GetCurrentProcess.argtypes = []
     k.GetCurrentProcess.restype = HANDLE
+    k.GetCurrentProcessId.argtypes = []
+    k.GetCurrentProcessId.restype = DWORD
+    k.ProcessIdToSessionId.argtypes = [DWORD, ctypes.POINTER(DWORD)]
+    k.ProcessIdToSessionId.restype = BOOL
     k.OpenProcess.argtypes = [DWORD, BOOL, DWORD]
     k.OpenProcess.restype = HANDLE
     k.CloseHandle.argtypes = [HANDLE]
@@ -160,6 +167,47 @@ def process_runs_as_current_user(pid: int) -> bool:
     return bool(a.EqualSid(_sid_of(mine), _sid_of(theirs)))
 
 
+def _sid_string(token_user_buf) -> Optional[str]:
+    k, a = _libs()
+    sid_str = wintypes.LPWSTR()
+    if not a.ConvertSidToStringSidW(_sid_of(token_user_buf), ctypes.byref(sid_str)):
+        return None
+    try:
+        return sid_str.value
+    finally:
+        k.LocalFree(ctypes.cast(sid_str, ctypes.c_void_p))
+
+
+_PIPE_NAME_CACHE: Optional[str] = None
+
+
+def pipe_name() -> str:
+    """
+    The pipe of this Windows account in this session.
+
+    The single-instance mutex is per session, so other accounts signed in on
+    the same machine (Remote Desktop, fast user switching) run their own
+    instance. With one fixed pipe name the second account could not create
+    its pipe, and its CLI and askpass helper reached the first account's pipe,
+    which its DACL refused: no CLI and no password login through ssh.exe.
+    An elevated and a normal process of the same account share the name.
+    """
+    global _PIPE_NAME_CACHE
+    if _PIPE_NAME_CACHE:
+        return _PIPE_NAME_CACHE
+    try:
+        k, _a = _libs()
+        mine = _token_user(k.GetCurrentProcess())
+        sid = _sid_string(mine) if mine is not None else None
+        session = wintypes.DWORD()
+        if sid and k.ProcessIdToSessionId(k.GetCurrentProcessId(), ctypes.byref(session)):
+            _PIPE_NAME_CACHE = f"{PIPE_NAME}_{sid}_{session.value}"
+            return _PIPE_NAME_CACHE
+    except Exception:
+        pass
+    return PIPE_NAME
+
+
 def owner_only_security_attributes() -> Optional[SECURITY_ATTRIBUTES]:
     """
     SECURITY_ATTRIBUTES whose protected DACL grants read/write to this
@@ -171,13 +219,10 @@ def owner_only_security_attributes() -> Optional[SECURITY_ATTRIBUTES]:
     mine = _token_user(k.GetCurrentProcess())
     if mine is None:
         return None
-    sid_str = wintypes.LPWSTR()
-    if not a.ConvertSidToStringSidW(_sid_of(mine), ctypes.byref(sid_str)):
+    sid = _sid_string(mine)
+    if not sid:
         return None
-    try:
-        sddl = f"D:P(A;;GRGW;;;{sid_str.value})"
-    finally:
-        k.LocalFree(ctypes.cast(sid_str, ctypes.c_void_p))
+    sddl = f"D:P(A;;GRGW;;;{sid})"
     sd = ctypes.c_void_p()
     if not a.ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl, _SDDL_REVISION_1, ctypes.byref(sd), None):
@@ -190,10 +235,11 @@ def owner_only_security_attributes() -> Optional[SECURITY_ATTRIBUTES]:
 
 
 def _connect(timeout_ms: int):
+    name = pipe_name()
     k, _a = _libs()
-    if not k.WaitNamedPipeW(PIPE_NAME, timeout_ms):
-        raise IpcNotRunning(PIPE_NAME)
-    handle = k.CreateFileW(PIPE_NAME, _GENERIC_READ | _GENERIC_WRITE, 0, None,
+    if not k.WaitNamedPipeW(name, timeout_ms):
+        raise IpcNotRunning(name)
+    handle = k.CreateFileW(name, _GENERIC_READ | _GENERIC_WRITE, 0, None,
                            _OPEN_EXISTING, 0, None)
     if _invalid(handle):
         raise IpcError(f"CreateFile failed ({ctypes.get_last_error()})")
@@ -201,7 +247,7 @@ def _connect(timeout_ms: int):
     if not (k.GetNamedPipeServerProcessId(handle, ctypes.byref(pid))
             and process_runs_as_current_user(pid.value)):
         k.CloseHandle(handle)
-        raise IpcUntrustedServer(PIPE_NAME)
+        raise IpcUntrustedServer(name)
     mode = wintypes.DWORD(PIPE_READMODE_MESSAGE)
     k.SetNamedPipeHandleState(handle, ctypes.byref(mode), None, None)
     return handle

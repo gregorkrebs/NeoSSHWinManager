@@ -103,3 +103,61 @@ def test_clients_use_the_checked_request():
             source = f.read()
         assert r"\\.\pipe" not in source, rel        # no own, unchecked pipe client
         assert "ipc_security import" in source, rel
+
+
+def test_pipe_name_belongs_to_this_account_and_session():
+    # One fixed name: a second Windows account on the same machine could not
+    # create its pipe and reached the first account's instead (refused).
+    import ctypes
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    monkey_cache = ipc._PIPE_NAME_CACHE
+    try:
+        ipc._PIPE_NAME_CACHE = None
+        name = ipc.pipe_name()
+    finally:
+        ipc._PIPE_NAME_CACHE = monkey_cache
+    k, _a = ipc._libs()
+    sid = ipc._sid_string(ipc._token_user(k.GetCurrentProcess()))
+    session = ctypes.c_ulong()
+    ctypes.windll.kernel32.ProcessIdToSessionId(k.GetCurrentProcessId(), ctypes.byref(session))
+    assert name == f"{ipc.PIPE_NAME}_{sid}_{session.value}"
+    assert sid.startswith("S-1-")
+
+
+def test_request_reaches_a_real_pipe_of_this_account(monkeypatch):
+    import ctypes
+    import threading
+    import uuid
+    from ctypes import wintypes
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    name = f"{ipc.PIPE_NAME}_test_{uuid.uuid4().hex}"
+    monkeypatch.setattr(ipc, "_PIPE_NAME_CACHE", name)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateNamedPipeW.restype = wintypes.HANDLE
+    k32.CreateNamedPipeW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.DWORD, ctypes.c_void_p]
+    sa = ipc.owner_only_security_attributes()
+    pipe = k32.CreateNamedPipeW(name, ipc.SERVER_OPEN_MODE | ipc.FILE_FLAG_FIRST_PIPE_INSTANCE,
+                                ipc.SERVER_PIPE_MODE, 1, 65536, 65536, 5000, ctypes.byref(sa))
+    assert pipe not in (None, ctypes.c_void_p(-1).value)
+    got = []
+
+    def serve():
+        k32.ConnectNamedPipe(wintypes.HANDLE(pipe), None)
+        buf = ctypes.create_string_buffer(4096)
+        n = wintypes.DWORD()
+        k32.ReadFile(wintypes.HANDLE(pipe), buf, 4096, ctypes.byref(n), None)
+        got.append(buf.raw[:n.value])
+        reply = b'{"ok": true}'
+        k32.WriteFile(wintypes.HANDLE(pipe), reply, len(reply), ctypes.byref(n), None)
+        k32.FlushFileBuffers(wintypes.HANDLE(pipe))
+        k32.DisconnectNamedPipe(wintypes.HANDLE(pipe))
+        k32.CloseHandle(wintypes.HANDLE(pipe))
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    assert ipc.request({"hello": 1}, timeout_ms=5000) == {"ok": True}
+    t.join(5)
+    assert got == [b'{"hello": 1}']
