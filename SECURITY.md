@@ -59,8 +59,10 @@ Details for each version are in the [changelog](CHANGELOG.md).
 - **1.4.0**
   - Server addresses, user names and paths are stored encrypted.
   - Logins are protected against password guessing.
-  - Passwords for SSH connections no longer appear in the process list, and the
-    CLI access key can be passed via stdin.
+  - Connections through OpenSSH (`ssh.exe`) no longer expose the password
+    in the process list, and the CLI access key can be passed via stdin. This does
+    not cover PuTTY and plink, which still receive a stored password on the command
+    line when the app uses them for a password login.
   - Unsafe shell interpolation was removed.
 - **1.3.1**
   - SSH connections no longer use `StrictHostKeyChecking=no`. Versions 1.3.0 and
