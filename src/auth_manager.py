@@ -314,15 +314,41 @@ class AuthManager:
         """
         return cls.single_user_mode_enabled() and cls.has_any_users()
 
+    @classmethod
+    def _keep_single_credential(cls, label: str) -> bool:
+        """
+        Copy the stored single-user password to "single_user_password.<label>"
+        before a new one replaces it. Every single-user database uses the same
+        entry: replacing it destroyed the only key to a database that was set
+        aside ("Start over"), or to the database an older entry belongs to.
+        """
+        old = retrieve_key_from_credential_manager(cls._SINGLE_CREDENTIAL)
+        if not old:
+            return False
+        name = f"{cls._SINGLE_CREDENTIAL}.{label}"
+        if store_key_in_credential_manager(old, name):
+            logger.warning(f"Gespeichertes Single-User-Passwort aufbewahrt als {name}")
+            return True
+        logger.warning(f"Single-User-Passwort konnte nicht als {name} aufbewahrt werden")
+        return False
+
     @staticmethod
-    def start_over() -> str:
+    def _credential_label() -> str:
+        return time.strftime("before-%Y%m%d-%H%M%S")
+
+    @classmethod
+    def start_over(cls) -> str:
         """
         Put the app's database aside (renamed, never deleted) and create an
         empty one, so the next start is like the first. Returns the name the
-        old database has now.
+        old database has now. A stored single-user password is kept under
+        "single_user_password.<that name>": it may still open the old one.
         """
         from src.database import init_db, set_aside_database
         name = set_aside_database()
+        if cls._keep_single_credential(name):
+            # Kept under the new name; the next start sets up a new one.
+            delete_key_from_credential_manager(cls._SINGLE_CREDENTIAL)
         init_db()
         logger.warning(f"Datenbank beiseitegelegt als {name}; Neustart wie beim ersten Start.")
         return name
@@ -337,6 +363,7 @@ class AuthManager:
         import secrets
         password = secrets.token_urlsafe(32)
         user = cls.register(cls._SINGLE_USERNAME, password, is_admin=True)
+        cls._keep_single_credential(cls._credential_label())
         if not store_key_in_credential_manager(password, cls._SINGLE_CREDENTIAL):
             with get_connection() as conn:
                 conn.execute("DELETE FROM users WHERE id=?", (user.id,))
@@ -386,6 +413,7 @@ class AuthManager:
         enc_key_enc, enc_key_iv = encrypt_key(
             current.enc_key, password, salt, kdf="argon2"
         )
+        cls._keep_single_credential(cls._credential_label())
         if not store_key_in_credential_manager(password, cls._SINGLE_CREDENTIAL):
             raise SingleUserModeError("login.single_store_failed")
         try:
@@ -761,7 +789,7 @@ class AuthManager:
 
         with get_connection() as conn:
             row = conn.execute(
-                "SELECT id FROM users WHERE id = ?", (user_id,)
+                "SELECT id, username FROM users WHERE id = ?", (user_id,)
             ).fetchone()
             if not row:
                 return None
@@ -793,6 +821,13 @@ class AuthManager:
                    connection_filter_enc='', connection_filter_iv='' WHERE user_id=?""",
                 (user_id,)
             )
+
+        # The new password must work at once: a lockout from the guesses that
+        # led to the reset would otherwise hold for up to 7 days.
+        key = row["username"].strip().lower()
+        with _LOGIN_LOCK:
+            _login_attempts.pop(key, None)
+        _clear_login_attempt_from_db(key)
 
         logger.warning(f"Admin-Reset: Passwort für user_id={user_id} neu generiert, "
                        f"{removed} verschlüsselte Verbindung(en) gelöscht.")

@@ -191,6 +191,42 @@ def test_missing_credential_is_recognised_and_start_over_keeps_the_old_file(acco
     assert AuthManager.sign_in_automatically() is not None      # like the first start
 
 
+def test_admin_password_reset_lifts_the_lockout(accounts):
+    from src.auth_manager import AuthManager, LoginLockedError, Session
+    AuthManager.register("admin", "Admin-pass-123", is_admin=True)
+    bob = AuthManager.register("Bob", "Bob-pass-12345")
+    locked = False
+    for _ in range(30):
+        try:
+            AuthManager.authenticate("bob", "wrong")
+        except LoginLockedError:
+            locked = True
+            break
+    assert locked
+    Session.login(AuthManager.authenticate("admin", "Admin-pass-123"))
+    new_pw = AuthManager.admin_reset_password(bob.id)
+    assert AuthManager.authenticate("bob", new_pw) is not None      # no "locked for 10 min"
+
+
+def test_start_over_keeps_the_password_of_the_database_it_sets_aside(accounts):
+    from src.auth_manager import AuthManager
+    assert AuthManager.sign_in_automatically() is not None
+    old = accounts[AuthManager._SINGLE_CREDENTIAL]
+    name = AuthManager.start_over()
+    assert accounts[f"{AuthManager._SINGLE_CREDENTIAL}.{name}"] == old
+    assert AuthManager.sign_in_automatically() is not None          # a new database
+    assert accounts[AuthManager._SINGLE_CREDENTIAL] != old
+    assert accounts[f"{AuthManager._SINGLE_CREDENTIAL}.{name}"] == old  # still there
+
+
+def test_setting_up_single_user_mode_never_drops_an_existing_entry(accounts):
+    from src.auth_manager import AuthManager
+    accounts[AuthManager._SINGLE_CREDENTIAL] = "password-of-another-database"
+    assert AuthManager.initialize_single_user_mode() is not None
+    kept = [k for k, v in accounts.items() if v == "password-of-another-database"]
+    assert kept and kept[0].startswith(AuthManager._SINGLE_CREDENTIAL + ".before-")
+
+
 # ── "Always run as administrator" ────────────────────────────────────────────
 
 def test_admin_setting_reaches_the_file_main_reads(tmp_path, monkeypatch):
