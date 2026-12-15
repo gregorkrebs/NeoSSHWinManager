@@ -40,6 +40,6 @@ def test_every_anchor_the_form_uses_is_known():
 
 def test_every_page_has_every_site_language():
     for page, paths in help_links.PAGES.items():
-        assert set(paths) == {"de", "en", "es", "fr", "nl", "ru", "uk", "zh-cn", "zh-tw"}, page
+        assert set(paths) == {"de", "en", "es", "fr", "ja", "nl", "pt-br", "ru", "uk", "zh-cn", "zh-tw"}, page
         for lang, path in paths.items():
             assert path.startswith(f"/{lang}/docs/"), (page, lang)

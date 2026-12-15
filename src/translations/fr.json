@@ -1031,7 +1031,7 @@
   "tip.themes": "Quatre thèmes sont prêts : Noir, Bleu (classique), Gris et Clair. Changez-en dans les paramètres, sous Thème de l'interface.",
   "tip.accent": "Personnalisez l'application : dans les paramètres, choisissez votre propre couleur d'accentuation, et même la couleur du texte qui s'y affiche, si vous le souhaitez.",
   "tip.background_network": "Le réseau de points en arrière-plan peut être désactivé dans les paramètres, si vous préférez un fond uni.",
-  "tip.languages": "L'application parle anglais, allemand, espagnol, français, néerlandais, russe, ukrainien, arabe et chinois (simplifié et traditionnel), l'arabe même de droite à gauche.",
+  "tip.languages": "L'application parle anglais, allemand, espagnol, français, portugais du Brésil, néerlandais, russe, ukrainien, arabe, japonais et chinois (simplifié et traditionnel), l'arabe même de droite à gauche.",
   "tip.github": "Vous avez trouvé un bug ou vous avez une idée ? Sur GitHub, à l'adresse gregorkrebs/neosshwinmanager, chaque ticket est le bienvenu, rapports de bugs comme suggestions.",
   "tip.copy_version": "Pour un rapport de bug : dans « À propos », « Copier les informations de version » place la version de l'application et le build de Windows dans le presse-papiers.",
   "tip.help_buttons": "Les petits points d'interrogation du formulaire de connexion ouvrent l'aide en ligne exactement au bon endroit.",
