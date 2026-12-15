@@ -342,7 +342,8 @@ def test_windows_commands_run_in_powershell(tmp_path):
     env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
 
     def ps(cmd):
-        return subprocess.run(cmd, capture_output=True, text=True, shell=True, env=env)
+        return subprocess.run(cmd, capture_output=True, text=True, shell=True, env=env,
+                              cwd=str(tmp_path))
 
     r = ps(commands.pack_command(True, _sftp_style(work), ["it's here"], "out.zip", "zip"))
     assert r.returncode == 0, r.stderr
@@ -359,6 +360,20 @@ def test_windows_commands_run_in_powershell(tmp_path):
                                       _sftp_style(work / "copy")))
     assert r.returncode == 0, r.stderr
     assert (work / "copy" / "a.txt").exists()
+
+    # A typographic apostrophe must not end the PowerShell string: the name
+    # below would otherwise run New-Item and leave the marker file behind.
+    marker = tmp_path / "INJECTED"      # New-Item runs in the cwd, tmp_path
+    evil = "r\u2019$(New-Item -ItemType File INJECTED)\u2019x"
+    _write(work / evil / "a.txt", 10, 1)
+    for cmd in (commands.checksum_command(True, _sftp_style(work / evil / "a.txt")),
+                commands.duplicate_command(True, _sftp_style(work / evil),
+                                           _sftp_style(work / "copy2")),
+                commands.pack_command(True, _sftp_style(work), [evil], "e.zip", "zip")):
+        r = ps(cmd)
+        assert r.returncode == 0, r.stderr
+    assert not marker.exists()
+    assert (work / "copy2" / "a.txt").exists()
 
     # tar.gz through Windows' own System32\tar.exe (never a GNU tar from PATH).
     if os.path.exists(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "tar.exe")):

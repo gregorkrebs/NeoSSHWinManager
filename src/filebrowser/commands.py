@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import base64
 import ntpath
+import posixpath
 import re
 import shlex
+import unicodedata
 import urllib.parse
 from typing import Iterable, Optional
 
@@ -28,8 +30,15 @@ def sh_quote(value: str) -> str:
     return shlex.quote(value)
 
 
+# PowerShell ends a single-quoted string at the ASCII apostrophe and at the
+# typographic single quotes U+2018 to U+201B. Each one is doubled, as
+# [CodeGeneration]::EscapeSingleQuotedStringContent does: a name like
+# "x’$(...)’" from a server listing must stay one string.
+_PS_SINGLE_QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
 def ps_quote(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
+    return "'" + "".join(c + c if c in _PS_SINGLE_QUOTES else c for c in value) + "'"
 
 
 def ps_encoded(script: str) -> str:
@@ -145,12 +154,24 @@ def duplicate_command(is_windows: bool, src: str, dst: str) -> str:
 # typographic double quotes it treats like ".
 _PS_DOUBLE_QUOTE_SPECIAL = "$`\u201c\u201d\u201e"
 
+
+def _is_control(c: str) -> bool:
+    """C0/C1 control characters and DEL (Unicode category Cc)."""
+    return unicodedata.category(c) == "Cc"
+
+
 def terminal_cd_input(is_windows: bool, path: str) -> str:
     """
     Keystrokes that put a fresh interactive shell into `path`.
 
     On Windows the lines work in cmd.exe and PowerShell alike: "E:" switches
     the drive in both, cd changes the folder, cls clears the screen.
+
+    The line is typed into a terminal, not run as a command: the terminal's
+    line editing acts on control characters before the shell sees the line
+    (Ctrl-U erases it, CR runs it). Quoting cannot protect against that, so a
+    folder whose path holds a control character is replaced by its nearest
+    ancestor without one.
     """
     if is_windows:
         target = native(path, True)
@@ -160,7 +181,7 @@ def terminal_cd_input(is_windows: bool, path: str) -> str:
         # quotes — a folder named "$(…)" would run code. No quoting is safe
         # in both shells, so such a folder is replaced by its nearest
         # ancestor that needs none.
-        while any(c in _PS_DOUBLE_QUOTE_SPECIAL for c in target):
+        while any(c in _PS_DOUBLE_QUOTE_SPECIAL or _is_control(c) for c in target):
             parent = ntpath.dirname(target.rstrip("\\"))
             if not parent or parent == target:
                 target = ""
@@ -169,7 +190,14 @@ def terminal_cd_input(is_windows: bool, path: str) -> str:
         drive = target[:2] if re.match(r"^[A-Za-z]:", target) else ""
         lines = ([drive] if drive else []) + ([f'cd "{target}"'] if target else []) + ["cls"]
         return "".join(line + "\r" for line in lines)
-    return f"cd {sh_quote(path)} && clear\r"
+    target = path
+    while any(_is_control(c) for c in target):
+        parent = posixpath.dirname(target.rstrip("/")) or "/"
+        if parent == target:
+            target = ""
+            break
+        target = parent
+    return f"cd {sh_quote(target)} && clear\r" if target else "clear\r"
 
 
 # ── Fetch from URL ───────────────────────────────────────────────────────────
