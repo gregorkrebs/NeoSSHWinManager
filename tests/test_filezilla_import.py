@@ -193,7 +193,7 @@ def test_duplicates_unique_names_and_connection(sites):
     existing = [Connection(name="Web 01", host="WEB-01.example.com", user="deploy", port=2222)]
     assert is_duplicate(sites["Web 01"], existing)
     assert not is_duplicate(sites["PuTTY key"], existing)
-    assert unique_name("Web 01", {"web 01", "Web 01 (2)"}) == "Web 01 (3)"
+    assert unique_name("Web 01", {"web 01", "Web 01 2"}) == "Web 01 3"
     assert unique_name("New", {"Web 01"}) == "New"
 
     c = to_connection(sites["Muster FTP"], "Muster FTP", "Z:")

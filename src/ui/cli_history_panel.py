@@ -12,7 +12,7 @@ SystemInfoPanel keine SSH-Verbindung, daher kein QThread nötig.
 import datetime
 
 from PyQt6.QtWidgets import (
-    QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QFrame, QVBoxLayout, QHBoxLayout, QPushButton,
     QWidget, QTextEdit, QFileDialog
 )
 from PyQt6.QtCore import Qt, QSize
@@ -23,6 +23,7 @@ from src.ui.icons import icon as svg_icon
 from src.ui.theme import current_accent, dark_tone, is_light
 from src.ui.dialogs.styled_message_box import StyledMessageBox
 from src.i18n import tr
+from src.ui.plain_label import PlainLabel
 
 
 def _format_ts(iso_ts: str | None) -> str:
@@ -87,10 +88,10 @@ class CliHistoryPanel(QFrame):
         title_col = QVBoxLayout()
         title_col.setContentsMargins(0, 0, 0, 0)
         title_col.setSpacing(4)
-        title = QLabel(tr("clihistory.title"))
+        title = PlainLabel(tr("clihistory.title"))
         title.setObjectName("sysinfoHeroTitle")
         title_col.addWidget(title)
-        meta = QLabel(f"{self._conn.user}@{self._conn.host}:{self._conn.port}")
+        meta = PlainLabel(f"{self._conn.user}@{self._conn.host}:{self._conn.port}")
         meta.setObjectName("sysinfoHeroMeta")
         title_col.addWidget(meta)
         hero_top.addLayout(title_col)
@@ -160,7 +161,7 @@ class CliHistoryPanel(QFrame):
         self._clear_list_widgets()
 
         if not self._entries:
-            empty = QLabel(tr("clihistory.empty"))
+            empty = PlainLabel(tr("clihistory.empty"))
             empty.setObjectName("sysinfoStateText")
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty.setWordWrap(True)
@@ -172,7 +173,7 @@ class CliHistoryPanel(QFrame):
 
         remaining = len(self._entries) - self._MAX_RENDERED
         if remaining > 0:
-            hint = QLabel(tr("clihistory.more_hint", n=remaining))
+            hint = PlainLabel(tr("clihistory.more_hint", n=remaining))
             hint.setObjectName("sysinfoStateText")
             hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
             hint.setWordWrap(True)
@@ -197,7 +198,7 @@ class CliHistoryPanel(QFrame):
         head_l.setSpacing(8)
         clickable.append(head)
 
-        toggle_lbl = QLabel("▸")
+        toggle_lbl = PlainLabel("▸")
         toggle_lbl.setFixedWidth(12)
         toggle_lbl.setStyleSheet("color: #6a7685; font-size: 11px; background: transparent;")
         head_l.addWidget(toggle_lbl)
@@ -209,7 +210,7 @@ class CliHistoryPanel(QFrame):
             ts = _format_ts(entry.started_at)
             kind_label, kind_color = tr("clihistory.kind.exec"), "#6a7a8a"
 
-        kind_badge = QLabel(kind_label.upper())
+        kind_badge = PlainLabel(kind_label.upper())
         kind_badge.setStyleSheet(
             f"background-color: {kind_color}; color: #ffffff; font-size: 10px; "
             "font-weight: 700; border-radius: 8px; padding: 2px 8px;"
@@ -217,7 +218,7 @@ class CliHistoryPanel(QFrame):
         head_l.addWidget(kind_badge)
         clickable.append(kind_badge)
 
-        ts_lbl = QLabel(ts)
+        ts_lbl = PlainLabel(ts)
         ts_lbl.setStyleSheet("color: #6a7685; font-size: 11px; background: transparent;")
         head_l.addWidget(ts_lbl)
         clickable.append(ts_lbl)
@@ -227,7 +228,7 @@ class CliHistoryPanel(QFrame):
             # die Übersicht kompakt bleibt (voller Befehl steht in der
             # aufgeklappten Ansicht bzw. im TXT-Export).
             preview_text = entry.command if len(entry.command) <= 90 else entry.command[:87] + "…"
-            cmd_preview = QLabel(f"$ {preview_text}")
+            cmd_preview = PlainLabel(f"$ {preview_text}")
             cmd_preview.setFont(QFont("Consolas", 10))
             cmd_preview.setStyleSheet(f"color: {self._val_color}; background: transparent;")
             head_l.addWidget(cmd_preview, stretch=1)
@@ -237,7 +238,7 @@ class CliHistoryPanel(QFrame):
 
         if entry.kind == "exec" and entry.exit_code is not None:
             ok = entry.exit_code == 0
-            exit_badge = QLabel(tr("clihistory.exit_code", code=entry.exit_code))
+            exit_badge = PlainLabel(tr("clihistory.exit_code", code=entry.exit_code))
             exit_badge.setStyleSheet(
                 f"background-color: {'rgba(0, 212, 100, 0.15)' if ok else 'rgba(239, 68, 68, 0.15)'}; "
                 f"color: {'#00d464' if ok else '#ef4444'}; font-size: 10px; font-weight: 700; "
@@ -271,7 +272,7 @@ class CliHistoryPanel(QFrame):
         out_v.addWidget(output_view)
 
         if entry.truncated:
-            trunc_lbl = QLabel(tr("clihistory.truncated"))
+            trunc_lbl = PlainLabel(tr("clihistory.truncated"))
             trunc_lbl.setStyleSheet("color: #f59e0b; font-size: 11px; background: transparent;")
             out_v.addWidget(trunc_lbl)
 

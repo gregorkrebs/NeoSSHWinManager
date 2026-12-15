@@ -27,6 +27,18 @@ def default_known_hosts() -> str:
     return os.path.join(os.path.expanduser("~"), ".ssh", "known_hosts")
 
 
+def openssh_config_path(path: str) -> str:
+    """
+    A path as the value of an OpenSSH option ("-oUserKnownHostsFile=…").
+
+    ssh splits such values at spaces; in double quotes the path stays one
+    value (all OpenSSH versions, the Cygwin build of SSHFS-Win included).
+    Forward slashes: sshfs drops backslashes in -o values.
+    """
+    path = path.replace("\\", "/")
+    return f'"{path}"' if any(c in path for c in " '\t") else path
+
+
 def set_host_key_prompt(ask: Optional[HostKeyPrompt]) -> None:
     """
     Register the question confirm_host_key() asks when no callback is passed.
@@ -64,11 +76,10 @@ def check_host_key(host: str, port: int, known_hosts: Optional[str] = None,
     Read the key the host presents and compare it with known_hosts.
 
     Returns None when it is known, a PendingHostKey to put to the user when it
-    is not. Raises src.sftp_client.HostKeyChanged when known_hosts holds a
-    different key of the same type, SftpClientError when the host cannot be
-    reached.
+    is not. Raises src.sftp_client.HostKeyChanged when known_hosts holds only
+    other keys for the host, SftpClientError when the host cannot be reached.
     """
-    from src.sftp_client import HostKeyChanged, HostKeyVerifier, SftpClientError
+    from src.sftp_client import HostKeyVerifier, SftpClientError
 
     known_hosts = known_hosts or default_known_hosts()
     port = int(port or 22)
@@ -90,11 +101,8 @@ def check_host_key(host: str, port: int, known_hosts: Optional[str] = None,
         else:
             sock.close()
 
-    stored = verifier.known.get(key.get_name())
-    if stored is not None:
-        if stored.asbytes() == key.asbytes():
-            return None
-        raise HostKeyChanged(verifier.name, key_fingerprint(key), known_hosts)
+    if verifier.is_known(key):
+        return None
     return PendingHostKey(host, port, verifier.name, key, key_fingerprint(key), known_hosts)
 
 

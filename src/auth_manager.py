@@ -7,6 +7,7 @@
 #   - Admin-Benutzer können andere Benutzer verwalten
 #   - SSH-Passwörter werden mit dem benutzerspezifischen enc_key ver-/entschlüsselt
 
+import contextlib
 import hashlib
 import json
 import uuid
@@ -301,10 +302,30 @@ class AuthManager:
             ).fetchone()
         if not row:
             return None
-        try:
-            return cls.authenticate(row["username"], password)
-        except LoginLockedError:
-            return None
+        return cls.authenticate(row["username"], password, stored=True)
+
+    @classmethod
+    def single_user_sign_in_failed(cls) -> bool:
+        """
+        Ask after sign_in_automatically() returned None: True when that was
+        single-user mode failing (its password in Credential Manager is
+        missing or wrong), not a password login. The normal login dialog
+        cannot help then: nobody knows that password.
+        """
+        return cls.single_user_mode_enabled() and cls.has_any_users()
+
+    @staticmethod
+    def start_over() -> str:
+        """
+        Put the app's database aside (renamed, never deleted) and create an
+        empty one, so the next start is like the first. Returns the name the
+        old database has now.
+        """
+        from src.database import init_db, set_aside_database
+        name = set_aside_database()
+        init_db()
+        logger.warning(f"Datenbank beiseitegelegt als {name}; Neustart wie beim ersten Start.")
+        return name
 
     @classmethod
     def initialize_single_user_mode(cls) -> AppUser:
@@ -556,18 +577,24 @@ class AuthManager:
         return user
 
     @staticmethod
-    def authenticate(username: str, password: str) -> Optional[AppUser]:
+    def authenticate(username: str, password: str, *, stored: bool = False) -> Optional[AppUser]:
         """
         Login: Prüft Passwort und lädt den Encryption Key in den RAM.
         Returns None bei falschem Passwort/unbekanntem User.
         Raises LoginLockedError wenn der Account gesperrt ist.
+
+        stored: the password comes from Windows Credential Manager (single-
+        user mode), not from someone typing it. The lockout against guessing
+        does not apply then: it kept the automatic login locked out after
+        others had guessed at the account.
         """
         key = username.strip().lower()
         now = time.time()  # wall-clock: survives process restarts correctly
 
         # CWE-307: Aktive Sperre prüfen → sofort mit verbleibender Zeit melden
-        with _LOGIN_LOCK:
-            attempt = _login_attempts.get(key, {"count": 0, "locked_until": 0.0})
+        with _LOGIN_LOCK if not stored else contextlib.nullcontext():
+            attempt = {"locked_until": 0.0} if stored else \
+                _login_attempts.get(key, {"count": 0, "locked_until": 0.0})
             if attempt["locked_until"] > now:
                 remaining = int(attempt["locked_until"] - now) + 1
                 logger.warning(
@@ -585,6 +612,8 @@ class AuthManager:
         def _record_failure():
             """Zählt Fehlversuch; wirft LoginLockedError wenn Tier-Grenze getroffen.
             FINDING-05: count and locked_until are written to DB for persistence."""
+            if stored:
+                return 0
             with _LOGIN_LOCK:
                 a = _login_attempts.get(key, {"count": 0, "locked_until": 0.0})
                 a["count"] += 1
@@ -711,9 +740,13 @@ class AuthManager:
     def admin_reset_password(user_id: str) -> Optional[str]:
         """
         Admin-Reset: generiert neues Passwort + neuen enc_key für den User.
-        Da der alte enc_key ohne altes Passwort nicht entschlüsselt werden kann,
-        gehen vorhandene verschlüsselte SSH-Passwörter verloren. Diese Felder
-        werden geleert; Key-Auth-Verbindungen bleiben funktionsfähig.
+
+        Everything encrypted with the old key is unreadable without the old
+        password: since 1.4 that is name, host, user and path of every
+        connection too, not just the SSH passwords. Those connections are
+        deleted (the dialog says so); left in place they showed up empty.
+        Rows from before the encryption of the metadata keep their plain
+        fields and lose only their secrets.
 
         Returns das neue Klartext-Passwort oder None wenn der User nicht existiert.
         Raises PermissionError wenn der Aufrufer kein Admin ist.
@@ -742,13 +775,27 @@ class AuthManager:
                    enc_key_kdf='argon2' WHERE id=?""",
                 (new_hash, new_salt, PW_HASH_CURRENT, new_enc_key_enc, new_enc_key_iv, user_id)
             )
-            # Alte verschlüsselte SSH-Passwörter sind unlesbar → leeren
+            conn.execute("PRAGMA secure_delete = ON")
+            removed = conn.execute(
+                "DELETE FROM connections WHERE user_id=? AND COALESCE(name_iv, '') != ''",
+                (user_id,)
+            ).rowcount
             conn.execute(
-                "UPDATE connections SET pw_enc='', pw_iv='' WHERE user_id=?",
+                """UPDATE connections SET pw_enc='', pw_iv='', cli_access_enabled=0,
+                   cli_access_key=NULL, cli_access_key_iv=NULL, cli_access_key_hash=NULL
+                   WHERE user_id=?""",
+                (user_id,)
+            )
+            conn.execute("DELETE FROM cli_history WHERE user_id=?", (user_id,))
+            conn.execute("DELETE FROM active_mounts WHERE user_id=?", (user_id,))
+            conn.execute(
+                """UPDATE app_settings SET sftp_browser_enc='', sftp_browser_iv='',
+                   connection_filter_enc='', connection_filter_iv='' WHERE user_id=?""",
                 (user_id,)
             )
 
-        logger.warning(f"Admin-Reset: Passwort für user_id={user_id} neu generiert, SSH-Passwörter gelöscht.")
+        logger.warning(f"Admin-Reset: Passwort für user_id={user_id} neu generiert, "
+                       f"{removed} verschlüsselte Verbindung(en) gelöscht.")
         return new_pw
 
     @staticmethod
@@ -1305,6 +1352,11 @@ class UserConnectionManager:
         )
 
     def save_settings(self, s: AppSettings) -> None:
+        try:
+            from src.config import save_startup_flags
+            save_startup_flags(s)
+        except Exception as e:
+            logger.warning(f"config.json konnte nicht geschrieben werden: {e}")
         with get_connection() as conn:
             conn.execute(
                 """INSERT INTO app_settings

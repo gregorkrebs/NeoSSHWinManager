@@ -23,7 +23,7 @@ from src.remote_os import detect_remote_os
 from src.remote_path import looks_like_windows_path, normalize_remote_input
 from src.ssh_args import is_safe_cli_value
 from src.ssh_identities import default_identity_files
-from src.ui.host_key_utils import confirm_host_key, default_known_hosts
+from src.ui.host_key_utils import confirm_host_key, default_known_hosts, openssh_config_path
 from src.utils.secure_memory import SecureBytes
 
 SSHFS_EXE_PATHS = [
@@ -163,7 +163,8 @@ def _sshfs_opt(name: str, value: str) -> str:
     "-oPreferredAuthentications=publickey,password" reached ssh as
     "PreferredAuthentications=publickey" and the password was never tried.
     A backslash escapes the comma (and sshfs drops it), so ssh gets the whole
-    list. Paths already use forward slashes, so no other backslash is left.
+    list. Paths come through openssh_config_path(): forward slashes, so no
+    other backslash is left, and in quotes when they contain a space.
     """
     escaped = value.replace(",", "\\,")
     return f"-o{name}={escaped}"
@@ -235,11 +236,20 @@ def _find_sshfs_pid_for_drive(drive_letter: str) -> int | None:
     if len(letter) != 1 or letter not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
         return None
     target_arg = f"{letter}:"
+    try:
+        me = psutil.Process().username()
+    except (psutil.Error, OSError):
+        me = None
 
     try:
-        for proc in psutil.process_iter(["pid", "name", "cmdline"]):
+        for proc in psutil.process_iter(["pid", "name", "cmdline", "username"]):
             try:
                 if (proc.info.get("name") or "").lower() != "sshfs.exe":
+                    continue
+                # Drive letters are per logon: a process of another account
+                # (visible when running as administrator) is not this drive.
+                owner = proc.info.get("username")
+                if me and owner and owner != me:
                     continue
 
                 # The mount point is a standalone argv item (for example X:).
@@ -298,6 +308,35 @@ class SSHFSController:
                 self._mount_processes.pop(letter, None)
                 return None
             return proc
+
+    def kill_mount_processes(self, drive_letters) -> list[str]:
+        """
+        Quitting with "disconnect": end the sshfs process of each of these
+        drives at once, without the unmount sequence. Only the processes of
+        these drives are ended; "taskkill /IM sshfs.exe" also cut off drives
+        of other programs and, run as administrator, of other users.
+
+        Returns the drives without such a process (net use mounts), which
+        need a normal unmount.
+        """
+        remaining = []
+        for drive in drive_letters:
+            letter = self._drive_char(drive)
+            if not letter:
+                continue
+            proc = self._get_mount_process(letter)
+            pid = proc.pid if proc is not None else _find_sshfs_pid_for_drive(letter)
+            if not pid:
+                remaining.append(f"{letter}:")
+                continue
+            try:
+                subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                               capture_output=True, creationflags=0x08000000, timeout=5)
+            except Exception:
+                remaining.append(f"{letter}:")
+                continue
+            self._forget_mount_process(letter)
+        return remaining
 
     def _stop_mount_process(self, drive_letter: str, proc: subprocess.Popen):
         """Best-effort cleanup for a mount process that did not become usable."""
@@ -375,7 +414,9 @@ class SSHFSController:
         if not _is_safe_remote_path(remote_path):
             return MountResult(False, f"Ungültiger remote_path: {conn.remote_path}")
 
-        remote = f"{conn.user}@{conn.host}:{remote_path}"
+        # An IPv6 address needs brackets, or sshfs splits it at its first colon.
+        host = f"[{conn.host}]" if ":" in conn.host else conn.host
+        remote = f"{conn.user}@{host}:{remote_path}"
         sshfs_bin_dir = os.path.dirname(sshfs_exe)
 
         # volname setzt den Label direkt in WinFsp – kein Registry-Trick nötig
@@ -405,8 +446,9 @@ class SSHFSController:
         # escape and drops it, so C:\Users\me\.ssh\known_hosts became the
         # relative "C:Usersme.sshknown_hosts" - ssh then never read the user's
         # known_hosts and kept (or, without write access, failed to keep) its
-        # own list in the SSHFS-Win folder.
-        sshfs_known_hosts = known_hosts_path.replace("\\", "/")
+        # own list in the SSHFS-Win folder. Quoted when it has a space
+        # (C:\Users\John Smith): ssh splits option values at spaces.
+        sshfs_known_hosts = openssh_config_path(known_hosts_path)
 
         cmd = [
             sshfs_exe,
@@ -506,6 +548,10 @@ class SSHFSController:
                 "-odcache_dir_timeout=1",
             ]
 
+        if conn.auth_method == "key" and not conn.key_path and conn.putty_key_path:
+            from src.i18n import tr
+            return MountResult(False, tr("ssh.ppk_mount"), "auth_failed")
+
         if conn.auth_method == "key" and conn.key_path:
             key_path = conn.key_path.replace("\\", "/")
             # SECURITY FIX (FINDING-07): Validate key_path for path traversal.
@@ -530,7 +576,7 @@ class SSHFSController:
                 logger.error(f"Error reading key file: {e}")
                 return MountResult(False, f"Fehler beim Lesen des SSH-Keys: {e}", "auth_failed")
 
-            cmd.append(_sshfs_opt("IdentityFile", key_path))
+            cmd.append(_sshfs_opt("IdentityFile", openssh_config_path(key_path)))
             cmd.append("-oBatchMode=yes")
             cmd.append("-oPreferredAuthentications=publickey")
             logger.info(f"Using SSH key: {key_path}")
@@ -540,8 +586,7 @@ class SSHFSController:
             # can be mounted too, and one that wants the password still gets it.
             keys = default_identity_files()
             for key in keys:
-                key = key.replace("\\", "/")
-                cmd.append(_sshfs_opt("IdentityFile", key))
+                cmd.append(_sshfs_opt("IdentityFile", openssh_config_path(key)))
             if keys:
                 cmd.append("-oIdentitiesOnly=yes")
                 cmd.append(_sshfs_opt("PreferredAuthentications",

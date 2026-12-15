@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QColor
 from src.ui.icons import icon as svg_icon, pixmap as svg_pixmap
 from src.i18n import tr
+from src.ui.plain_label import PlainLabel
 
 
 # Message types → icon (own SVGs in assets/icons).
@@ -31,7 +32,7 @@ def message_color(mode: str, theme: str = "dark") -> str:
 
 def dialog_icon(name: str, color: str, box: int = 48, glyph: int = 26) -> QLabel:
     """Dialog icon: the SVG *name* in *color* on a tinted rounded tile."""
-    lbl = QLabel()
+    lbl = PlainLabel()
     lbl.setObjectName("dialogIconTile")
     lbl.setFixedSize(box, box)
     lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)

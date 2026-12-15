@@ -356,10 +356,7 @@ def main():
     # Single-user mode keeps the app password in Windows Credential Manager
     # and therefore needs no interactive login. It is also how the app starts
     # the very first time, so nobody has to create an account up front.
-    single_user = AuthManager.sign_in_automatically()
-    if single_user:
-        Session.login(single_user)
-    else:
+    def apply_login_look() -> str:
         # The login screen looks like the app did for whoever signed in last:
         # same theme, accent colour and language.
         look = AuthManager.login_screen_appearance()
@@ -373,7 +370,32 @@ def main():
         from src.ui.node_network import set_background_enabled
         set_background_enabled(look["background_network"])
         app.setStyleSheet(get_stylesheet(look["theme"]))
-        login_dlg = LoginDialog(theme=look["theme"])
+        return look["theme"]
+
+    single_user = AuthManager.sign_in_automatically()
+    # Single-user mode without its password in Credential Manager: the login
+    # dialog cannot help (nobody knows that password), say what happened.
+    while single_user is None and AuthManager.single_user_sign_in_failed():
+        from src.ui.dialogs.single_user_recovery_dialog import (
+            START_OVER, SingleUserRecoveryDialog,
+        )
+        apply_login_look()
+        choice = SingleUserRecoveryDialog.ask(str(_data_dir))
+        if choice is None:
+            sys.exit(0)
+        if choice == START_OVER:
+            try:
+                AuthManager.start_over()
+            except OSError as e:
+                from src.ui.dialogs.styled_message_box import StyledMessageBox
+                StyledMessageBox.critical(None, tr("single.lost.title"), str(e))
+                continue
+        single_user = AuthManager.sign_in_automatically()
+
+    if single_user:
+        Session.login(single_user)
+    else:
+        login_dlg = LoginDialog(theme=apply_login_look())
         if login_dlg.exec() != LoginDialog.DialogCode.Accepted:
             sys.exit(0)
 

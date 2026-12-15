@@ -120,7 +120,8 @@ def test_no_sshfs_option_value_carries_an_unescaped_comma(monkeypatch, tmp_path)
     for arg in cmd:
         if arg.startswith("-o"):
             assert "," not in arg.replace("\\,", ""), arg
-    assert r"-oIdentityFile=C:/Users/Max\, Muster/.ssh/id_ed25519" in cmd
+    # in quotes: ssh splits option values at the space
+    assert r'-oIdentityFile="C:/Users/Max\, Muster/.ssh/id_ed25519"' in cmd
 
 
 def test_mount_does_not_compare_the_key_stored_for_the_ip(monkeypatch, tmp_path):

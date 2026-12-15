@@ -1,11 +1,12 @@
 """
 styled_message_box.py – Custom message box and input dialog with the app's frameless titlebar.
 """
-from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QDialog, QLineEdit
+from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout, QPushButton, QDialog, QLineEdit
 from PyQt6.QtCore import Qt
 
 from src.ui.frameless_dialog import FramelessDialog
 from src.i18n import tr
+from src.ui.plain_label import PlainLabel
 
 
 class StyledMessageBox(FramelessDialog):
@@ -66,11 +67,11 @@ class StyledMessageBox(FramelessDialog):
         text_col = QVBoxLayout()
         text_col.setSpacing(8)
 
-        title_lbl = QLabel(title)
+        title_lbl = PlainLabel(title)
         title_lbl.setObjectName("msgTitle")
         text_col.addWidget(title_lbl)
 
-        msg_lbl = QLabel(text)
+        msg_lbl = PlainLabel(text)
         msg_lbl.setObjectName("msgText")
         msg_lbl.setWordWrap(True)
         msg_lbl.setTextInteractionFlags(
@@ -121,6 +122,14 @@ class StyledInputDialog(FramelessDialog):
         accepted = dlg.exec() == QDialog.DialogCode.Accepted
         return (dlg._input.text().strip(), accepted)
 
+    @classmethod
+    def get_password(cls, parent, title: str, label: str) -> tuple[str, bool]:
+        """Like get_text() for a password: hidden, and returned exactly as typed."""
+        dlg = cls(parent, title, label)
+        dlg._input.setEchoMode(QLineEdit.EchoMode.Password)
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        return (dlg._input.text(), accepted)
+
     def __init__(self, parent, title: str, label: str, text: str = ""):
         super().__init__(parent)
         self.setModal(True)
@@ -134,7 +143,7 @@ class StyledInputDialog(FramelessDialog):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(12)
 
-        lbl = QLabel(label)
+        lbl = PlainLabel(label)
         lbl.setObjectName("msgText")
         lbl.setWordWrap(True)
         layout.addWidget(lbl)

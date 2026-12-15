@@ -9,6 +9,7 @@ from src.ui.frameless_dialog import FramelessDialog
 from src.ui.widgets.no_wheel import NoWheelScrollArea
 from src.i18n import tr
 from src.updater import clean_release_notes
+from src.ui.plain_label import PlainLabel
 
 class UpdateDialog(FramelessDialog):
     """
@@ -59,11 +60,11 @@ class UpdateDialog(FramelessDialog):
         hero_l.setContentsMargins(22, 20, 22, 20)
         hero_l.setSpacing(8)
 
-        title = QLabel(tr("update.title", version=self.version))
+        title = PlainLabel(tr("update.title", version=self.version))
         title.setObjectName("dialogTitle")
         hero_l.addWidget(title)
 
-        self.lead = QLabel(tr("update.ready_lead") if self._downloaded else tr("update.lead"))
+        self.lead = PlainLabel(tr("update.ready_lead") if self._downloaded else tr("update.lead"))
         self.lead.setObjectName("dialogLead")
         self.lead.setWordWrap(True)
         hero_l.addWidget(self.lead)
@@ -106,7 +107,7 @@ class UpdateDialog(FramelessDialog):
         self.schedule_cb.toggled.connect(self._on_schedule_toggled)
         opt_l.addWidget(self.schedule_cb)
 
-        self.schedule_hint = QLabel(tr("update.install_next_start.hint"))
+        self.schedule_hint = PlainLabel(tr("update.install_next_start.hint"))
         self.schedule_hint.setObjectName("hintLabel")
         self.schedule_hint.setWordWrap(True)
         opt_l.addWidget(self.schedule_hint)

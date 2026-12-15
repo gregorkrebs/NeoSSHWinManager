@@ -73,19 +73,34 @@ def test_changed_key_is_refused_without_asking(home, server):
     assert info.value.fingerprint == key_fingerprint(server._key)
 
 
-def test_other_known_key_type_asks_for_the_new_type(home, server):
+def test_key_of_another_type_is_refused_for_a_known_host(home, server):
+    """
+    Someone in between who only offers a key type the user has not stored must
+    not get the harmless first-contact question (OpenSSH refuses this too).
+    """
     ecdsa = paramiko.ECDSAKey.generate()
     _known_hosts(home).parent.mkdir()
     # CRLF and no trailing newline, as older app versions wrote it.
     _known_hosts(home).write_bytes(
         (known_hosts_line(f"[127.0.0.1]:{server.port}", ecdsa)).encode() + b"\r")
+    before = _known_hosts(home).read_bytes()
     asked = []
+    with pytest.raises(HostKeyChanged) as info:
+        SftpClient().connect(_conn(server), tofu_callback=lambda *a: asked.append(a) or True)
+    assert not asked
+    assert info.value.fingerprint == key_fingerprint(server._key)
+    assert _known_hosts(home).read_bytes() == before
+
+
+def test_known_key_next_to_one_of_another_type_connects_without_asking(home, server):
+    ecdsa = paramiko.ECDSAKey.generate()
+    name = f"[127.0.0.1]:{server.port}"
+    _known_hosts(home).parent.mkdir()
+    _known_hosts(home).write_text(known_hosts_line(name, ecdsa) + "\n"
+                                  + known_hosts_line(name, server._key) + "\n")
     client = SftpClient()
-    client.connect(_conn(server), tofu_callback=lambda *a: asked.append(a) or True)
+    client.connect(_conn(server))                       # no callback: must not ask
     client.disconnect()
-    assert len(asked) == 1
-    lines = _known_hosts(home).read_text().splitlines()
-    assert len(lines) == 2 and lines[1].split()[1] == "ssh-rsa"
 
 
 def test_known_rsa_key_prefers_all_rsa_signature_algorithms(home):

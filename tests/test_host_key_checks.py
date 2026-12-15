@@ -180,6 +180,26 @@ def test_terminal_refuses_a_changed_key(home, server):
     bridge.host_key_verify_callback = _asker(True, asked)
     assert bridge.create_session_token("c#1", _terminal_conn(server)) is None
     assert asked == []
+    # The user learns why, instead of "check host, credentials and network".
+    reason = bridge.take_connect_error("c#1")
+    assert key_fingerprint(server._key) in reason and str(_known_hosts(home)) in reason
+    assert bridge.take_connect_error("c#1") == ""
+
+
+def test_key_of_another_type_is_refused_everywhere(home, server):
+    from src.terminal.bridge_server import TerminalBridgeServer
+    _known_hosts(home).parent.mkdir(parents=True)
+    _known_hosts(home).write_text(
+        known_hosts_line(_name(server), paramiko.ECDSAKey.generate()) + "\n")
+    before = _known_hosts(home).read_bytes()
+    asked = []
+    with pytest.raises(HostKeyChanged):                 # sshfs and ssh.exe
+        hku.confirm_host_key("127.0.0.1", server.port, ask=_asker(True, asked))
+    bridge = TerminalBridgeServer()
+    bridge.host_key_verify_callback = _asker(True, asked)
+    assert bridge.create_session_token("c#1", _terminal_conn(server)) is None
+    assert asked == []
+    assert _known_hosts(home).read_bytes() == before
 
 
 # ── external clients ────────────────────────────────────────────────────────

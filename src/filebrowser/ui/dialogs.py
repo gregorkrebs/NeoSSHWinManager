@@ -41,6 +41,7 @@ from src.filebrowser.settings import OPEN_WITH_SYSTEM, BrowserSettings
 from src.filebrowser.threads import TaskRunner
 from src.i18n import tr
 from src.ui.frameless_dialog import FramelessDialog
+from src.ui.plain_label import PlainLabel, plain_tooltip
 
 COMPARE = "compare"
 _TEXT_LIMIT = 5 * 1024 * 1024
@@ -95,14 +96,14 @@ class _Dialog(FramelessDialog):
         self.body.setSpacing(12)
 
     def add_title(self, text: str) -> QLabel:
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("msgTitle")
         lbl.setWordWrap(True)
         self.body.addWidget(lbl)
         return lbl
 
     def add_text(self, text: str) -> QLabel:
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("msgText")
         lbl.setWordWrap(True)
         self.body.addWidget(lbl)
@@ -123,7 +124,7 @@ def _meta_block(title: str, entry: FileEntry, highlight_newer: bool) -> QWidget:
     v = QVBoxLayout(w)
     v.setContentsMargins(0, 0, 0, 0)
     v.setSpacing(2)
-    t = QLabel(title)
+    t = PlainLabel(title)
     t.setObjectName("fbMetaTitle")
     v.addWidget(t)
     for text in (
@@ -131,11 +132,11 @@ def _meta_block(title: str, entry: FileEntry, highlight_newer: bool) -> QWidget:
         tr("fb.meta.size", size=fmt_size(entry.size), bytes=f"{entry.size:,}".replace(",", ".")),
         tr("fb.meta.modified", date=_date(entry.mtime)) + ("  ★ " + tr("fb.meta.newer") if highlight_newer else ""),
     ):
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("fbMeta")
         lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         v.addWidget(lbl)
-    w.setToolTip(entry.path)
+    w.setToolTip(plain_tooltip(entry.path))
     return w
 
 
@@ -248,7 +249,7 @@ class CompareDialog(_Dialog):
         head.addWidget(_meta_block(right_title, right, right.mtime > left.mtime + 2), 1)
         self.body.addLayout(head)
 
-        self._summary = QLabel()
+        self._summary = PlainLabel()
         self._summary.setObjectName("msgText")
         self.body.addWidget(self._summary)
 
@@ -344,7 +345,7 @@ class CompareDialog(_Dialog):
         self._summary.setText(tr("fb.compare.identical") if same else tr("fb.compare.image_differs"))
         row = QHBoxLayout()
         for path in (lf, rf):
-            lbl = QLabel()
+            lbl = PlainLabel()
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             pm = QPixmap(path)
             if pm.isNull():
@@ -368,8 +369,19 @@ class CompareDialog(_Dialog):
 
 # ── Open with ────────────────────────────────────────────────────────────────
 
+def _notepad() -> Optional[str]:
+    path = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "notepad.exe")
+    return path if os.path.isfile(path) else None
+
+
 class OpenWithDialog(_Dialog):
-    def __init__(self, parent, extension: str, theme: str, current: Optional[str] = None) -> None:
+    """
+    runs: Windows would run the file instead of showing it (see
+    model.runs_on_open), so the editor is suggested, not the Windows default.
+    """
+
+    def __init__(self, parent, extension: str, theme: str, current: Optional[str] = None,
+                 runs: bool = False) -> None:
         super().__init__(parent, tr("fb.openwith.title"), theme, 520)
         ext = f".{extension}" if extension else tr("fb.openwith.no_ext")
         self.add_title(tr("fb.openwith.text", ext=ext))
@@ -389,10 +401,16 @@ class OpenWithDialog(_Dialog):
         row.addWidget(self._path, 1)
         row.addWidget(browse)
         self.body.addLayout(row)
-        hint = QLabel(tr("fb.openwith.note"))
+        hint = PlainLabel(tr("fb.openwith.note"))
         hint.setObjectName("fbHint")
         hint.setWordWrap(True)
         self.body.addWidget(hint)
+        if runs:
+            warning = PlainLabel(tr("fb.openwith.runs_hint", ext=ext))
+            warning.setObjectName("fbHint")
+            warning.setWordWrap(True)
+            self.body.insertWidget(self.body.indexOf(self._system), warning)
+            current = current or _notepad()
         if current and current != OPEN_WITH_SYSTEM:
             self._custom.setChecked(True)
             self._path.setText(current)
@@ -426,8 +444,9 @@ class OpenWithDialog(_Dialog):
         self.accept()
 
     @classmethod
-    def choose(cls, parent, extension: str, theme: str, current: Optional[str] = None) -> Optional[str]:
-        dlg = cls(parent, extension, theme, current)
+    def choose(cls, parent, extension: str, theme: str, current: Optional[str] = None,
+               runs: bool = False) -> Optional[str]:
+        dlg = cls(parent, extension, theme, current, runs)
         return dlg.result_program if dlg.exec() == QDialog.DialogCode.Accepted else None
 
 
@@ -497,7 +516,7 @@ class SettingsDialog(_Dialog):
         f.addRow("", self._checksum)
         f.addRow("", self._reconnect)
         f.addRow(tr("fb.settings.retries"), self._retries)
-        hint = QLabel(tr("fb.settings.parallel_hint"))
+        hint = PlainLabel(tr("fb.settings.parallel_hint"))
         hint.setObjectName("fbHint")
         hint.setWordWrap(True)
         f.addRow(hint)
@@ -557,7 +576,7 @@ class SettingsDialog(_Dialog):
     def _programs_tab(self) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
-        hint = QLabel(tr("fb.settings.programs_hint"))
+        hint = PlainLabel(tr("fb.settings.programs_hint"))
         hint.setObjectName("fbHint")
         hint.setWordWrap(True)
         v.addWidget(hint)
@@ -673,7 +692,7 @@ class MoveConfirmDialog(_Dialog):
             self.add_text(listing)
         self._dont_ask = QCheckBox(tr("fb.move.dont_ask"))
         self.body.addWidget(self._dont_ask)
-        hint = QLabel(tr("fb.move.dont_ask_hint"))
+        hint = PlainLabel(tr("fb.move.dont_ask_hint"))
         hint.setObjectName("fbHint")
         hint.setWordWrap(True)
         self.body.addWidget(hint)
@@ -713,11 +732,11 @@ class UrlDialog(_Dialog):
         form.addRow(tr("fb.url.filename"), self._name)
         form.addRow(tr("fb.url.method"), self._method)
         self.body.addLayout(form)
-        hint = QLabel(tr("fb.url.hint"))
+        hint = PlainLabel(tr("fb.url.hint"))
         hint.setObjectName("fbHint")
         hint.setWordWrap(True)
         self.body.addWidget(hint)
-        self._error = QLabel()
+        self._error = PlainLabel()
         self._error.setObjectName("fbHint")
         self._error.setStyleSheet("color: #ef4444;")
         self.body.addWidget(self._error)
@@ -797,9 +816,9 @@ class PropertiesDialog(_Dialog):
 
         def add(label: str, value: str) -> QLabel:
             nonlocal row
-            k = QLabel(label)
+            k = PlainLabel(label)
             k.setObjectName("fbMeta")
-            v = QLabel(value)
+            v = PlainLabel(value)
             v.setObjectName("msgText")
             v.setWordWrap(True)
             v.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -836,7 +855,7 @@ class PropertiesDialog(_Dialog):
         if single and not single.is_dir:
             sha_row = QHBoxLayout()
             sha_btn = _btn(tr("fb.props.checksum"))
-            self._sha = QLabel("")
+            self._sha = PlainLabel("")
             self._sha.setObjectName("fbMeta")
             self._sha.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             self._sha.setWordWrap(True)
@@ -853,24 +872,24 @@ class PropertiesDialog(_Dialog):
             apply = _btn(tr("fb.props.apply"), "primaryBtn")
             apply.clicked.connect(self._apply)
             buttons.append(apply)
-        self._status = QLabel()
+        self._status = PlainLabel()
         self._status.setObjectName("fbHint")
         self.body.addWidget(self._status)
         self.button_row(buttons)
 
     def _perm_section(self, bits: int, has_dirs: bool) -> None:
-        title = QLabel(tr("fb.col.permissions"))
+        title = PlainLabel(tr("fb.col.permissions"))
         title.setObjectName("fbMetaTitle")
         self.body.addWidget(title)
         grid = QGridLayout()
         heads = [tr("fb.perm.read"), tr("fb.perm.write"), tr("fb.perm.exec")]
         whos = [tr("fb.perm.owner"), tr("fb.perm.group"), tr("fb.perm.other")]
         for c, h in enumerate(heads):
-            lbl = QLabel(h)
+            lbl = PlainLabel(h)
             lbl.setObjectName("fbMeta")
             grid.addWidget(lbl, 0, c + 1)
         for r, who in enumerate(whos):
-            lbl = QLabel(who)
+            lbl = PlainLabel(who)
             lbl.setObjectName("fbMeta")
             grid.addWidget(lbl, r + 1, 0)
             for c in range(3):
@@ -882,7 +901,7 @@ class PropertiesDialog(_Dialog):
                 grid.addWidget(box, r + 1, c + 1)
         self.body.addLayout(grid)
         row = QHBoxLayout()
-        row.addWidget(QLabel(tr("fb.perm.octal")))
+        row.addWidget(PlainLabel(tr("fb.perm.octal")))
         self._octal = QLineEdit(f"{bits & 0o777:03o}")
         self._octal.setObjectName("formInput")
         self._octal.setFixedWidth(80)
@@ -1040,7 +1059,7 @@ class SyncDialog(_Dialog):
             self._list.header().resizeSection(col, width)
         self._list.itemChanged.connect(self._update_summary)
         self.body.addWidget(self._list, 1)
-        self._summary = QLabel()
+        self._summary = PlainLabel()
         self._summary.setObjectName("fbHint")
         self.body.addWidget(self._summary)
         close = _btn(tr("fb.common.close"))
@@ -1109,7 +1128,7 @@ class SyncDialog(_Dialog):
                 f"{fmt_size(item.remote.size)} · {_date(item.remote.mtime)}" if item.remote else "—",
             ])
             row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            row.setCheckState(0, Qt.CheckState.Checked)
+            row.setCheckState(0, Qt.CheckState.Checked if item.selected else Qt.CheckState.Unchecked)
             row.setData(0, Qt.ItemDataRole.UserRole, item)
             if item.action in (ACT_DELETE_LOCAL, ACT_DELETE_REMOTE):
                 row.setForeground(0, QColor("#ef4444"))

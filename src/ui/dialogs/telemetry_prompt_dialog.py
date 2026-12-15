@@ -1,7 +1,8 @@
-from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QWidget
+from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QFrame, QWidget
 from PyQt6.QtCore import Qt
 from src.ui.dialog_utils import match_parent_height
 from src.i18n import tr
+from src.ui.plain_label import PlainLabel
 
 class TelemetryPromptDialog(QDialog):
     """
@@ -31,12 +32,12 @@ class TelemetryPromptDialog(QDialog):
         hero_l.setContentsMargins(22, 20, 22, 20)
         hero_l.setSpacing(8)
 
-        title = QLabel(tr("telemetry.prompt.title"))
+        title = PlainLabel(tr("telemetry.prompt.title"))
         title.setObjectName("dialogTitle")
         title.setWordWrap(True)
         hero_l.addWidget(title)
 
-        lead = QLabel(tr("telemetry.prompt.body"))
+        lead = PlainLabel(tr("telemetry.prompt.body"))
         lead.setObjectName("dialogLead")
         lead.setWordWrap(True)
         hero_l.addWidget(lead)

@@ -30,6 +30,7 @@ from src.ui.widgets.no_wheel import NoWheelScrollArea
 from src.i18n import (
     tr, set_language, current_language, available_languages, is_rtl, LANGUAGE_NAMES,
 )
+from src.ui.plain_label import PlainLabel
 
 
 def _caps_lock_on() -> bool:
@@ -146,7 +147,7 @@ class LoginDialog(FramelessDialog):
         return screen.devicePixelRatio() if screen is not None else 1.0
 
     def _field_label(self, text: str) -> QLabel:
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("loginFieldLabel")
         return lbl
 
@@ -180,12 +181,12 @@ class LoginDialog(FramelessDialog):
         row = QHBoxLayout(frame)
         row.setContentsMargins(*((12, 9, 12, 9) if object_name == "loginAlert" else (2, 0, 2, 0)))
         row.setSpacing(8)
-        icon = QLabel()
+        icon = PlainLabel()
         icon.setPixmap(svg_pixmap(icon_name, color, 15, self._dpr()))
         icon.setFixedSize(16, 16)
         icon.setStyleSheet("background: transparent;")
         row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
-        text = QLabel()
+        text = PlainLabel()
         text.setObjectName("loginAlertText" if object_name == "loginAlert" else "loginCapsText")
         text.setWordWrap(True)
         row.addWidget(text, 1)
@@ -213,7 +214,7 @@ class LoginDialog(FramelessDialog):
         return frame
 
     def _app_icon(self) -> QLabel:
-        lbl = QLabel()
+        lbl = PlainLabel()
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setStyleSheet("background: transparent;")
         icon_path = self._resource_path(os.path.join("assets", "app_icon.png"))
@@ -281,14 +282,14 @@ class LoginDialog(FramelessDialog):
         v.addWidget(self._app_icon())
         v.addSpacing(14)
 
-        headline = QLabel(tr("login.headline.setup") if self._first_run else tr("login.headline.signin"))
+        headline = PlainLabel(tr("login.headline.setup") if self._first_run else tr("login.headline.signin"))
         headline.setObjectName("loginHeadline")
         headline.setAlignment(Qt.AlignmentFlag.AlignCenter)
         headline.setWordWrap(True)
         v.addWidget(headline)
         v.addSpacing(6)
 
-        subline = QLabel(tr("login.subline.setup") if self._first_run else tr("login.subline.signin"))
+        subline = PlainLabel(tr("login.subline.setup") if self._first_run else tr("login.subline.signin"))
         subline.setObjectName("loginSubline")
         subline.setAlignment(Qt.AlignmentFlag.AlignCenter)
         subline.setWordWrap(True)
@@ -308,7 +309,7 @@ class LoginDialog(FramelessDialog):
         root.set_card(card)
 
         v.addSpacing(16)
-        ver_lbl = QLabel(f"v{self._version()}")
+        ver_lbl = PlainLabel(f"v{self._version()}")
         ver_lbl.setObjectName("dialogPill")
         ver_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addWidget(ver_lbl, 0, Qt.AlignmentFlag.AlignCenter)
@@ -385,7 +386,7 @@ class LoginDialog(FramelessDialog):
         layout.addSpacing(18)
         or_row = QHBoxLayout()
         or_row.setSpacing(12)
-        or_lbl = QLabel(tr("login.or").upper())
+        or_lbl = PlainLabel(tr("login.or").upper())
         or_lbl.setObjectName("loginOrLabel")
         left_line, right_line = QFrame(), QFrame()
         left_line.setObjectName("loginOrLine")
@@ -406,7 +407,7 @@ class LoginDialog(FramelessDialog):
         layout.addWidget(self._single_btn)
 
         layout.addSpacing(8)
-        single_hint = QLabel(
+        single_hint = PlainLabel(
             tr("login.single_hint") if keyring_ok else tr("login.single_unavailable_keyring")
         )
         single_hint.setObjectName("loginHint")
@@ -660,11 +661,11 @@ class UserManagementDialog(QDialog):
         hero_l.setContentsMargins(22, 20, 22, 20)
         hero_l.setSpacing(8)
 
-        title = QLabel(tr("users.title"))
+        title = PlainLabel(tr("users.title"))
         title.setObjectName("dialogTitle")
         hero_l.addWidget(title)
 
-        lead = QLabel(tr("dialog.lead.users"))
+        lead = PlainLabel(tr("dialog.lead.users"))
         lead.setObjectName("dialogLead")
         lead.setWordWrap(True)
         hero_l.addWidget(lead)
@@ -677,7 +678,7 @@ class UserManagementDialog(QDialog):
         content.setSpacing(10)
 
         # Benutzerliste
-        list_lbl = QLabel(tr("users.section.users"))
+        list_lbl = PlainLabel(tr("users.section.users"))
         list_lbl.setObjectName("sectionLabel")
         content.addWidget(list_lbl)
 
@@ -688,7 +689,7 @@ class UserManagementDialog(QDialog):
         content.addWidget(self._divider())
 
         # Neuen Benutzer anlegen
-        new_lbl = QLabel(tr("users.section.new"))
+        new_lbl = PlainLabel(tr("users.section.new"))
         new_lbl.setObjectName("sectionLabel")
         content.addWidget(new_lbl)
 
@@ -764,7 +765,7 @@ class UserManagementDialog(QDialog):
             connection_count = int(connection_counts.get(u["id"], 0))
             count_text = tr("users.connections.one", n=connection_count) if connection_count == 1 else tr("users.connections.many", n=connection_count)
 
-            avatar = QLabel(name[:2].upper())
+            avatar = PlainLabel(name[:2].upper())
             avatar.setObjectName("userAvatar")
             avatar.setProperty("admin", "true" if u["is_admin"] else "false")
             avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -780,18 +781,18 @@ class UserManagementDialog(QDialog):
             title_row.setContentsMargins(0, 0, 0, 0)
             title_row.setSpacing(8)
 
-            name_lbl = QLabel(name)
+            name_lbl = PlainLabel(name)
             name_lbl.setObjectName("connName")
             title_row.addWidget(name_lbl)
 
-            role_badge = QLabel(tr("users.admin") if u["is_admin"] else tr("users.role.member"))
+            role_badge = PlainLabel(tr("users.admin") if u["is_admin"] else tr("users.role.member"))
             role_badge.setObjectName("userRoleBadge")
             if u["is_admin"]:
                 role_badge.setProperty("variant", "accent")
             title_row.addWidget(role_badge)
 
             if is_me:
-                you_badge = QLabel(tr("users.badge.you"))
+                you_badge = PlainLabel(tr("users.badge.you"))
                 you_badge.setObjectName("userRoleBadge")
                 you_badge.setProperty("variant", "accent")
                 title_row.addWidget(you_badge)
@@ -799,7 +800,7 @@ class UserManagementDialog(QDialog):
             title_row.addStretch(1)
             meta_l.addLayout(title_row)
 
-            sub_lbl = QLabel(count_text)
+            sub_lbl = PlainLabel(count_text)
             sub_lbl.setObjectName("userMetaSub")
             meta_l.addWidget(sub_lbl)
             row_l.addWidget(meta, stretch=1)
@@ -876,7 +877,7 @@ class UserManagementDialog(QDialog):
         if not StyledMessageBox.question(
             self, tr("users.reset.title"),
             tr("users.reset.confirm", name=username),
-            yes_text="Zurücksetzen", no_text="Abbrechen"
+            yes_text=tr("users.reset.title"), no_text=tr("dialog.cancel"), destructive=True
         ):
             return
         new_pw = AuthManager.admin_reset_password(user_id)
@@ -919,11 +920,11 @@ class ChangePasswordDialog(QDialog):
         hero_l.setContentsMargins(20, 18, 20, 18)
         hero_l.setSpacing(8)
 
-        title = QLabel(tr("chgpw.title"))
+        title = PlainLabel(tr("chgpw.title"))
         title.setObjectName("dialogTitle")
         hero_l.addWidget(title)
 
-        lead = QLabel(tr("users.tooltip.change_pw"))
+        lead = PlainLabel(tr("users.tooltip.change_pw"))
         lead.setObjectName("dialogLead")
         lead.setWordWrap(True)
         hero_l.addWidget(lead)

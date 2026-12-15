@@ -3,7 +3,7 @@ system_info_dialog.py – Legacy standalone wrapper around the modern SystemInfo
 """
 
 from PyQt6.QtWidgets import (
-    QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
+    QApplication, QDialog, QFrame, QHBoxLayout,
     QPushButton, QVBoxLayout, QWidget
 )
 from PyQt6.QtCore import Qt
@@ -12,6 +12,7 @@ from src.config import Connection
 from src.i18n import tr
 from src.ui.dialog_utils import make_maximize_button, match_parent_height
 from src.ui.system_info_panel import SystemInfoPanel
+from src.ui.plain_label import PlainLabel
 
 
 class SystemInfoDialog(QDialog):
@@ -48,11 +49,11 @@ class SystemInfoDialog(QDialog):
         hero_l.setContentsMargins(22, 20, 22, 20)
         hero_l.setSpacing(8)
 
-        title = QLabel(tr("sysinfo.title", name=self._conn.name))
+        title = PlainLabel(tr("sysinfo.title", name=self._conn.name))
         title.setObjectName("dialogTitle")
         hero_l.addWidget(title)
 
-        lead = QLabel(f"{self._conn.user}@{self._conn.host}:{self._conn.port}  ·  {self._conn.remote_path}")
+        lead = PlainLabel(f"{self._conn.user}@{self._conn.host}:{self._conn.port}  ·  {self._conn.remote_path}")
         lead.setObjectName("dialogLead")
         lead.setWordWrap(True)
         hero_l.addWidget(lead)

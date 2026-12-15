@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
     QApplication, QSystemTrayIcon, QDialog,
     QLineEdit, QSpinBox, QComboBox, QCheckBox, QFrame,
     QFileDialog, QRadioButton, QDialogButtonBox, QMenu,
-    QInputDialog, QSplitter, QSplitterHandle, QSizePolicy, QStackedWidget, QGridLayout
+    QSplitter, QSplitterHandle, QSizePolicy, QStackedWidget, QGridLayout
 )
 from PyQt6.QtGui import QFont, QFontMetrics, QIcon, QPainter, QPixmap, QColor, QPen, QBrush, QShortcut, QKeySequence
 from PyQt6.QtCore import Qt, QTimer, pyqtSlot, QSize, pyqtSignal, QRectF, QEvent
@@ -32,7 +32,7 @@ from src.ui.system_tray import SystemTray
 from src.ui.debug_window import DebugWindow
 from src.app_logger import logger
 from src.ui.worker import MountWorker, UnmountWorker, TerminalConnectWorker
-from src.ui.dialogs.styled_message_box import StyledMessageBox
+from src.ui.dialogs.styled_message_box import StyledInputDialog, StyledMessageBox
 from src.ui.frameless_dialog import FramelessDialog
 from src.ui.frameless_window import FramelessMainWindow
 from src.ui.icons import icon as svg_icon, pixmap as svg_pixmap, pixmap_with_text as svg_pixmap_text
@@ -47,6 +47,7 @@ from src.ui.widgets.no_wheel import NoWheelComboBox, NoWheelSpinBox
 from src.ui.widgets.stepper import Stepper
 from src.i18n import tr, current_language, available_languages, set_language, is_rtl, LANGUAGE_NAMES
 from src.channel import display_name
+from src.ui.plain_label import PlainLabel
 from PyQt6.QtCore import QThread
 
 
@@ -170,7 +171,7 @@ class _TemplateDropdown(QFrame):
             hl.setContentsMargins(8, 6, 6, 6)
             hl.setSpacing(6)
 
-            lbl = QLabel(label_text)
+            lbl = PlainLabel(label_text)
             lbl.setObjectName("templateDropdownLabel")
             lbl.setCursor(Qt.CursorShape.PointingHandCursor)
             hl.addWidget(lbl, stretch=1)
@@ -220,7 +221,7 @@ class _AuthMethodDialog(FramelessDialog):
         layout.setContentsMargins(20, 18, 20, 18)
         layout.setSpacing(12)
 
-        prompt = QLabel(tr("addedit.auth.ask.prompt", name=conn_name))
+        prompt = PlainLabel(tr("addedit.auth.ask.prompt", name=conn_name))
         prompt.setWordWrap(True)
         layout.addWidget(prompt)
 
@@ -769,7 +770,7 @@ class MainWindow(FramelessMainWindow):
         title_layout.setSpacing(0)
         title_layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
-        title_lbl = QLabel(tr("header.connections"))
+        title_lbl = PlainLabel(tr("header.connections"))
         title_lbl.setObjectName("connectionsTitle")
         title_layout.addWidget(title_lbl)
 
@@ -826,7 +827,7 @@ class MainWindow(FramelessMainWindow):
         self._groups_combo.currentIndexChanged.connect(self._on_group_filter_changed)
         header_h.addWidget(self._groups_combo, 0, Qt.AlignmentFlag.AlignVCenter)
 
-        self._badge_lbl = QLabel("")
+        self._badge_lbl = PlainLabel("")
         self._badge_lbl.setObjectName("connectionsBadge")
         self._badge_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._badge_lbl.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
@@ -877,7 +878,7 @@ class MainWindow(FramelessMainWindow):
         title_layout.setSpacing(0)
         title_layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
-        self._right_panel_title = QLabel("")
+        self._right_panel_title = PlainLabel("")
         self._right_panel_title.setObjectName("rightPanelTitle")
         title_layout.addWidget(self._right_panel_title)
 
@@ -1126,21 +1127,21 @@ class MainWindow(FramelessMainWindow):
         h.setContentsMargins(14, 10, 14, 10)
         h.setSpacing(8)
 
-        self._status_dot = QLabel("●")
+        self._status_dot = PlainLabel("●")
         self._status_dot.setObjectName("statusDot")
         h.addWidget(self._status_dot)
 
-        self._status_lbl = QLabel(tr("app.ready"))
+        self._status_lbl = PlainLabel(tr("app.ready"))
         self._status_lbl.setObjectName("statusText")
         h.addWidget(self._status_lbl)
 
         h.addStretch()
 
-        self._mount_count_lbl = QLabel("")
+        self._mount_count_lbl = PlainLabel("")
         self._mount_count_lbl.setObjectName("versionLabel")
         h.addWidget(self._mount_count_lbl)
 
-        ver_lbl = QLabel("  v" + APP_VERSION)
+        ver_lbl = PlainLabel("  v" + APP_VERSION)
         ver_lbl.setObjectName("versionLabel")
         h.addWidget(ver_lbl)
 
@@ -1167,7 +1168,7 @@ class MainWindow(FramelessMainWindow):
         fs_title_layout.setSpacing(0)
         fs_title_layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
-        self._fs_title = QLabel()
+        self._fs_title = PlainLabel()
         self._fs_title.setObjectName("rightPanelTitle")
         fs_title_layout.addWidget(self._fs_title)
 
@@ -1428,14 +1429,14 @@ class MainWindow(FramelessMainWindow):
 
         # A tip that fits the user's setup ("Did you know?"), a new one each
         # time the overview comes back, and more on request.
-        title = QLabel()
+        title = PlainLabel()
         title.setObjectName("rightPanelPlaceholderTitle")
         title.setWordWrap(True)
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         copy_layout.addWidget(title)
 
-        msg = QLabel()
+        msg = PlainLabel()
         msg.setObjectName("rightPanelPlaceholderBody")
         msg.setTextFormat(Qt.TextFormat.PlainText)
         msg.setWordWrap(True)
@@ -1621,7 +1622,7 @@ class MainWindow(FramelessMainWindow):
         v.setSpacing(8)
 
         def _section(title):
-            lbl = QLabel(title.upper())
+            lbl = PlainLabel(title.upper())
             lbl.setObjectName("rpSectionLabel")
             lbl.setStyleSheet(f"color: {current_accent()}; font-size: 11px;font-weight: 600;text-transform: uppercase; letter-spacing: 1px; padding-top: 4px;")
             return lbl
@@ -1633,10 +1634,10 @@ class MainWindow(FramelessMainWindow):
             vl = QVBoxLayout(container)
             vl.setContentsMargins(16, 8, 16, 8)
             vl.setSpacing(4)
-            lbl = QLabel(label.upper())
+            lbl = PlainLabel(label.upper())
             lbl.setObjectName("rpFieldLabelCaps")
             lbl.setStyleSheet("color: #6a7685; font-size: 11px; font-weight: 500;")
-            val = QLabel(str(value) if value else "—")
+            val = PlainLabel(str(value) if value else "—")
             val.setObjectName(value_obj_name)
             val.setStyleSheet(f"color: {_val_color}; font-size: 14px; font-weight: 400; padding: 0; background: transparent; border: none;")
             vl.addWidget(lbl)
@@ -1749,7 +1750,7 @@ class MainWindow(FramelessMainWindow):
         dot.setFixedSize(6, 6)
         dot.setStyleSheet(f"background-color: {state_color}; border-radius: 3px;")
         status_layout.addWidget(dot)
-        status_text = QLabel(tr("panel.status.connected") if is_mounted else tr("panel.status.disconnected"))
+        status_text = PlainLabel(tr("panel.status.connected") if is_mounted else tr("panel.status.disconnected"))
         status_text.setStyleSheet(f"color: {state_color}; font-weight: 600; font-size: 13px;")
         status_layout.addWidget(status_text)
         if is_mounted:
@@ -1762,7 +1763,7 @@ class MainWindow(FramelessMainWindow):
         folders = QHBoxLayout()
         folders.setSpacing(4)
         if not conn.is_ftp:
-            explorer_lbl = QLabel()
+            explorer_lbl = PlainLabel()
             explorer_lbl.setPixmap(svg_pixmap("folder", green if is_mounted else grey, 30))
             explorer_lbl.setFixedSize(QSize(42, 30))
             explorer_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1773,7 +1774,7 @@ class MainWindow(FramelessMainWindow):
             _on_left_click(explorer_lbl, lambda cid=conn.id: self._on_status_folder_clicked(cid))
             folders.addWidget(explorer_lbl)
 
-        browser_lbl = QLabel()
+        browser_lbl = PlainLabel()
         browser_lbl.setPixmap(svg_pixmap_text("folder", accent, 30, "FTP"))
         browser_lbl.setFixedSize(QSize(42, 30))
         browser_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -2025,7 +2026,7 @@ class MainWindow(FramelessMainWindow):
             head_layout.setContentsMargins(0, 0, 0, 0)
             head_layout.setSpacing(10)
 
-            head_title = QLabel(title)
+            head_title = PlainLabel(title)
             head_title.setStyleSheet(
                 f"color: {_title_color}; font-size: 14px; font-weight: 700;"
             )
@@ -2033,7 +2034,7 @@ class MainWindow(FramelessMainWindow):
             head_layout.addStretch()
 
             if pill_text:
-                pill = QLabel(pill_text)
+                pill = PlainLabel(pill_text)
                 pill.setStyleSheet(
                     f"background-color: {_pill_bg}; color: {text_on_accent(_pill_bg)}; "
                     f"border-radius: 8px; padding: 2px 8px; "
@@ -2050,9 +2051,9 @@ class MainWindow(FramelessMainWindow):
         username_row = QWidget()
         username_h = QHBoxLayout(username_row)
         username_h.setContentsMargins(0, 0, 0, 0)
-        username_lbl = QLabel(tr("profile.username"))
+        username_lbl = PlainLabel(tr("profile.username"))
         username_lbl.setStyleSheet(f"color: {_lbl_muted}; font-size: 12px;")
-        username_val = QLabel(current_user.username)
+        username_val = PlainLabel(current_user.username)
         username_val.setStyleSheet(f"color: {_lbl_bold}; font-size: 14px; font-weight: 600;")
         username_h.addWidget(username_lbl)
         username_h.addWidget(username_val)
@@ -2062,9 +2063,9 @@ class MainWindow(FramelessMainWindow):
         role_row = QWidget()
         role_h = QHBoxLayout(role_row)
         role_h.setContentsMargins(0, 0, 0, 0)
-        role_lbl = QLabel(tr("profile.role"))
+        role_lbl = PlainLabel(tr("profile.role"))
         role_lbl.setStyleSheet(f"color: {_lbl_muted}; font-size: 12px;")
-        role_val = QLabel(tr("profile.role.admin") if Session.is_admin() else tr("profile.role.user"))
+        role_val = PlainLabel(tr("profile.role.admin") if Session.is_admin() else tr("profile.role.user"))
         role_val.setStyleSheet("color: #00d464; font-size: 14px; font-weight: 600;" if Session.is_admin() else f"color: {_lbl_bold}; font-size: 14px; font-weight: 600;")
         role_h.addWidget(role_lbl)
         role_h.addWidget(role_val)
@@ -2078,7 +2079,7 @@ class MainWindow(FramelessMainWindow):
         # multi-user login in the user management.
         if AuthManager.single_user_mode_enabled():
             su_card, su_l = _section_card(tr("profile.change_password"))
-            su_hint = QLabel(tr("profile.single_user_hint"))
+            su_hint = PlainLabel(tr("profile.single_user_hint"))
             su_hint.setWordWrap(True)
             su_hint.setStyleSheet(f"color: {_lbl_muted}; font-size: 12px;")
             su_l.addWidget(su_hint)
@@ -2095,7 +2096,7 @@ class MainWindow(FramelessMainWindow):
         curr_pw_v = QVBoxLayout(curr_pw_row)
         curr_pw_v.setContentsMargins(0, 0, 0, 0)
         curr_pw_v.setSpacing(4)
-        curr_pw_lbl = QLabel(tr("chgpw.current"))
+        curr_pw_lbl = PlainLabel(tr("chgpw.current"))
         curr_pw_lbl.setStyleSheet(f"color: {_lbl_muted}; font-size: 11px;")
         self._pf_curr_pw = QLineEdit()
         self._pf_curr_pw.setEchoMode(QLineEdit.EchoMode.Password)
@@ -2110,7 +2111,7 @@ class MainWindow(FramelessMainWindow):
         new_pw_v = QVBoxLayout(new_pw_row)
         new_pw_v.setContentsMargins(0, 0, 0, 0)
         new_pw_v.setSpacing(4)
-        new_pw_lbl = QLabel(tr("chgpw.new"))
+        new_pw_lbl = PlainLabel(tr("chgpw.new"))
         new_pw_lbl.setStyleSheet(f"color: {_lbl_muted}; font-size: 11px;")
         self._pf_new_pw = QLineEdit()
         self._pf_new_pw.setEchoMode(QLineEdit.EchoMode.Password)
@@ -2125,7 +2126,7 @@ class MainWindow(FramelessMainWindow):
         conf_pw_v = QVBoxLayout(conf_pw_row)
         conf_pw_v.setContentsMargins(0, 0, 0, 0)
         conf_pw_v.setSpacing(4)
-        conf_pw_lbl = QLabel(tr("chgpw.confirm"))
+        conf_pw_lbl = PlainLabel(tr("chgpw.confirm"))
         conf_pw_lbl.setStyleSheet(f"color: {_lbl_muted}; font-size: 11px;")
         self._pf_conf_pw = QLineEdit()
         self._pf_conf_pw.setEchoMode(QLineEdit.EchoMode.Password)
@@ -2136,7 +2137,7 @@ class MainWindow(FramelessMainWindow):
         pw_l.addWidget(conf_pw_row)
 
         # Error label
-        self._pf_error_lbl = QLabel("")
+        self._pf_error_lbl = PlainLabel("")
         self._pf_error_lbl.setStyleSheet("color: #ef4444; font-size: 12px;")
         self._pf_error_lbl.hide()
         pw_l.addWidget(self._pf_error_lbl)
@@ -2256,7 +2257,7 @@ class MainWindow(FramelessMainWindow):
             head_layout.setContentsMargins(0, 0, 0, 0)
             head_layout.setSpacing(10)
 
-            head_title = QLabel(title)
+            head_title = PlainLabel(title)
             head_title.setObjectName("connectionsTitle")
             head_layout.addWidget(head_title)
             head_layout.addStretch(1)
@@ -2278,7 +2279,7 @@ class MainWindow(FramelessMainWindow):
         hero_copy_layout.setSpacing(6)
         hero_copy_layout.addWidget(self._section_label(tr("users.section.users")))
 
-        lead = QLabel(tr("dialog.lead.users"))
+        lead = PlainLabel(tr("dialog.lead.users"))
         lead.setObjectName("connectionsTitle")
         lead.setWordWrap(True)
         hero_copy_layout.addWidget(lead)
@@ -2295,7 +2296,7 @@ class MainWindow(FramelessMainWindow):
         # so connections and settings stay as they are.
         mode_card, mode_layout = _section_card(tr("users.mode.title"))
         if AuthManager.single_user_mode_enabled():
-            mode_hint = QLabel(tr("users.mode.single_hint"))
+            mode_hint = PlainLabel(tr("users.mode.single_hint"))
             mode_hint.setObjectName("hintLabel")
             mode_hint.setWordWrap(True)
             mode_layout.addWidget(mode_hint)
@@ -2318,7 +2319,7 @@ class MainWindow(FramelessMainWindow):
             self._um_password2.returnPressed.connect(self._migrate_single_user_to_multi)
             mode_layout.addWidget(self._um_password2)
 
-            self._um_error = QLabel("")
+            self._um_error = PlainLabel("")
             self._um_error.setObjectName("errorLabel")
             self._um_error.setWordWrap(True)
             self._um_error.setVisible(False)
@@ -2336,7 +2337,7 @@ class MainWindow(FramelessMainWindow):
             self._fs_layout.addWidget(body, stretch=1)
             return
 
-        mode_hint = QLabel(tr("users.mode.multi_hint"))
+        mode_hint = PlainLabel(tr("users.mode.multi_hint"))
         mode_hint.setObjectName("hintLabel")
         mode_hint.setWordWrap(True)
         mode_layout.addWidget(mode_hint)
@@ -2350,7 +2351,7 @@ class MainWindow(FramelessMainWindow):
         mode_layout.addWidget(mode_btn)
 
         if not keyring_available or len(users) > 1:
-            notice = QLabel(
+            notice = PlainLabel(
                 tr("login.single_unavailable_keyring") if not keyring_available
                 else tr("login.single_unavailable_users")
             )
@@ -2377,7 +2378,7 @@ class MainWindow(FramelessMainWindow):
             rl.setContentsMargins(14, 12, 14, 12)
             rl.setSpacing(10)
 
-            avatar = QLabel(name[:2].upper())
+            avatar = PlainLabel(name[:2].upper())
             avatar.setObjectName("userAvatar")
             avatar.setProperty("admin", "true" if u["is_admin"] else "false")
             avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -2393,18 +2394,18 @@ class MainWindow(FramelessMainWindow):
             header_row.setContentsMargins(0, 0, 0, 0)
             header_row.setSpacing(8)
 
-            name_lbl = QLabel(name)
+            name_lbl = PlainLabel(name)
             name_lbl.setObjectName("userRowName")
             header_row.addWidget(name_lbl)
 
-            role_badge = QLabel(tr("users.admin") if u["is_admin"] else tr("users.role.member"))
+            role_badge = PlainLabel(tr("users.admin") if u["is_admin"] else tr("users.role.member"))
             role_badge.setObjectName("userRoleBadge")
             if u["is_admin"]:
                 role_badge.setProperty("variant", "accent")
             header_row.addWidget(role_badge)
 
             if is_me:
-                you_badge = QLabel(tr("users.badge.you"))
+                you_badge = PlainLabel(tr("users.badge.you"))
                 you_badge.setObjectName("userRoleBadge")
                 you_badge.setProperty("variant", "accent")
                 header_row.addWidget(you_badge)
@@ -2412,7 +2413,7 @@ class MainWindow(FramelessMainWindow):
             header_row.addStretch(1)
             meta_l.addLayout(header_row)
 
-            sub_lbl = QLabel(count_text)
+            sub_lbl = PlainLabel(count_text)
             sub_lbl.setObjectName("userMetaSub")
             meta_l.addWidget(sub_lbl)
 
@@ -2575,7 +2576,7 @@ class MainWindow(FramelessMainWindow):
         if not StyledMessageBox.question(
             self, tr("users.reset.title"),
             tr("users.reset.confirm", name=username),
-            yes_text=tr("users.reset.title"), no_text=tr("dialog.cancel")
+            yes_text=tr("users.reset.title"), no_text=tr("dialog.cancel"), destructive=True
         ):
             return
         new_pw = AuthManager.admin_reset_password(user_id)
@@ -2592,12 +2593,12 @@ class MainWindow(FramelessMainWindow):
     # ------------------------------------------------------------------
 
     def _section_label(self, text: str) -> QLabel:
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("rpSectionLabel")
         return lbl
 
     def _field_label(self, text: str) -> QLabel:
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("fieldLabel")
         return lbl
 
@@ -2628,7 +2629,7 @@ class MainWindow(FramelessMainWindow):
         return w
 
     def _pill_label(self, text: str) -> QLabel:
-        lbl = QLabel(text)
+        lbl = PlainLabel(text)
         lbl.setObjectName("connectionsBadge")
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
@@ -2657,7 +2658,7 @@ class MainWindow(FramelessMainWindow):
             vl = QVBoxLayout(container)
             vl.setContentsMargins(16, 8, 16, 8)
             vl.setSpacing(4)
-            lbl = QLabel(label_text.upper())
+            lbl = PlainLabel(label_text.upper())
             lbl.setObjectName("rpFieldLabelCaps")
             if help_anchor:
                 row = QHBoxLayout()
@@ -2696,7 +2697,7 @@ class MainWindow(FramelessMainWindow):
 
             # Mounted: connection fields are locked (see _ef_set_mount_lock);
             # the banner says why. Shown/hidden by _ef_set_mount_lock.
-            self._ef_lock_banner = QLabel(tr("edit.mounted_banner"))
+            self._ef_lock_banner = PlainLabel(tr("edit.mounted_banner"))
             self._ef_lock_banner.setWordWrap(True)
             self._ef_lock_banner.setStyleSheet(
                 f"background-color: {accent_tone('rgba(0, 119, 182, 0.12)')};"
@@ -2709,7 +2710,7 @@ class MainWindow(FramelessMainWindow):
             # DEBUG mode: nothing is locked, but editing a mounted host is risky
             # (changing path/drive letter while mounted can leave things inconsistent).
             if is_mounted and self._mgr.get_settings().debug_mode:
-                warn = QLabel(tr("edit.debug_warning"))
+                warn = PlainLabel(tr("edit.debug_warning"))
                 warn.setWordWrap(True)
                 warn.setStyleSheet(
                     "background-color: rgba(255, 180, 0, 0.15);"
@@ -2733,7 +2734,7 @@ class MainWindow(FramelessMainWindow):
                 self._ef_template_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                 self._ef_template_btn.clicked.connect(self._ef_show_template_dropdown)
                 v.addWidget(self._ef_template_btn)
-                _hint = QLabel(tr("addedit.template.hint"))
+                _hint = PlainLabel(tr("addedit.template.hint"))
                 _hint.setObjectName("hintLabel")
                 v.addWidget(_hint)
                 v.addSpacing(4)
@@ -2746,7 +2747,7 @@ class MainWindow(FramelessMainWindow):
             fz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             fz_btn.clicked.connect(self._import_from_filezilla)
             v.addWidget(fz_btn)
-            _fz_hint = QLabel(tr("import.fz.hint"))
+            _fz_hint = PlainLabel(tr("import.fz.hint"))
             _fz_hint.setObjectName("hintLabel")
             _fz_hint.setWordWrap(True)
             v.addWidget(_fz_hint)
@@ -2824,7 +2825,7 @@ class MainWindow(FramelessMainWindow):
         ftp_v.setSpacing(6)
         ftp_v.addWidget(self._section_with_help(tr("addedit.section.ftp"), "field-ftp-options"))
 
-        self._ef_ftp_plain_warning = QLabel(tr("addedit.ftp.plain_warning"))
+        self._ef_ftp_plain_warning = PlainLabel(tr("addedit.ftp.plain_warning"))
         self._ef_ftp_plain_warning.setWordWrap(True)
         self._ef_ftp_plain_warning.setStyleSheet(
             "background-color: rgba(255, 180, 0, 0.15);"
@@ -3407,7 +3408,7 @@ class MainWindow(FramelessMainWindow):
             hl = QHBoxLayout(w)
             hl.setContentsMargins(16, 11, 16, 11)
             hl.setSpacing(0)
-            lbl = QLabel(label_text)
+            lbl = PlainLabel(label_text)
             lbl.setObjectName("rowLabel")
             hl.addWidget(lbl, stretch=1)
             hl.addWidget(combo)
@@ -3421,7 +3422,7 @@ class MainWindow(FramelessMainWindow):
             vl.setSpacing(4)
             vl.addWidget(checkbox)
             if hint_text:
-                hl = QLabel(hint_text)
+                hl = PlainLabel(hint_text)
                 hl.setObjectName("hintLabel")
                 hl.setWordWrap(True)
                 hl.setContentsMargins(24, 0, 0, 0)
@@ -3434,7 +3435,7 @@ class MainWindow(FramelessMainWindow):
             vl = QVBoxLayout(w)
             vl.setContentsMargins(16, 11, 16, 13)
             vl.setSpacing(11)
-            desc = QLabel(desc_text)
+            desc = PlainLabel(desc_text)
             desc.setObjectName("hintLabel")
             desc.setWordWrap(True)
             vl.addWidget(desc)
@@ -3442,7 +3443,7 @@ class MainWindow(FramelessMainWindow):
             return w
 
         def _section_hdr(text: str) -> QLabel:
-            lbl = QLabel(text)
+            lbl = PlainLabel(text)
             lbl.setObjectName("sectionLabel")
             return lbl
 
@@ -3451,7 +3452,7 @@ class MainWindow(FramelessMainWindow):
             w.setObjectName("settingsRow")
             hl = QHBoxLayout(w)
             hl.setContentsMargins(16, 6, 16, 8)
-            lbl = QLabel(text)
+            lbl = PlainLabel(text)
             lbl.setObjectName("hintLabel")
             lbl.setWordWrap(True)
             hl.addWidget(lbl)
@@ -3661,7 +3662,7 @@ class MainWindow(FramelessMainWindow):
         pp_vl = QVBoxLayout(putty_path_row)
         pp_vl.setContentsMargins(16, 10, 16, 10)
         pp_vl.setSpacing(6)
-        pp_lbl = QLabel(tr("settings.putty_path"))
+        pp_lbl = PlainLabel(tr("settings.putty_path"))
         pp_lbl.setObjectName("rowLabel")
         pp_vl.addWidget(pp_lbl)
         pp_hl = QHBoxLayout()
@@ -3670,7 +3671,7 @@ class MainWindow(FramelessMainWindow):
         pp_hl.addWidget(self._sf_putty_path, stretch=1)
         pp_hl.addWidget(browse_p)
         pp_vl.addLayout(pp_hl)
-        hint2 = QLabel(tr("settings.putty_hint"))
+        hint2 = PlainLabel(tr("settings.putty_hint"))
         hint2.setObjectName("hintLabel")
         hint2.setWordWrap(True)
         pp_vl.addWidget(hint2)
@@ -3685,7 +3686,9 @@ class MainWindow(FramelessMainWindow):
 
         from PyQt6.QtGui import QDesktopServices
         from PyQt6.QtCore import QUrl as _QUrl
-        self._sf_putty_download_lbl = QLabel(
+        self._sf_putty_download_lbl = QLabel()
+        self._sf_putty_download_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self._sf_putty_download_lbl.setText(
             f'<a href="https://www.putty.org" style="color:{current_accent()};">'
             f'{tr("settings.putty_download_link")}</a>'
         )
@@ -3722,7 +3725,7 @@ class MainWindow(FramelessMainWindow):
         self._sf_security_level.setCurrentIndex(_cur_level)
         self._sf_security_level.setFixedWidth(260)
 
-        self._sf_sec_warning = QLabel(tr("settings.security.warning.level1"))
+        self._sf_sec_warning = PlainLabel(tr("settings.security.warning.level1"))
         self._sf_sec_warning.setObjectName("errorLabel")
         self._sf_sec_warning.setWordWrap(True)
         self._sf_sec_warning.setContentsMargins(16, 6, 16, 10)
@@ -4144,11 +4147,11 @@ class MainWindow(FramelessMainWindow):
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(12)
 
-        title_lbl = QLabel(tr("dirty.title"))
+        title_lbl = PlainLabel(tr("dirty.title"))
         title_lbl.setObjectName("dialogTitle")
         layout.addWidget(title_lbl)
 
-        msg_lbl = QLabel(tr("dirty.settings.body"))
+        msg_lbl = PlainLabel(tr("dirty.settings.body"))
         msg_lbl.setWordWrap(True)
         layout.addWidget(msg_lbl)
 
@@ -4266,19 +4269,19 @@ class MainWindow(FramelessMainWindow):
         return False
 
     def _suggest_unique_template_name(self, base_name: str, exclude_id: str | None = None) -> str:
-        """Returns a unique template name, appending (1), (2) etc. if the base name is taken."""
+        """Returns a unique template name, appending 1, 2 etc. if the base name is taken
+        (no brackets: the name check refuses them)."""
         if not self._template_name_is_duplicate(base_name, exclude_id):
             return base_name
         counter = 1
         while True:
-            candidate = f"{base_name} ({counter})"
+            candidate = f"{base_name} {counter}"
             if not self._template_name_is_duplicate(candidate, exclude_id):
                 return candidate
             counter += 1
 
     def _ask_template_name(self, base_name: str, exclude_id: str | None = None) -> str | None:
         """Shows a styled input dialog for the template name. Returns the chosen name or None if cancelled."""
-        from src.ui.dialogs.styled_message_box import StyledInputDialog
         suggested = self._suggest_unique_template_name(base_name, exclude_id)
         while True:
             text, ok = StyledInputDialog.get_text(
@@ -4552,11 +4555,11 @@ class MainWindow(FramelessMainWindow):
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(12)
 
-        title_lbl = QLabel(title)
+        title_lbl = PlainLabel(title)
         title_lbl.setObjectName("dialogTitle")
         layout.addWidget(title_lbl)
 
-        msg_lbl = QLabel(message)
+        msg_lbl = PlainLabel(message)
         msg_lbl.setObjectName("errorLabel")
         msg_lbl.setWordWrap(True)
         layout.addWidget(msg_lbl, stretch=1)
@@ -4602,11 +4605,11 @@ class MainWindow(FramelessMainWindow):
         outer.setContentsMargins(20, 18, 20, 18)
         outer.setSpacing(12)
 
-        title = QLabel(tr("mount.failed.title"))
+        title = PlainLabel(tr("mount.failed.title"))
         title.setObjectName("dialogTitle")
         outer.addWidget(title)
 
-        lead = QLabel(tr("mount.failed.main", name=conn.name if conn else "?"))
+        lead = PlainLabel(tr("mount.failed.main", name=conn.name if conn else "?"))
         lead.setObjectName("mountErrorLead")
         lead.setWordWrap(True)
         outer.addWidget(lead)
@@ -4616,7 +4619,7 @@ class MainWindow(FramelessMainWindow):
         checks_layout = QVBoxLayout(checks_frame)
         checks_layout.setContentsMargins(14, 12, 14, 12)
         checks_layout.setSpacing(0)
-        checks = QLabel(
+        checks = PlainLabel(
             tr(
                 "mount.failed.troubleshoot",
                 host=conn.host if conn else "?",
@@ -4628,7 +4631,7 @@ class MainWindow(FramelessMainWindow):
         checks_layout.addWidget(checks)
         outer.addWidget(checks_frame)
 
-        details = QLabel(tr("mount.failed.details", msg=message).strip())
+        details = PlainLabel(tr("mount.failed.details", msg=message).strip())
         details.setObjectName("mountErrorDetails")
         details.setWordWrap(True)
         details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -4756,7 +4759,7 @@ class MainWindow(FramelessMainWindow):
         on the system and not yet given to another host (if there is one).
         """
         from src.drive_utils import norm_letter, suggest_free_letter
-        from src.filezilla_import import to_connection, unique_name
+        from src.filezilla_import import import_name, to_connection, unique_name
         from src.ui.dialogs.filezilla_import_dialog import FileZillaImportDialog
 
         dlg = FileZillaImportDialog(self._mgr.get_connections(), self)
@@ -4770,7 +4773,7 @@ class MainWindow(FramelessMainWindow):
         taken = {norm_letter(c.drive_letter) for c in self._mgr.get_connections() if not c.is_ftp}
         added = 0
         for site in sites:
-            name = unique_name(site.name, names)
+            name = unique_name(import_name(site.name, site.host), names)
             names.add(name)
             letter = Connection.drive_letter
             if site.protocol == PROTOCOL_SFTP:
@@ -4827,7 +4830,7 @@ class MainWindow(FramelessMainWindow):
         parent = parent or self
 
         if conn.auth_method == "ask":
-            has_key = bool(conn.key_path)
+            has_key = bool(conn.key_path or conn.putty_key_path)
             dlg = _AuthMethodDialog(
                 parent,
                 conn.name,
@@ -4839,10 +4842,9 @@ class MainWindow(FramelessMainWindow):
             conn.auth_method = dlg.selected_auth_method()
 
         if conn.auth_method == "password" and not conn.password:
-            pw, ok = QInputDialog.getText(
+            pw, ok = StyledInputDialog.get_password(
                 parent, tr("auth.enter_password.title"),
                 tr("auth.enter_password.prompt", name=conn.name),
-                QLineEdit.EchoMode.Password,
             )
             if not ok:
                 return None
@@ -5876,7 +5878,7 @@ class MainWindow(FramelessMainWindow):
         self._filter_input.textChanged.connect(self._on_filter_changed)
         self._filter_input.escape_pressed.connect(self._on_filter_escape)
         h.addWidget(self._filter_input, 1)
-        self._filter_count = QLabel("")
+        self._filter_count = PlainLabel("")
         self._filter_count.setObjectName("connectionsFilterCount")
         h.addWidget(self._filter_count)
         self._filter_bar = bar
@@ -5980,32 +5982,25 @@ class MainWindow(FramelessMainWindow):
     def _shutdown_disconnect_all(self):
         """Schnelles Trennen beim Beenden: sshfs-Prozesse killen (sofort).
         Nur wenn das fehlschlägt, normalen Unmount als Fallback versuchen."""
-        import subprocess
-        any_killed = False
-        for proc_name in ["sshfs.exe", "sshfs-win.exe", "sshfs-win-broker.exe"]:
-            try:
-                result = subprocess.run(
-                    ["taskkill", "/F", "/IM", proc_name],
-                    capture_output=True, creationflags=0x08000000, timeout=5,
-                )
-                if result.returncode == 0:
-                    any_killed = True
-            except Exception:
-                pass
-
-        if any_killed:
-            # Prozesse erfolgreich beendet – direkt fertig, kein weiteres Warten.
-            return
-
-        # Fallback: normaler Unmount, aber nur eigene Laufwerke (keine System-Drives).
+        letters = []
         for conn_id in list(self._active_mounts):
             conn = self._mgr.get_by_id(conn_id)
             letter = self._effective_letter(conn) if conn else ""
             if letter:
-                try:
-                    self._controller.unmount(letter)
-                except Exception as e:
-                    logger.warning(f"Unmount {letter} fehlgeschlagen: {e}")
+                letters.append(letter)
+        # Only the sshfs processes of this app's drives: a blanket kill by
+        # process name also cut off drives of other programs and users.
+        try:
+            remaining = self._controller.kill_mount_processes(letters)
+        except Exception as e:
+            logger.warning(f"Schnelles Trennen fehlgeschlagen: {e}")
+            remaining = letters
+        # Fallback: normaler Unmount (net-use-Mounts, nicht gefundene Prozesse).
+        for letter in remaining:
+            try:
+                self._controller.unmount(letter)
+            except Exception as e:
+                logger.warning(f"Unmount {letter} fehlgeschlagen: {e}")
 
     def _debug_widget_under_mouse(self):
         """Debug the widget currently under the mouse cursor (triggered by F2)."""
@@ -6091,6 +6086,7 @@ class MainWindow(FramelessMainWindow):
             body = tr("terminal.host_key_dialog.body").format(host=host, fingerprint=fingerprint)
             dlg = QMessageBox(self)
             dlg.setWindowTitle(tr("terminal.host_key_dialog.title"))
+            dlg.setTextFormat(Qt.TextFormat.PlainText)
             dlg.setText(body)
             dlg.setStandardButtons(
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
@@ -6206,7 +6202,8 @@ class MainWindow(FramelessMainWindow):
         conn_auth = self._terminal_pending_conn.pop(session_key, None)
 
         if token is None:
-            self._err_popup(tr("terminal.connecting"), tr("terminal.error_connect"))
+            reason = self._bridge_server.take_connect_error(session_key) if self._bridge_server else ""
+            self._err_popup(tr("terminal.connecting"), reason or tr("terminal.error_connect"))
             return
 
         theme = self._mgr.get_settings().theme or "dark"

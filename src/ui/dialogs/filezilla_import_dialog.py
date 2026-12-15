@@ -3,15 +3,16 @@ import os
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QCheckBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton,
+    QCheckBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QPushButton,
     QScrollArea, QVBoxLayout, QWidget,
 )
 
 from src.filezilla_import import (
-    FzSite, NotFileZillaError, default_path, is_duplicate, read_site_manager,
+    FzSite, NotFileZillaError, default_path, import_name, is_duplicate, read_site_manager,
 )
 from src.i18n import tr
 from src.ui.dialog_utils import match_parent_height
+from src.ui.plain_label import PlainLabel
 
 
 class FileZillaImportDialog(QDialog):
@@ -52,10 +53,10 @@ class FileZillaImportDialog(QDialog):
         hero_l = QVBoxLayout(hero)
         hero_l.setContentsMargins(22, 18, 22, 18)
         hero_l.setSpacing(6)
-        title = QLabel(tr("import.fz.title"))
+        title = PlainLabel(tr("import.fz.title"))
         title.setObjectName("dialogTitle")
         hero_l.addWidget(title)
-        self._lead = QLabel("")
+        self._lead = PlainLabel("")
         self._lead.setObjectName("dialogLead")
         self._lead.setWordWrap(True)
         self._lead.setTextFormat(Qt.TextFormat.PlainText)
@@ -164,10 +165,15 @@ class FileZillaImportDialog(QDialog):
         parts = [server, site.protocol_label]
         if site.group:
             parts.append(tr("import.fz.group", group=site.group))
+        if site.key_path or site.putty_key_path:
+            parts.append(tr("import.fz.key", path=site.key_path or site.putty_key_path))
         notes = [tr(key, **args) for key, args in site.notes]
         if duplicate:
             notes.insert(0, tr("import.fz.note.duplicate"))
-        detail = QLabel(" · ".join(parts) + ("\n" + " · ".join(notes) if notes else ""))
+        clean = import_name(site.name, site.host)
+        if clean != site.name:
+            notes.append(tr("import.fz.note.renamed", name=clean))
+        detail = PlainLabel(" · ".join(parts) + ("\n" + " · ".join(notes) if notes else ""))
         detail.setObjectName("hintLabel")
         detail.setTextFormat(Qt.TextFormat.PlainText)
         detail.setWordWrap(True)

@@ -68,6 +68,9 @@ class TerminalBridgeServer:
         # Qt signal-compatible callback for TOFU host-key dialog.
         # Set by MainWindow: callable(host, port, fingerprint) → bool (accepted)
         self.host_key_verify_callback: object | None = None
+        # session key -> why create_session_token() returned None, for the
+        # cases the user has to know about (a changed or declined host key).
+        self._connect_errors: dict[str, str] = {}
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -128,8 +131,13 @@ class TerminalBridgeServer:
         password = getattr(conn, "password", "") or ""
         key_path = getattr(conn, "key_path", "") or ""
 
-        from src.sftp_client import HostKeyChanged, HostKeyRejected, HostKeyVerifier
+        from src.i18n import tr
+        from src.sftp_client import (
+            HostKeyChanged, HostKeyRejected, HostKeyVerifier, SftpClientError, load_putty_key,
+        )
         from src.ui.host_key_utils import default_known_hosts
+
+        self._connect_errors.pop(conn_id, None)
 
         # The key is checked inside the handshake: the fingerprint the user is
         # asked about is the key this very connection presented, and that is
@@ -145,9 +153,8 @@ class TerminalBridgeServer:
             if auth_method == "key" and key_path:
                 client.connect(host, key_filename=key_path, **common)
             elif auth_method == "key" and getattr(conn, "putty_key_path", ""):
-                # PPK keys: paramiko can load them if they are OpenSSH-compatible
-                # (PPK v2/v3 format). Try key_path first, fallback to putty_key_path.
-                client.connect(host, key_filename=conn.putty_key_path, **common)
+                # paramiko reads no .ppk files: src/ppk.py converts the key.
+                client.connect(host, pkey=load_putty_key(conn.putty_key_path), **common)
             elif auth_method in ("password", "ask") and password:
                 client.connect(host, password=password, **common)
             else:
@@ -156,6 +163,15 @@ class TerminalBridgeServer:
                 return None
         except (HostKeyRejected, HostKeyChanged) as e:
             logger.warning("Terminal: host key not trusted for %s:%d – %s", host, port, e)
+            self._connect_errors[conn_id] = (
+                tr("fb.hostkey.changed", host=e.host, fingerprint=e.fingerprint, path=e.known_hosts)
+                if isinstance(e, HostKeyChanged)
+                else tr("fb.hostkey.rejected", host=e.host, fingerprint=e.fingerprint))
+            client.close()
+            return None
+        except SftpClientError as e:           # a .ppk that cannot be used
+            logger.error("Terminal: %s", e)
+            self._connect_errors[conn_id] = str(e)
             client.close()
             return None
         except paramiko.AuthenticationException as e:
@@ -189,6 +205,10 @@ class TerminalBridgeServer:
         self._pending_tokens[token] = _PendingToken(conn_id=conn_id)
         logger.debug("Terminal: session created for %s, token %s", conn_id, token[:8] + "…")
         return token
+
+    def take_connect_error(self, conn_id: str) -> str:
+        """Why the last create_session_token(conn_id) failed ("" = no details), once."""
+        return self._connect_errors.pop(conn_id, "")
 
     def close_session(self, conn_id: str):
         if self._loop and not self._loop.is_closed():

@@ -26,19 +26,19 @@ from typing import Callable, Optional, Protocol
 from PyQt6.QtCore import QEventLoop, QFileSystemWatcher, Qt, QTimer
 from PyQt6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QProgressDialog, QSplitter,
+    QDialog, QFileDialog, QFrame, QHBoxLayout, QMenu, QProgressDialog, QSplitter,
     QStackedLayout, QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from src.app_logger import logger
 from src.filebrowser import commands
-from src.filebrowser.fs import FsError, LocalFS
+from src.filebrowser.fs import FsError, LocalFS, RecycleFailed
 from src.filebrowser.history import (
     MKDIR, MKFILE, MOVE, RENAME, Modified, NotEmpty, UndoOp, apply_op,
 )
 from src.filebrowser.model import (
-    CANCEL, OVERWRITE, FileEntry, is_safe_local_name, keep_both_name, rebase_path, rjoin,
-    rname, same_path, split_name,
+    CANCEL, OVERWRITE, FileEntry, is_batch_file, is_safe_batch_argument, is_safe_local_name,
+    keep_both_name, rebase_path, rjoin, rname, runs_on_open, same_path, split_name,
 )
 from src.filebrowser.settings import OPEN_WITH_SYSTEM
 from src.filebrowser.threads import MainThreadInvoker, TaskRunner
@@ -54,6 +54,7 @@ from src.filebrowser.ui.transfer_panel import TransferPanel
 from src.i18n import tr
 from src.ui.dialogs.styled_message_box import StyledInputDialog, StyledMessageBox
 from src.ui.icons import icon as svg_icon
+from src.ui.plain_label import PlainLabel, plain_tooltip
 
 
 class HostDirectory(Protocol):
@@ -89,7 +90,7 @@ class Workspace(QWidget):
         page = QWidget()
         v = QVBoxLayout(page)
         v.addStretch()
-        self._message = QLabel()
+        self._message = PlainLabel()
         self._message.setObjectName("fbHint")
         self._message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._message.setWordWrap(True)
@@ -266,19 +267,19 @@ class FileBrowserView(QWidget):
         s = QHBoxLayout(status)
         s.setContentsMargins(0, 0, 0, 0)
         s.setSpacing(0)
-        self._status = QLabel("")
+        self._status = PlainLabel("")
         self._status.setObjectName("fbStatus")
         # Short confirmations ("3 items moved – Ctrl+Z undoes it"); the
         # status label itself is rewritten on every selection change.
-        self._notice = QLabel("")
+        self._notice = PlainLabel("")
         self._notice.setObjectName("fbNotice")
         self._notice_timer = QTimer(self)
         self._notice_timer.setSingleShot(True)
         self._notice_timer.setInterval(8000)
         self._notice_timer.timeout.connect(self._notice.clear)
-        self._speed = QLabel("")
+        self._speed = PlainLabel("")
         self._speed.setObjectName("fbStatus")
-        self._conn_lbl = QLabel("")
+        self._conn_lbl = PlainLabel("")
         self._conn_lbl.setObjectName("fbStatus")
         s.addWidget(self._status, 1)
         s.addWidget(self._notice)
@@ -296,7 +297,7 @@ class FileBrowserView(QWidget):
         page = QWidget()
         v = QVBoxLayout(page)
         v.addStretch()
-        text = QLabel(tr("fb.empty.text"))
+        text = PlainLabel(tr("fb.empty.text"))
         text.setObjectName("fbHint")
         text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         text.setWordWrap(True)
@@ -628,7 +629,7 @@ class FileBrowserView(QWidget):
                        split: bool) -> Workspace:
         ws = Workspace(self, session, remote_path, self._local_start(), split)
         idx = self.tabs.addTab(ws, session.name)
-        self.tabs.setTabToolTip(idx, f"{session.name} ({session.conn.host})")
+        self.tabs.setTabToolTip(idx, plain_tooltip(f"{session.name} ({session.conn.host})"))
         self._center.setCurrentWidget(self.tabs)
         if session.connected:
             self._attach_workspace(ws)
@@ -705,8 +706,9 @@ class FileBrowserView(QWidget):
             if ws.remote is pane:
                 idx = self.tabs.indexOf(ws)
                 self.tabs.setTabText(idx, f"{session.name} · {rname(pane.current_dir) or '/'}")
-                self.tabs.setTabToolTip(idx, f"{session.name} ({session.conn.host})\n"
-                                             f"{pane.display_path(pane.current_dir)}")
+                self.tabs.setTabToolTip(idx, plain_tooltip(
+                    f"{session.name} ({session.conn.host})\n"
+                    f"{pane.display_path(pane.current_dir)}"))
 
     def new_tab(self) -> None:
         """Another tab for the current host (same connection)."""
@@ -880,7 +882,8 @@ class FileBrowserView(QWidget):
         if entry is None or entry.is_dir:
             return
         ext = entry.extension
-        program = OpenWithDialog.choose(self, ext, self.theme, self.manager.settings.program_for(ext))
+        program = OpenWithDialog.choose(self, ext, self.theme, self.manager.settings.program_for(ext),
+                                        runs=not pane.local and runs_on_open(entry.name))
         if not program:
             return
         self.manager.settings.open_with[ext] = program
@@ -890,12 +893,13 @@ class FileBrowserView(QWidget):
         else:
             self._open_remote(pane.session, entry, program)
 
-    def _program_for(self, ext: str) -> Optional[str]:
-        """The remembered program; asks once per extension."""
+    def _program_for(self, entry: FileEntry) -> Optional[str]:
+        """The remembered program for a remote file; asks once per extension."""
+        ext = entry.extension
         program = self.manager.settings.program_for(ext)
         if program:
             return program
-        program = OpenWithDialog.choose(self, ext, self.theme)
+        program = OpenWithDialog.choose(self, ext, self.theme, runs=runs_on_open(entry.name))
         if program:
             self.manager.settings.open_with[ext] = program
             self.manager.save()
@@ -909,8 +913,18 @@ class FileBrowserView(QWidget):
             self.show_error(tr("fb.error.open_title"),
                             tr("fb.error.unsafe_names", count=1, names=repr(entry.name)))
             return
-        program = program or self._program_for(entry.extension)
+        program = program or self._program_for(entry)
         if not program:
+            return
+        if program == OPEN_WITH_SYSTEM and runs_on_open(entry.name):
+            # Asked every time, also for a remembered choice: it may have been
+            # made on another, trusted server.
+            if not StyledMessageBox.question(
+                    self, tr("fb.run_warning.title"), tr("fb.run_warning.text", name=entry.name),
+                    yes_text=tr("fb.run_warning.run"), no_text=tr("dialog.cancel"),
+                    destructive=True):
+                return
+        if not self._batch_can_open(program, entry.name):
             return
         local = os.path.join(self._temp_dir, uuid.uuid4().hex[:8], entry.name)
 
@@ -927,10 +941,23 @@ class FileBrowserView(QWidget):
         self._status.setText(tr("fb.status.opening", name=entry.name))
         session.queue.download_to(entry, local, decision=OVERWRITE, on_done=downloaded)
 
+    def _batch_can_open(self, program: str, path: str) -> bool:
+        """False (with a message) if cmd.exe would run parts of the path, see is_safe_batch_argument."""
+        if not is_batch_file(program) or is_safe_batch_argument(path):
+            return True
+        self.show_error(tr("fb.error.open_title"),
+                        tr("fb.error.batch_name", name=os.path.basename(path),
+                           program=os.path.basename(program)))
+        return False
+
     def _launch_local(self, path: str, program: Optional[str]) -> None:
         try:
             if program and program != OPEN_WITH_SYSTEM:
-                subprocess.Popen([program, path], close_fds=True)
+                if not self._batch_can_open(program, path):
+                    return
+                # cmd.exe splits unquoted batch arguments at "," ";" and "=".
+                command = f'"{program}" "{path}"' if is_batch_file(program) else [program, path]
+                subprocess.Popen(command, close_fds=True)
             else:
                 os.startfile(path)
         except OSError as e:
@@ -1179,8 +1206,8 @@ class FileBrowserView(QWidget):
     def _update_history_actions(self) -> None:
         self._b_undo.setEnabled(self.can_undo())
         self._b_redo.setEnabled(self.can_redo())
-        self._b_undo.setToolTip(self.undo_label() + "  (Ctrl+Z)")
-        self._b_redo.setToolTip(self.redo_label() + "  (Ctrl+Y)")
+        self._b_undo.setToolTip(plain_tooltip(self.undo_label() + "  (Ctrl+Z)"))
+        self._b_redo.setToolTip(plain_tooltip(self.redo_label() + "  (Ctrl+Y)"))
 
     def _record(self, session: HostSession, op: UndoOp) -> None:
         session.history.push(op)
@@ -1284,8 +1311,24 @@ class FileBrowserView(QWidget):
                 return
         fs = pane.fs
         paths = [e.path for e in entries]
-        self._run(lambda: fs.remove_many(paths), lambda _r: pane.refresh(),
-                  tr("fb.error.delete_title"), busy=tr("fb.status.deleting", count=len(paths)))
+
+        def failed(e) -> None:
+            pane.refresh()
+            if not isinstance(e, RecycleFailed):
+                self.show_error(tr("fb.error.delete_title"), str(e))
+                return
+            # Never deleted for good without asking (a file in use, a drive
+            # without a recycle bin).
+            if StyledMessageBox.question(self, tr("fb.delete.title"),
+                                         tr("fb.delete.recycle_failed", count=len(paths)),
+                                         yes_text=tr("fb.delete.yes"), no_text=tr("dialog.cancel"),
+                                         destructive=True):
+                self._run(lambda: fs.delete_permanently(paths), lambda _r: pane.refresh(),
+                          tr("fb.error.delete_title"),
+                          busy=tr("fb.status.deleting", count=len(paths)))
+
+        self._status.setText(tr("fb.status.deleting", count=len(paths)))
+        self._tasks.run(lambda: fs.remove_many(paths), lambda _r: pane.refresh(), failed)
 
     def rename_entry(self, pane: FilePane, entry: Optional[FileEntry]) -> None:
         if entry is None:
@@ -1460,8 +1503,8 @@ class FileBrowserView(QWidget):
         # The name comes from the server: keep it only if it is one plain component.
         name = entry.name if is_safe_local_name(entry.name) else "file"
         path = os.path.join(self._temp_dir, "compare-" + uuid.uuid4().hex[:8] + "-" + name)
-        progress = QProgressDialog(tr("fb.compare.loading", name=entry.name), tr("dialog.cancel"),
-                                   0, 100, self)
+        progress = QProgressDialog("", tr("dialog.cancel"), 0, 100, self)
+        progress.setLabel(PlainLabel(tr("fb.compare.loading", name=entry.name)))
         progress.setWindowModality(Qt.WindowModality.WindowModal)
         progress.setMinimumDuration(300)
         cancelled = threading.Event()

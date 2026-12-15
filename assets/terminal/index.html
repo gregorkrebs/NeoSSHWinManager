@@ -213,7 +213,7 @@
   // Exposed globally so the onclick attribute on the button can reach it.
   window.reconnect = function reconnect() {
     if (bridge) {
-      try { bridge.resize(-1, -1); } catch(e) {}  // sentinel: trigger reconnect
+      try { bridge.reconnect(); } catch(e) {}
     }
   };
 

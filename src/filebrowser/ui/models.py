@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import QFileIconProvider
 
 from src.filebrowser.model import FileEntry, fmt_size, is_hidden, _natural_key
 from src.i18n import tr
+from src.ui.plain_label import plain_tooltip
 
 COL_NAME, COL_SIZE, COL_MTIME, COL_TYPE, COL_PERMS, COL_OWNER = range(6)
 ENTRY_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -130,7 +131,7 @@ class FileTableModel(QAbstractTableModel):
             if role == Qt.ItemDataRole.DecorationRole and col == COL_NAME:
                 return self.up_icon or icon_for(e, self.local)
             if role == Qt.ItemDataRole.ToolTipRole:
-                return self.up_tooltip or None
+                return plain_tooltip(self.up_tooltip or "") or None
             if role == Qt.ItemDataRole.BackgroundRole and index.row() == self.drop_row:
                 return self.drop_color
             return e if role == ENTRY_ROLE else None
@@ -157,7 +158,7 @@ class FileTableModel(QAbstractTableModel):
         elif role == Qt.ItemDataRole.TextAlignmentRole and col == COL_SIZE:
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         elif role == Qt.ItemDataRole.ToolTipRole and col == COL_NAME:
-            return e.path
+            return plain_tooltip(e.path)
         elif role == Qt.ItemDataRole.BackgroundRole and index.row() == self.drop_row:
             return self.drop_color
         elif role == ENTRY_ROLE:

@@ -3,9 +3,10 @@ loading_overlay.py – A very simple loading overlay without animations.
 """
 
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QLabel, QFrame
+    QWidget, QVBoxLayout, QFrame
 )
 from PyQt6.QtCore import Qt
+from src.ui.plain_label import PlainLabel
 
 
 class LoadingOverlay(QWidget):
@@ -32,16 +33,16 @@ class LoadingOverlay(QWidget):
         bg_layout.setSpacing(8)
         
         # Loading text
-        self._loading_label = QLabel("Verbinde...")
+        self._loading_label = PlainLabel("Verbinde...")
         self._loading_label.setObjectName("loadingText")
         self._loading_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         
         # Simple loading dots animation using text
-        self._dots_label = QLabel("...")
+        self._dots_label = PlainLabel("...")
         self._dots_label.setObjectName("loadingDots")
         self._dots_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self._hint_label = QLabel("Frontend-artiger Wartestatus fuer den aktuellen Vorgang")
+        self._hint_label = PlainLabel("Frontend-artiger Wartestatus fuer den aktuellen Vorgang")
         self._hint_label.setObjectName("loadingHint")
         self._hint_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._hint_label.setWordWrap(True)

@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import os
+import shutil
 import tarfile
 import tempfile
 import threading
@@ -32,11 +33,11 @@ from PyQt6.QtCore import QObject, Qt, pyqtSignal
 
 from src.app_logger import logger
 from src.filebrowser import commands
-from src.filebrowser.fs import FsError, LocalFS, RateLimiter, TransferAborted
+from src.filebrowser.fs import FsError, LocalFS, RateLimiter, TransferAborted, _is_link
 from src.filebrowser.model import (
     CANCEL, KEEP_BOTH, OVERWRITE, RESUME, SKIP,
-    ConflictInfo, FileEntry, UnsafeNameError, auto_decision, keep_both_name, local_child,
-    local_relative, rjoin, rname, rparent,
+    ConflictInfo, FileEntry, UnsafeNameError, auto_decision, is_safe_local_name, keep_both_name,
+    local_child, local_relative, rjoin, rname, rparent,
 )
 
 # Job kinds
@@ -285,6 +286,7 @@ class TransferQueue(QObject):
             self._jobs_found.emit(jobs)
             self._report_unsafe(skipped)
         self._scan(scan)
+        return batch
 
     def _report_unsafe(self, names: list[str]) -> None:
         if not names:
@@ -294,7 +296,6 @@ class TransferQueue(QObject):
         from src.i18n import tr
         shown = ", ".join(repr(n) for n in names[:5]) + (" …" if len(names) > 5 else "")
         self.message.emit(tr("fb.error.unsafe_names", count=len(names), names=shown))
-        return batch
 
     def download_to(self, entry: FileEntry, local_path: str, decision: Optional[str] = OVERWRITE,
                     on_done: Optional[Callable[[TransferJob], None]] = None) -> TransferJob:
@@ -393,6 +394,7 @@ class TransferQueue(QObject):
             job = self._job(DOWNLOAD, archive, tmp, batch, size=entry.size if entry else 0,
                             decision=OVERWRITE, after=AFTER_EXTRACT_LOCAL,
                             extra={"dest": local_dir, "cleanup_remote": archive,
+                                   "names": [e.name for e in entries],
                                    "label": ", ".join(e.name for e in entries) + " (tar.gz)"})
             self._jobs_found.emit([job])
         self._scan(scan)
@@ -696,8 +698,12 @@ class TransferQueue(QObject):
                 time.sleep(min(10, 1 + attempt * 2))
                 self._check(job)
                 self.remote.reconnect()
-                # Continue after what already arrived instead of starting over.
-                offset = current_size() if getattr(self.remote, "can_resume", False) else 0
+                # Continue after what already arrived instead of starting over,
+                # but only if the target holds nothing but what this job wrote:
+                # an attempt that failed before it opened (and emptied) the
+                # target leaves the old file there, which is no partial copy.
+                size = current_size() if getattr(self.remote, "can_resume", False) else 0
+                offset = size if size <= job.done else 0
                 job.note = f"retry {attempt + 1}"
 
     def _retryable(self, exc: BaseException) -> bool:
@@ -815,6 +821,9 @@ class TransferQueue(QObject):
                 return
             on_data = self._data_callback(job)
             self.remote.upload_stream(response, job.target, on_data, limited=self._limited(job))
+        # http.client does not raise when the web server ends the transfer early.
+        if job.size and job.done != job.size:
+            raise FsError(f"Download incomplete: {job.done} of {job.size} bytes received")
         job.note = "via PC"
 
     def _run_url_server(self, job: TransferJob) -> None:
@@ -916,8 +925,7 @@ class TransferQueue(QObject):
                         pass
         elif job.after == AFTER_EXTRACT_LOCAL:
             try:
-                with tarfile.open(job.target) as tar:
-                    tar.extractall(job.extra["dest"], filter="data")
+                self._extract_selected(job)
             finally:
                 try:
                     os.remove(job.target)
@@ -929,6 +937,72 @@ class TransferQueue(QObject):
                         self.remote.remove(cleanup)
                     except FsError:
                         pass
+
+    def _extract_selected(self, job: TransferJob) -> None:
+        """
+        Unpack a downloaded archive into job.extra["dest"]: only the entries
+        the user selected, each through the normal conflict handling.
+
+        The archive is made by the server and may hold anything. It is
+        unpacked into an empty folder first; what was not selected, links and
+        unsafe names stay there and are removed with it.
+        """
+        dest = job.extra["dest"]
+        names = job.extra.get("names") or []
+        stage = tempfile.mkdtemp(prefix=".neossh-", dir=dest)
+        skipped: list[str] = []
+        try:
+            with tarfile.open(job.target) as tar:
+                tar.extractall(stage, filter="data")
+            selected = {n for n in names if is_safe_local_name(n)}
+            skipped += [n for n in os.listdir(stage) if n not in selected]
+            for name in sorted(selected):
+                source = os.path.join(stage, name)
+                if not os.path.lexists(source):
+                    continue
+                if _is_link(source):
+                    skipped.append(name)
+                elif os.path.isdir(source):
+                    for dirpath, dirnames, filenames in os.walk(source):
+                        rel = os.path.relpath(dirpath, stage)
+                        for d in [d for d in dirnames if _is_link(os.path.join(dirpath, d))]:
+                            dirnames.remove(d)
+                            skipped.append(os.path.join(rel, d))
+                        os.makedirs(os.path.join(dest, rel), exist_ok=True)
+                        for f in filenames:
+                            path = os.path.join(dirpath, f)
+                            if _is_link(path):
+                                skipped.append(os.path.join(rel, f))
+                            else:
+                                self._place(job, path, os.path.join(dest, rel, f))
+                else:
+                    self._place(job, source, os.path.join(dest, name))
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+        if skipped:
+            logger.warning("filebrowser: archive entries not unpacked: %r", skipped[:20])
+            from src.i18n import tr
+            shown = ", ".join(skipped[:5]) + (" …" if len(skipped) > 5 else "")
+            self.message.emit(tr("fb.archive.not_selected", count=len(skipped), names=shown))
+
+    def _place(self, job: TransferJob, source: str, target: str) -> None:
+        """Move one unpacked file to target, asking (or applying the policy) if it exists."""
+        self._check(job)
+        existing = self.local.stat(target)
+        if existing is not None:
+            src = self.local.stat(source)
+            decision = self._resolve_conflict(job, src, existing)
+            if decision == SKIP:
+                return
+            if decision == CANCEL:
+                self._apply_decision(job, CANCEL, os.path.lexists, existing.size)
+            if decision == KEEP_BOTH:
+                directory = os.path.dirname(target)
+                target = os.path.join(directory, keep_both_name(
+                    os.path.basename(target), lambda n: os.path.lexists(os.path.join(directory, n))))
+            elif existing.is_dir or _is_link(target):
+                raise FsError(f"'{target}' is a folder or a link and is not replaced")
+        os.replace(source, target)
 
     def _cleanup_cancelled(self, job: TransferJob) -> None:
         """Remove a half-written target, but only one this job created."""

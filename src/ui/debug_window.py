@@ -4,7 +4,7 @@ debug_window.py – Live log viewer dialog for SSH Win Manager.
 
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QTextEdit,
-    QPushButton, QLabel, QCheckBox, QFileDialog, QWidget, QFrame
+    QPushButton, QCheckBox, QFileDialog, QWidget, QFrame
 )
 from PyQt6.QtCore import Qt, pyqtSlot
 from PyQt6.QtGui import QFont
@@ -13,6 +13,7 @@ import src.app_logger as _app_logger
 from src.auth_manager import Session, UserConnectionManager
 from src.i18n import tr
 from src.sshfs_controller import SSHFSController
+from src.ui.plain_label import PlainLabel
 
 
 def _emitter():
@@ -68,16 +69,16 @@ class DebugWindow(QDialog):
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
         title_row.setSpacing(8)
-        dot = QLabel("●")
+        dot = PlainLabel("●")
         dot.setObjectName("statusDot")
-        title = QLabel(tr("debug.live_log"))
+        title = PlainLabel(tr("debug.live_log"))
         title.setObjectName("debugTitle")
         title_row.addWidget(dot)
         title_row.addWidget(title)
         title_row.addStretch()
         title_col.addLayout(title_row)
 
-        subtitle = QLabel(tr("debug.subtitle"))
+        subtitle = PlainLabel(tr("debug.subtitle"))
         subtitle.setToolTip(tr("debug.subtitle.tooltip"))
         subtitle.setObjectName("debugMeta")
         title_col.addWidget(subtitle)

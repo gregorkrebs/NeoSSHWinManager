@@ -144,8 +144,8 @@ class AppSettings:
 
 
 # ---------------------------------------------------------------------------
-# Legacy config file path
-# (only used in main.py to read require_admin before the DB is open)
+# Config file: only the settings main.py reads before the DB is open
+# (require_admin, see save_startup_flags)
 # ---------------------------------------------------------------------------
 
 def get_config_dir() -> Path:
@@ -157,6 +157,32 @@ def get_config_dir() -> Path:
 
 def get_config_path() -> Path:
     return get_config_dir() / "config.json"
+
+
+def save_startup_flags(settings: AppSettings) -> None:
+    """
+    Keep the settings main.py needs before the database is open (it cannot
+    read the database before the login) in config.json. Without this,
+    "Always run as administrator" was saved in the database only and had no
+    effect. Other content of the file is kept; written only on a change.
+    """
+    path = get_config_path()
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        if not isinstance(data, dict):
+            data = {"connections": data}
+    except (OSError, ValueError):
+        data = {}
+    current = data.get("settings") if isinstance(data.get("settings"), dict) else {}
+    wanted = bool(settings.require_admin)
+    if current.get("require_admin") is wanted and "settings" in data:
+        return
+    data["settings"] = {**current, "require_admin": wanted}
+    tmp = path.with_suffix(".json.tmp")
+    with tmp.open("w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
 
 
 def read_install_prefs() -> dict:
