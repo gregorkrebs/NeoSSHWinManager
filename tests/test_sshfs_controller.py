@@ -397,8 +397,13 @@ def test_stale_label_job_does_not_touch_missing_drive(monkeypatch):
     run.assert_not_called()
 
 
-def _mounted_remote_spec(monkeypatch, tmp_path, remote_path, server_os=None):
+def _mounted_remote_spec(monkeypatch, tmp_path, remote_path, server_os=None, **mount_kw):
     """Run _mount_direct and return the user@host:path argument given to sshfs."""
+    return _mounted_args(monkeypatch, tmp_path, remote_path, server_os, **mount_kw)[1]
+
+
+def _mounted_args(monkeypatch, tmp_path, remote_path, server_os=None, **mount_kw):
+    """Run _mount_direct and return the whole sshfs command line."""
     key_path = tmp_path / "id_ed25519"
     key_path.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\n", encoding="utf-8")
     conn = Connection(
@@ -421,10 +426,10 @@ def _mounted_remote_spec(monkeypatch, tmp_path, remote_path, server_os=None):
     monkeypatch.setattr(sshfs_controller.threading, "Thread", _CapturedThread)
     monkeypatch.setattr(sshfs_controller.time, "sleep", lambda _seconds: None)
 
-    result = SSHFSController()._mount_direct(conn)
+    result = SSHFSController()._mount_direct(conn, **mount_kw)
 
     assert result.success is True
-    return popen.call_args.args[0][1]
+    return popen.call_args.args[0]
 
 
 @pytest.mark.parametrize(
@@ -493,3 +498,10 @@ def test_mount_command_trusts_known_keys_only_and_keeps_new_files_private(monkey
     assert "-oStrictHostKeyChecking=yes" in cmd
     assert "-ocreate_umask=022" in cmd
     assert not any("accept-new" in a for a in cmd)
+
+
+def test_reconnect_option_follows_the_setting(monkeypatch, tmp_path):
+    # "Auto-reconnect on connection loss" was stored but never used: sshfs
+    # always got -oreconnect.
+    assert "-oreconnect" in _mounted_args(monkeypatch, tmp_path, "/")
+    assert "-oreconnect" not in _mounted_args(monkeypatch, tmp_path, "/", reconnect=False)

@@ -366,16 +366,24 @@ class SSHFSController:
     # ------------------------------------------------------------------
 
     def mount(self, conn: Connection, disable_cache: bool = False,
-              safe_writes: bool = True, ignore_config: bool = False) -> MountResult:
-        """Nur sshfs.exe direkt – erzeugt ein lokales WinFsp-Laufwerk."""
+              safe_writes: bool = True, ignore_config: bool = False,
+              reconnect: bool = True) -> MountResult:
+        """
+        Nur sshfs.exe direkt – erzeugt ein lokales WinFsp-Laufwerk.
+
+        reconnect: the setting "Reconnect on connection loss"; without it
+        sshfs ends when the connection drops and the drive goes away.
+        """
         result = self._mount_direct(conn, disable_cache=disable_cache,
-                                    safe_writes=safe_writes, ignore_config=ignore_config)
+                                    safe_writes=safe_writes, ignore_config=ignore_config,
+                                    reconnect=reconnect)
         if result.success:
             self._set_drive_label(conn)
         return result
 
     def _mount_direct(self, conn: Connection, disable_cache: bool = False,
-                      safe_writes: bool = True, ignore_config: bool = False) -> MountResult:
+                      safe_writes: bool = True, ignore_config: bool = False,
+                      reconnect: bool = True) -> MountResult:
         from src.app_logger import logger
 
         sshfs_exe = _find_sshfs_exe()
@@ -466,7 +474,7 @@ class SSHFSController:
             # the host name; OpenSSH turned this check off by default in 8.5.
             "-oCheckHostIP=no",
             _sshfs_opt("UserKnownHostsFile", sshfs_known_hosts),
-            "-oreconnect",
+            *(["-oreconnect"] if reconnect else []),
             "-oServerAliveInterval=15",
             "-oServerAliveCountMax=3",
             "-oidmap=user",

@@ -141,3 +141,47 @@ def test_f2_debug_never_shows_a_password_and_needs_debug_mode():
                           _log_widget_debug_info=Mock())
     ns["_debug_widget_under_mouse"](off)
     off._log_widget_debug_info.assert_not_called()
+
+
+# ── Start with Windows ───────────────────────────────────────────────────────
+
+@pytest.fixture
+def run_key(monkeypatch):
+    """A throwaway key instead of the real HKCU Run key."""
+    import sys
+    import uuid
+    import winreg
+    from src import autostart
+    sub = rf"Software\NeoSSHWinManager-tests\Run-{uuid.uuid4().hex}"
+    winreg.CreateKey(winreg.HKEY_CURRENT_USER, sub).Close()
+    monkeypatch.setattr(autostart, "RUN_KEY", sub)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", r"C:\Program Files\NeoSSHWinManager\NeoSSHWinManager.exe")
+    yield sub
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
+    try:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\NeoSSHWinManager-tests")
+    except OSError:
+        pass
+
+
+def test_start_with_windows_writes_and_removes_the_installer_run_value(run_key):
+    import winreg
+    from src import autostart
+    assert autostart.is_enabled() is False
+    assert autostart.set_enabled(True)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key) as key:
+        value, _ = winreg.QueryValueEx(key, "NeoSSHWinManager")     # the installer's name
+    assert value == r'"C:\Program Files\NeoSSHWinManager\NeoSSHWinManager.exe"'
+    assert autostart.is_enabled() is True
+    assert autostart.set_enabled(False)
+    assert autostart.is_enabled() is False
+    assert autostart.set_enabled(False)                              # already gone: fine
+
+
+def test_start_with_windows_is_left_alone_in_a_development_run(monkeypatch):
+    import sys
+    from src import autostart
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    assert autostart.is_enabled() is None
+    assert autostart.set_enabled(True) is False

@@ -3534,7 +3534,11 @@ class MainWindow(FramelessMainWindow):
         v.addSpacing(4)
 
         self._sf_start = QCheckBox(tr("settings.start_with_windows"))
-        self._sf_start.setChecked(s.start_with_windows)
+        # What Windows will do at the next sign-in (the installer may have
+        # set it up), else the stored setting.
+        from src import autostart
+        _autostart = autostart.is_enabled()
+        self._sf_start.setChecked(s.start_with_windows if _autostart is None else _autostart)
         self._sf_tray = QCheckBox(tr("settings.minimize_to_tray"))
         self._sf_tray.setChecked(s.minimize_to_tray)
         self._sf_admin = QCheckBox(tr("settings.require_admin"))
@@ -4528,6 +4532,12 @@ class MainWindow(FramelessMainWindow):
                                          and self._sf_auto_pick_letter.isChecked()),
         )
         self._mgr.save_settings(new_settings)
+        # "Start with Windows" was only stored before and never reached the
+        # Run key the installer writes.
+        from src import autostart
+        _autostart = autostart.is_enabled()
+        if _autostart is not None and _autostart != new_settings.start_with_windows:
+            autostart.set_enabled(new_settings.start_with_windows)
         self._apply_settings_object(new_settings)
         self._settings_initial_snapshot = self._snapshot_settings_form()
         self._set_status(tr("status.settings_saved"))
@@ -4917,6 +4927,7 @@ class MainWindow(FramelessMainWindow):
             conn, self._controller,
             disable_cache=bool(getattr(settings, "sshfs_disable_cache", False)),
             ignore_config=bool(getattr(settings, "sshfs_ignore_config", False)),
+            reconnect=bool(getattr(settings, "auto_remount_on_lost", True)),
         )
         worker.finished.connect(self._on_mount_finished)
         self._workers[conn_id] = worker
