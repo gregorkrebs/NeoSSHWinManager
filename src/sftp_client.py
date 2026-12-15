@@ -7,6 +7,7 @@ exclusively from QThread workers so the Qt UI thread is never blocked.
 
 from __future__ import annotations
 
+import hmac
 import os
 import stat
 from dataclasses import dataclass
@@ -71,6 +72,10 @@ class HostKeyChanged(SftpClientError):
         self.host = host
         self.fingerprint = fingerprint
         self.known_hosts = known_hosts
+
+
+class HostKeyRevoked(HostKeyChanged):
+    """The server presented a key that known_hosts marks with @revoked."""
 
 
 class AuthenticationFailed(SftpClientError):
@@ -145,6 +150,61 @@ _ALGORITHMS_FOR_KEY_TYPE = {"ssh-rsa": ("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa
 _session_keys: dict[tuple[str, str], bytes] = {}
 
 
+def _host_matches(patterns: list[str], name: str) -> bool:
+    """A known_hosts host field (plain or hashed "|1|salt|hash") names `name`."""
+    for pattern in patterns:
+        if pattern == name:
+            return True
+        if pattern.startswith("|1|"):
+            try:
+                if hmac.compare_digest(paramiko.HostKeys.hash_host(name, pattern), pattern):
+                    return True
+            except Exception:
+                continue
+    return False
+
+
+def read_known_hosts(path: str, names) -> tuple[dict[str, list], set[bytes]]:
+    """
+    The keys known_hosts stores for any of `names`, by key type, and every
+    key marked @revoked.
+
+    Read line by line: paramiko.HostKeys() gives up on the whole file at the
+    first line it cannot parse, such as "@cert-authority" or "@revoked"
+    (InvalidHostKey). Every host then looked unknown, and a changed key got
+    the first-contact question instead of being refused. Lines that cannot be
+    read are skipped; @cert-authority lines are not used (no host
+    certificates), @revoked keys are refused for every host.
+    """
+    known: dict[str, list] = {}
+    revoked: set[bytes] = set()
+    if not os.path.exists(path):
+        return known, revoked
+    names = list(dict.fromkeys(names))
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for lineno, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            marker = ""
+            if line.startswith("@"):
+                marker, _, line = line.partition(" ")
+                line = line.strip()
+                if marker != "@revoked":
+                    continue
+            try:
+                entry = paramiko.hostkeys.HostKeyEntry.from_line(line, lineno)
+            except Exception:
+                entry = None
+            if entry is None or entry.key is None:
+                continue
+            if marker == "@revoked":
+                revoked.add(entry.key.asbytes())
+            elif any(_host_matches(entry.hostnames, n) for n in names):
+                known.setdefault(entry.key.get_name(), []).append(entry.key)
+    return known, revoked
+
+
 class HostKeyVerifier(paramiko.MissingHostKeyPolicy):
     """
     Checks the server's host key against known_hosts and asks on first contact.
@@ -163,20 +223,15 @@ class HostKeyVerifier(paramiko.MissingHostKeyPolicy):
         self.known_hosts = known_hosts
         self.ask = ask
         self.name = host if port == 22 else f"[{host}]:{port}"
-        self.known = self._load()
+        # key type -> stored keys of that type; keys marked @revoked
+        self.known, self.revoked = self._load()
 
-    def _load(self) -> dict:
+    def _load(self) -> tuple[dict[str, list], set[bytes]]:
         try:
-            keys = paramiko.HostKeys(self.known_hosts) if os.path.exists(self.known_hosts) \
-                else paramiko.HostKeys()
-        except Exception as e:
+            return read_known_hosts(self.known_hosts, (self.name, self.name.lower()))
+        except OSError as e:
             logger.warning("SftpClient: could not read %s: %s", self.known_hosts, e)
-            return {}
-        for name in dict.fromkeys((self.name, self.name.lower())):
-            entry = keys.lookup(name)
-            if entry:
-                return {kt: entry[kt] for kt in entry.keys()}
-        return {}
+            return {}, set()
 
     def transport_factory(self, sock, **kwargs) -> paramiko.Transport:
         transport = paramiko.Transport(sock, **kwargs)
@@ -201,8 +256,10 @@ class HostKeyVerifier(paramiko.MissingHostKeyPolicy):
         offers a type the user has not stored; asking the first-contact
         question there would hide that. OpenSSH refuses this case as well.
         """
-        stored = self.known.get(key.get_name())
-        if stored is not None and stored.asbytes() == key.asbytes():
+        blob = key.asbytes()
+        if blob in self.revoked:
+            raise HostKeyRevoked(self.name, key_fingerprint(key), self.known_hosts)
+        if any(stored.asbytes() == blob for stored in self.known.get(key.get_name(), [])):
             return True
         if self.known:
             raise HostKeyChanged(self.name, key_fingerprint(key), self.known_hosts)

@@ -433,31 +433,27 @@ def launch_ssh_in_current_terminal(conn_data: dict, exec_command: str = None, cl
     _write_status(f"Verbinde mit {user}@{host}:{port} ...\r\n")
 
     client = paramiko.SSHClient()
-    # SECURITY FIX: Use RejectPolicy instead of AutoAddPolicy to prevent MITM attacks
-    # Host keys must be manually verified and added to known_hosts.
-    #
-    # BUGFIX: RejectPolicy only works against whatever HostKeys paramiko already
-    # has loaded in memory — client.get_host_keys() starts empty, so without
-    # load_host_keys() below every single connection was rejected regardless of
-    # what's actually trusted on disk (silently, since the resulting error only
-    # ever reached ssh_launcher's own CONOUT$ write, never surfaced anywhere).
+    # The same check as the terminal and the file browser: every stored key
+    # type of the host is preferred, a known host with another key is refused,
+    # an unknown host is refused too (the CLI cannot ask). No keys are loaded
+    # into the client itself: paramiko's own check prefers only the first
+    # stored key type and failed for hosts that negotiate another one.
+    from src.sftp_client import HostKeyVerifier
     from src.ui.host_key_utils import default_known_hosts
-    known_hosts_path = default_known_hosts()
-    try:
-        client.load_host_keys(known_hosts_path)
-    except Exception:
-        pass
-    client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    verifier = HostKeyVerifier(host, int(port or 22), default_known_hosts(), None)
+    client.set_missing_host_key_policy(verifier)
+    common = dict(port=port, username=user, timeout=15,
+                  transport_factory=verifier.transport_factory)
 
     try:
         if auth_method == "key" and key_path:
-            client.connect(host, port=port, username=user, key_filename=key_path, timeout=15)
+            client.connect(host, key_filename=key_path, **common)
         else:
             # SECURITY FIX: Use SecureBytes for password
             if password_secure:
-                client.connect(host, port=port, username=user, password=password_secure.decode(), timeout=15)
+                client.connect(host, password=password_secure.decode(), **common)
             else:
-                client.connect(host, port=port, username=user, password="", timeout=15)
+                client.connect(host, password="", **common)
     except Exception as e:
         _write_stderr(f"Fehler: SSH-Verbindung fehlgeschlagen: {e}\r\n".encode())
         return 1
