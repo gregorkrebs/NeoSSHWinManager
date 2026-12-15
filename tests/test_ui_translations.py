@@ -17,7 +17,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LANGS = ("en", "de", "es", "nl", "ru", "uk", "ar", "zh-cn", "zh-tw")
+LANGS = ("en", "de", "es", "fr", "nl", "ru", "uk", "ar", "zh-cn", "zh-tw")
 
 # Modules nothing imports any more; they still hold old German texts.
 LEGACY_MODULES = {
@@ -30,7 +30,7 @@ LEGACY_CLASSES = {"UserManagementDialog"}  # in login_dialog.py, never instantia
 # Calls whose first argument is shown to the user
 TEXT_CALLS = {
     "setToolTip", "setText", "setWindowTitle", "setPlaceholderText", "setStatusTip",
-    "addButton", "showMessage", "_set_status", "setTabText", "setTitle",
+    "addButton", "showMessage", "_set_status", "setTabText", "setTitle", "_section_hdr",
     "QLabel", "QPushButton", "QCheckBox", "QRadioButton", "QGroupBox", "QToolButton",
 }
 TEXT_KWARGS = {"yes_text", "no_text"}
@@ -149,7 +149,7 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-@pytest.fixture(params=["en", "es", "ru", "uk", "zh-cn", "zh-tw"])
+@pytest.fixture(params=["en", "es", "fr", "ru", "uk", "zh-cn", "zh-tw"])
 def lang(request):
     from src.i18n import set_language
     set_language(request.param)

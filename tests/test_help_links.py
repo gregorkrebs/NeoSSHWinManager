@@ -21,6 +21,9 @@ def test_help_url_follows_the_ui_language():
             "https://www.neosshwinmanager.org/de/docs/verbindungen#field-remote-path"
         set_language("es")
         assert help_links.help_url("connections") == "https://www.neosshwinmanager.org/es/docs/conexiones"
+        set_language("fr")
+        assert help_links.help_url("connections", "field-host") == \
+            "https://www.neosshwinmanager.org/fr/docs/connexions#field-host"
         set_language("zh-tw")
         assert help_links.help_url("settings", "x") == "https://www.neosshwinmanager.org/zh-tw/docs/configuration#x"
         set_language("ar")      # no Arabic docs: English
@@ -37,6 +40,6 @@ def test_every_anchor_the_form_uses_is_known():
 
 def test_every_page_has_every_site_language():
     for page, paths in help_links.PAGES.items():
-        assert set(paths) == {"de", "en", "es", "nl", "ru", "uk", "zh-cn", "zh-tw"}, page
+        assert set(paths) == {"de", "en", "es", "fr", "nl", "ru", "uk", "zh-cn", "zh-tw"}, page
         for lang, path in paths.items():
             assert path.startswith(f"/{lang}/docs/"), (page, lang)

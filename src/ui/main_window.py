@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
     QFileDialog, QRadioButton, QDialogButtonBox, QMenu,
     QInputDialog, QSplitter, QSplitterHandle, QSizePolicy, QStackedWidget, QGridLayout
 )
-from PyQt6.QtGui import QFont, QIcon, QPainter, QPixmap, QColor, QPen, QBrush, QShortcut, QKeySequence
+from PyQt6.QtGui import QFont, QFontMetrics, QIcon, QPainter, QPixmap, QColor, QPen, QBrush, QShortcut, QKeySequence
 from PyQt6.QtCore import Qt, QTimer, pyqtSlot, QSize, pyqtSignal, QRectF, QEvent
 import os
 import sys
@@ -821,7 +821,7 @@ class MainWindow(FramelessMainWindow):
         # Groups Filter Combo - centered with same height as badge
         self._groups_combo = NoWheelComboBox()
         self._groups_combo.setObjectName("headerGroupsCombo")
-        self._groups_combo.setFixedSize(QSize(120, 30))
+        self._groups_combo.setFixedSize(QSize(self._groups_combo_width(), 30))
         self._groups_combo.setToolTip(tr("main.groups_filter"))
         self._groups_combo.currentIndexChanged.connect(self._on_group_filter_changed)
         header_h.addWidget(self._groups_combo, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -3466,7 +3466,7 @@ class MainWindow(FramelessMainWindow):
         v.setSpacing(6)
 
         # ── APPEARANCE ────────────────────────────────────────────────────
-        v.addWidget(_section_hdr("APPEARANCE"))
+        v.addWidget(_section_hdr(tr("settings.section.appearance")))
         v.addSpacing(4)
 
         self._sf_lang = NoWheelComboBox()
@@ -3543,7 +3543,8 @@ class MainWindow(FramelessMainWindow):
 
         self._sf_shortcut_btn = QPushButton(tr("settings.create_shortcut"))
         self._sf_shortcut_btn.setObjectName("settingsActionBtn")
-        self._sf_shortcut_btn.setFixedWidth(170)
+        self._sf_shortcut_btn.setMinimumWidth(170)   # as wide as its text (French, Spanish), at least 170
+        self._sf_shortcut_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self._sf_shortcut_btn.setMinimumHeight(32)
         self._sf_shortcut_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._sf_shortcut_btn.clicked.connect(self._sf_create_shortcut)
@@ -3568,7 +3569,8 @@ class MainWindow(FramelessMainWindow):
         self._sf_update_btn = QPushButton(tr("settings.check_updates"))
         self._sf_update_btn.setObjectName("settingsActionBtn")
         self._sf_update_btn.setProperty("btn_type", "primary")
-        self._sf_update_btn.setFixedWidth(170)
+        self._sf_update_btn.setMinimumWidth(170)   # as wide as its text (French, Spanish), at least 170
+        self._sf_update_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self._sf_update_btn.setMinimumHeight(32)
         self._sf_update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._sf_update_btn.clicked.connect(self._sf_check_updates)
@@ -3746,14 +3748,16 @@ class MainWindow(FramelessMainWindow):
         fix_btn = QPushButton(tr("settings.fix_ghosts"))
         fix_btn.setObjectName("settingsActionBtn")
         fix_btn.setProperty("btn_type", "primary")
-        fix_btn.setFixedWidth(170)
+        fix_btn.setMinimumWidth(170)   # as wide as its text (French, Spanish), at least 170
+        fix_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         fix_btn.setMinimumHeight(32)
         fix_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         fix_btn.clicked.connect(self._sf_fix_ghosts)
 
         rst_btn = QPushButton(tr("settings.restart_explorer"))
         rst_btn.setObjectName("settingsActionBtn")
-        rst_btn.setFixedWidth(170)
+        rst_btn.setMinimumWidth(170)   # as wide as its text (French, Spanish), at least 170
+        rst_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         rst_btn.setMinimumHeight(32)
         rst_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         rst_btn.clicked.connect(self._sf_restart_explorer)
@@ -5935,6 +5939,17 @@ class MainWindow(FramelessMainWindow):
                 self._filter_count.setText(tr("search.count", shown=shown, total=total))
             else:
                 self._filter_count.setText(tr("search.none"))
+
+    def _groups_combo_width(self) -> int:
+        """Wide enough for the longest fixed entry in the UI language
+        ("Tous les groupes", "Todos los grupos"), never below 120 px."""
+        font = QFont(self._groups_combo.font())
+        font.setPixelSize(12)   # font-size of QComboBox#headerGroupsCombo in theme.py
+        fm = QFontMetrics(font)
+        widest = max(fm.horizontalAdvance(tr(key)) for key in
+                     ("main.groups_all", "main.groups_mounted", "main.groups_unmounted"))
+        # padding 10 + 10, drop-down 20, border 1 + 1, a little air
+        return max(120, min(200, widest + 48))
 
     def _refresh_groups_combo(self):
         """Refresh the groups filter combo with available groups."""

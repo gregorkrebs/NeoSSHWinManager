@@ -15,27 +15,33 @@ SITE = "https://www.neosshwinmanager.org"
 
 # page -> {site language: path}; the paths come from the site's _build/routes.json
 PAGES = {
+    "getting-started": {
+        "de": "/de/docs/erste-schritte", "en": "/en/docs/getting-started",
+        "es": "/es/docs/primeros-pasos", "fr": "/fr/docs/premiers-pas", "nl": "/nl/docs/aan-de-slag",
+        "ru": "/ru/docs/nachalo-raboty", "uk": "/uk/docs/pochatok-roboty",
+        "zh-cn": "/zh-cn/docs/getting-started", "zh-tw": "/zh-tw/docs/getting-started",
+    },
     "connections": {
         "de": "/de/docs/verbindungen", "en": "/en/docs/connections",
-        "es": "/es/docs/conexiones", "nl": "/nl/docs/verbindingen",
+        "es": "/es/docs/conexiones", "fr": "/fr/docs/connexions", "nl": "/nl/docs/verbindingen",
         "ru": "/ru/docs/podklyucheniya", "uk": "/uk/docs/pidklyuchennya",
         "zh-cn": "/zh-cn/docs/connections", "zh-tw": "/zh-tw/docs/connections",
     },
     "settings": {
         "de": "/de/docs/einstellungen", "en": "/en/docs/configuration",
-        "es": "/es/docs/configuracion", "nl": "/nl/docs/instellingen",
+        "es": "/es/docs/configuracion", "fr": "/fr/docs/parametres", "nl": "/nl/docs/instellingen",
         "ru": "/ru/docs/nastroyki", "uk": "/uk/docs/nalashtuvannya",
         "zh-cn": "/zh-cn/docs/configuration", "zh-tw": "/zh-tw/docs/configuration",
     },
     "interface": {
         "de": "/de/docs/oberflaeche", "en": "/en/docs/interface",
-        "es": "/es/docs/interfaz", "nl": "/nl/docs/interface",
+        "es": "/es/docs/interfaz", "fr": "/fr/docs/interface", "nl": "/nl/docs/interface",
         "ru": "/ru/docs/interfeys", "uk": "/uk/docs/interfeys",
         "zh-cn": "/zh-cn/docs/interface", "zh-tw": "/zh-tw/docs/interface",
     },
     "users": {
         "de": "/de/docs/benutzer", "en": "/en/docs/users",
-        "es": "/es/docs/usuarios", "nl": "/nl/docs/gebruikers",
+        "es": "/es/docs/usuarios", "fr": "/fr/docs/utilisateurs", "nl": "/nl/docs/gebruikers",
         "ru": "/ru/docs/polzovateli", "uk": "/uk/docs/korystuvachi",
         "zh-cn": "/zh-cn/docs/users", "zh-tw": "/zh-tw/docs/users",
     },
