@@ -33,7 +33,7 @@ from PyQt6.QtWidgets import (
 
 from src.filebrowser import commands
 from src.filebrowser.model import (
-    ACT_DELETE_LOCAL, ACT_DELETE_REMOTE, ACT_DOWNLOAD, ACT_UPLOAD, CANCEL, KEEP_BOTH,
+    ACT_DELETE_LOCAL, ACT_DELETE_REMOTE, ACT_DOWNLOAD, ACT_NONE, ACT_UPLOAD, CANCEL, KEEP_BOTH,
     OVERWRITE, POLICIES, RESUME, SKIP, SYNC_BOTH, SYNC_DOWNLOAD, SYNC_UPLOAD,
     ConflictInfo, FileEntry, SyncSide, compare_trees, fmt_size, parse_octal_mode,
 )
@@ -770,6 +770,7 @@ class UrlDialog(_Dialog):
 class PackDialog(_Dialog):
     def __init__(self, parent, theme: str, names: list[str], default_fmt: str) -> None:
         super().__init__(parent, tr("fb.pack.title"), theme, 460)
+        self._names = names
         self.add_text(tr("fb.pack.text", count=len(names)))
         form = QFormLayout()
         self._fmt = QComboBox()
@@ -793,7 +794,18 @@ class PackDialog(_Dialog):
         for ext in (".tar.gz", ".zip"):
             if name.endswith(ext):
                 name = name[: -len(ext)]
-        self._name.setText(f"{name}.{self._fmt.currentData()}")
+        self._name.setText(commands.free_archive_name(f"{name}.{self._fmt.currentData()}",
+                                                      self._names))
+
+    def accept(self) -> None:
+        name = self.values()[0]
+        # The archive would replace the entry before it is read.
+        if name.casefold() in {n.casefold() for n in self._names}:
+            from src.ui.dialogs.styled_message_box import StyledMessageBox
+            StyledMessageBox.warning(self, tr("fb.pack.title"),
+                                     tr("fb.pack.same_name", name=name))
+            return
+        super().accept()
 
     def values(self) -> tuple[str, str]:
         return commands.sanitize_filename(self._name.text()), self._fmt.currentData()
@@ -1090,14 +1102,20 @@ class SyncDialog(_Dialog):
 
         def snapshot(fs, root, local):
             side = SyncSide()
-            for dirpath, dirs, files in fs.walk(root):
-                base = os.path.relpath(dirpath, root).replace("\\", "/") if local \
-                    else dirpath[len(root.rstrip("/")):].strip("/")
-                base = "" if base == "." else base
+            links: list[str] = []
+
+            def relative(path: str) -> str:
+                rel = os.path.relpath(path, root).replace("\\", "/") if local \
+                    else path[len(root.rstrip("/")):].strip("/")
+                return "" if rel == "." else rel
+
+            for dirpath, dirs, files in fs.walk(root, links):
+                base = relative(dirpath)
                 for d in dirs:
                     side.dirs.add(f"{base}/{d.name}".strip("/"))
                 for f in files:
                     side.files[f"{base}/{f.name}".strip("/")] = f
+            side.links.update(relative(path) for path in links)
             return side
 
         def work():
@@ -1119,7 +1137,8 @@ class SyncDialog(_Dialog):
     def _fill(self, items) -> None:
         labels = {ACT_UPLOAD: "↑ " + tr("fb.kind.upload"), ACT_DOWNLOAD: "↓ " + tr("fb.kind.download"),
                   ACT_DELETE_REMOTE: "✕ " + tr("fb.kind.delete_remote"),
-                  ACT_DELETE_LOCAL: "✕ " + tr("fb.kind.delete_local")}
+                  ACT_DELETE_LOCAL: "✕ " + tr("fb.kind.delete_local"),
+                  ACT_NONE: "— " + tr("fb.sync.left_alone")}
         self._list.blockSignals(True)
         for item in items:
             row = QTreeWidgetItem([
@@ -1127,8 +1146,10 @@ class SyncDialog(_Dialog):
                 f"{fmt_size(item.local.size)} · {_date(item.local.mtime)}" if item.local else "—",
                 f"{fmt_size(item.remote.size)} · {_date(item.remote.mtime)}" if item.remote else "—",
             ])
-            row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            row.setCheckState(0, Qt.CheckState.Checked if item.selected else Qt.CheckState.Unchecked)
+            if item.action != ACT_NONE:             # nothing to tick: only a note
+                row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                row.setCheckState(0, Qt.CheckState.Checked if item.selected
+                                  else Qt.CheckState.Unchecked)
             row.setData(0, Qt.ItemDataRole.UserRole, item)
             if item.action in (ACT_DELETE_LOCAL, ACT_DELETE_REMOTE):
                 row.setForeground(0, QColor("#ef4444"))
@@ -1139,17 +1160,21 @@ class SyncDialog(_Dialog):
     def _update_summary(self, *_args) -> None:
         selected = 0
         size = 0
+        total = 0
         for i in range(self._list.topLevelItemCount()):
             row = self._list.topLevelItem(i)
             item = row.data(0, Qt.ItemDataRole.UserRole)
+            if item.action == ACT_NONE:
+                continue
+            total += 1
             item.selected = row.checkState(0) == Qt.CheckState.Checked
             if item.selected:
                 selected += 1
                 size += item.size
-        if not self.items:
+        if not total:
             self._summary.setText(tr("fb.sync.in_sync"))
         else:
-            self._summary.setText(tr("fb.sync.summary", count=selected, total=len(self.items),
+            self._summary.setText(tr("fb.sync.summary", count=selected, total=total,
                                      size=fmt_size(size)))
         self._run.setEnabled(selected > 0)
 

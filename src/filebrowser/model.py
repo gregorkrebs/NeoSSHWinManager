@@ -229,7 +229,12 @@ def mark_from_internet(path: str) -> None:
     for programs, Office opens documents in Protected View and blocks their
     macros. Used for files opened from the file browser; files on a disk
     without streams (FAT) stay as they are.
+
+    abspath: Windows drops dots and spaces at the end of a file name, but not
+    in front of ":Zone.Identifier". For "x.docm." the mark went to a second,
+    empty file and x.docm itself stayed unmarked.
     """
+    path = os.path.abspath(path)
     try:
         with open(path + ":Zone.Identifier", "w", encoding="ascii", newline="") as f:
             f.write("[ZoneTransfer]\r\nZoneId=3\r\n")
@@ -422,6 +427,7 @@ ACT_UPLOAD = "upload"
 ACT_DOWNLOAD = "download"
 ACT_DELETE_REMOTE = "delete_remote"
 ACT_DELETE_LOCAL = "delete_local"
+ACT_NONE = "none"                # only shown: a folder the sync leaves alone
 
 
 @dataclass
@@ -445,6 +451,17 @@ class SyncSide:
 
     files: dict[str, FileEntry] = field(default_factory=dict)
     dirs: set[str] = field(default_factory=set)
+    links: set[str] = field(default_factory=set)      # links/junctions to folders, not entered
+
+
+def _link_above(rel: str, links: dict[str, str]) -> Optional[str]:
+    """The link (by its case-folded path) that `rel` is or lies below."""
+    parts = rel.casefold().split("/")
+    for n in range(1, len(parts) + 1):
+        found = links.get("/".join(parts[:n]))
+        if found is not None:
+            return found
+    return None
 
 
 def compare_trees(
@@ -462,8 +479,32 @@ def compare_trees(
     target files that no longer exist on the source (mirror). Two-way sync
     copies missing files both ways and lets the newer side win on conflicts;
     it never deletes.
+
+    A folder that is a link or junction on either side was not entered, so its
+    files seem to be missing there. They are not: a mirror would delete them on
+    the other side, and a copy would write through the link into a folder
+    outside the tree. Everything below it is left alone; one row per link
+    (ACT_NONE, not ticked) says so when the other side has files there.
     """
     items: list[SyncItem] = []
+    links = {rel.casefold(): rel for rel in (*local.links, *remote.links)}
+    if links:
+        skipped: set[str] = set()
+
+        def without_links(files: dict[str, FileEntry]) -> dict[str, FileEntry]:
+            kept = {}
+            for rel, entry in files.items():
+                link = _link_above(rel, links)
+                if link is None:
+                    kept[rel] = entry
+                else:
+                    skipped.add(link)
+            return kept
+
+        local = SyncSide(without_links(local.files), local.dirs, local.links)
+        remote = SyncSide(without_links(remote.files), remote.dirs, remote.links)
+        items += [SyncItem(rel, ACT_NONE, "link", selected=False)
+                  for rel in sorted(skipped, key=_natural_key)]
     # The local side (Windows) does not tell "Readme.md" from "README.md":
     # files are matched by their case-folded path. The remote spelling is
     # used for both sides, Windows finds the local file by it.

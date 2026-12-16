@@ -176,6 +176,30 @@ def _is_link(path: str) -> bool:
         return False
 
 
+def on_server_volume(path: str) -> bool:
+    """
+    True if a local path lies on a server: an SSHFS drive of this app (WinFsp
+    reports the file system "FUSE" on a fixed disk), a network drive or a UNC
+    path. Such a file can be the very file a transfer reads or writes.
+    """
+    if os.name != "nt":
+        return False
+    drive = os.path.splitdrive(os.path.abspath(path))[0]
+    if drive.startswith("\\\\"):
+        return True
+    try:
+        kernel32 = ctypes.windll.kernel32
+        if kernel32.GetDriveTypeW(drive + "\\") == 4:            # DRIVE_REMOTE
+            return True
+        name = ctypes.create_unicode_buffer(64)
+        if not kernel32.GetVolumeInformationW(drive + "\\", None, 0, None, None, None,
+                                              name, len(name)):
+            return False
+        return name.value.upper().startswith("FUSE")
+    except (AttributeError, OSError):
+        return False
+
+
 class LocalFS:
     """The local disk. The path "" is a virtual root listing the drives."""
 
@@ -244,19 +268,24 @@ class LocalFS:
     def exists(self, path: str) -> bool:
         return os.path.lexists(path)
 
-    def walk(self, top: str) -> Iterator[tuple[str, list[FileEntry], list[FileEntry]]]:
+    def walk(self, top: str, links: Optional[list[str]] = None,
+             ) -> Iterator[tuple[str, list[FileEntry], list[FileEntry]]]:
         """
         Like os.walk, for uploads and sync. A folder that cannot be read
         raises FsError instead of counting as empty: a mirror would otherwise
         delete its files on the server. Links and junctions are not entered,
         so nothing outside `top` is uploaded or deleted (os.walk enters
-        junctions); like the remote side, they are skipped.
+        junctions); like the remote side, they are skipped. Their paths are
+        added to `links`, so that a sync can tell "skipped" from "not there".
         """
         def failed(e: OSError) -> None:
             raise FsError(f"{e.filename or top}: {e.strerror or e}") from e
 
         for dirpath, dirnames, filenames in os.walk(top, onerror=failed):
-            dirnames[:] = [n for n in dirnames if not _is_link(os.path.join(dirpath, n))]
+            linked = [n for n in dirnames if _is_link(os.path.join(dirpath, n))]
+            if links is not None:
+                links.extend(os.path.join(dirpath, n) for n in linked)
+            dirnames[:] = [n for n in dirnames if n not in linked]
             dirs = [self._entry(os.path.join(dirpath, n), n) for n in dirnames]
             files = [self._entry(os.path.join(dirpath, n), n) for n in filenames]
             yield dirpath, dirs, files
@@ -378,13 +407,17 @@ class _RemoteBase:
                 if self.stat(d) is None:        # lost a race? fine if it exists now
                     raise
 
-    def walk(self, top: str) -> Iterator[tuple[str, list[FileEntry], list[FileEntry]]]:
+    def walk(self, top: str, links: Optional[list[str]] = None,
+             ) -> Iterator[tuple[str, list[FileEntry], list[FileEntry]]]:
+        """Links to folders are not entered; their paths are added to `links`."""
         entries = self.listdir(top)
         dirs = [e for e in entries if e.is_dir and not e.is_link]
         files = [e for e in entries if not e.is_dir]
+        if links is not None:
+            links.extend(e.path for e in entries if e.is_dir and e.is_link)
         yield top, dirs, files
         for d in dirs:
-            yield from self.walk(d.path)
+            yield from self.walk(d.path, links)
 
     def lstat(self, path: str) -> Optional[FileEntry]:
         """stat() without following a link (FTP shows links as they are)."""

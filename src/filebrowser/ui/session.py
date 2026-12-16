@@ -9,6 +9,7 @@ the background and reports its state through `state_changed`.
 
 from __future__ import annotations
 
+import atexit
 import threading
 import uuid
 from typing import Callable, Optional
@@ -191,5 +192,21 @@ class HostSession(QObject):
             self.queue.shutdown()
         self._tasks.shutdown()
         fs, self.fs = self.fs, None
-        if fs is not None:
-            threading.Thread(target=fs.close, daemon=True, name="fb-close").start()
+        if fs is None:
+            return
+        queue = self.queue
+        archives = queue is not None and queue.has_archives()
+
+        def finish() -> None:
+            try:
+                if archives:
+                    queue.remove_archives()
+            finally:
+                fs.close()
+
+        thread = threading.Thread(target=finish, daemon=True, name="fb-close")
+        thread.start()
+        if archives:
+            # The application may be quitting: give the server copies a moment
+            # to be deleted, but never let a dead connection block the exit.
+            atexit.register(thread.join, 8.0)
