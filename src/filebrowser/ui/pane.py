@@ -111,7 +111,8 @@ class Breadcrumbs(QStackedWidget):
     make its pane wider than the other one.
     """
 
-    navigate = pyqtSignal(str)
+    navigate = pyqtSignal(str)              # a folder of the current path, exactly as it is
+    typed = pyqtSignal(str)                 # what the user entered
     dropped = pyqtSignal(object)            # drop plan (side, entries, target)
     MAX_SEGMENTS = 7
     MIN_WIDTH = 60
@@ -236,10 +237,12 @@ class Breadcrumbs(QStackedWidget):
         self._edit.selectAll()
 
     def _commit(self) -> None:
-        text = self._edit.text().strip()
+        text = self._edit.text()
         self.setCurrentWidget(self._crumbs)
-        if text:
-            self.navigate.emit(text)
+        if text == self._display:
+            self.navigate.emit(self._path)       # not edited: "photos " stays "photos "
+        elif text.strip():
+            self.typed.emit(text.strip())
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self._edit:
@@ -407,7 +410,8 @@ class FilePane(QWidget):
         h.addSpacing(2)
 
         self._crumbs = Breadcrumbs(self.local)
-        self._crumbs.navigate.connect(self._navigate_typed)
+        self._crumbs.navigate.connect(lambda path: self.navigate(path))
+        self._crumbs.typed.connect(self._navigate_typed)
         self._crumbs.drop_plan = self.plan_drop
         self._crumbs.dropped.connect(lambda plan: self.ctl.handle_drop(self, *plan))
         h.addWidget(self._crumbs, stretch=1)

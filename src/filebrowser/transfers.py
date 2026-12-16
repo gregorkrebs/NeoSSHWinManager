@@ -33,7 +33,9 @@ from PyQt6.QtCore import QObject, Qt, pyqtSignal
 
 from src.app_logger import logger
 from src.filebrowser import commands
-from src.filebrowser.fs import FsError, LocalFS, RateLimiter, TransferAborted, _is_link
+from src.filebrowser.fs import (
+    FsError, LocalFS, RateLimiter, TransferAborted, _is_link, on_server_volume,
+)
 from src.filebrowser.model import (
     CANCEL, KEEP_BOTH, OVERWRITE, RESUME, SKIP,
     ConflictInfo, FileEntry, UnsafeNameError, auto_decision, is_safe_local_name, keep_both_name,
@@ -167,6 +169,9 @@ class TransferQueue(QObject):
         self._batch_decisions: dict[int, str] = {}
         self._ask_lock = threading.Lock()
         self._running: set[int] = set()
+        # Temporary archives that exist on the server (full paths). Whoever
+        # drops a job deletes its archive; see _take_archive().
+        self._archives: set[str] = set()
         self._scans = 0
         self._closed = False
         self._limit_up = RateLimiter()
@@ -342,13 +347,16 @@ class TransferQueue(QObject):
                 skipped.append(item.rel)
                 continue
             rpath = rjoin(remote_root, item.rel) if item.rel else remote_root
+            # Overwriting was agreed to only for a file the comparison showed.
+            # If one turns up where none was listed, ask like any transfer.
+            decision = OVERWRITE if item.local and item.remote else None
             if item.action == ACT_UPLOAD:
                 jobs.append(self._job(UPLOAD, lpath, rpath, batch, size=item.local.size,
-                                      mtime=item.local.mtime, decision=OVERWRITE,
+                                      mtime=item.local.mtime, decision=decision,
                                       ensure_parent=True))
             elif item.action == ACT_DOWNLOAD:
                 jobs.append(self._job(DOWNLOAD, rpath, lpath, batch, size=item.remote.size,
-                                      mtime=item.remote.mtime, decision=OVERWRITE,
+                                      mtime=item.remote.mtime, decision=decision,
                                       ensure_parent=True))
             elif item.action == ACT_DELETE_REMOTE:
                 jobs.append(self._job(DELETE_REMOTE, rpath, rpath, batch))
@@ -368,17 +376,23 @@ class TransferQueue(QObject):
             top = local_dir.rstrip("\\/")
             base = os.path.dirname(top)
 
-            def no_links(info: tarfile.TarInfo) -> Optional[tarfile.TarInfo]:
+            def archived(info: tarfile.TarInfo) -> Optional[tarfile.TarInfo]:
                 # tar.add() enters junctions (they are not links to lstat):
                 # content from outside the folder went into the archive, and
                 # legacy junctions like "My Music" made the job fail.
                 # Links and junctions are left out, as LocalFS.walk() does.
                 path = os.path.join(base, *info.name.split("/"))
-                return None if path != top and _is_link(path) else info
+                if path != top and _is_link(path):
+                    return None
+                # Windows reports 0666/0777 for everything, and tar restores
+                # stored modes for root: every account of the server could
+                # change the files. Never store "others may write".
+                info.mode &= ~0o002
+                return info
 
             with tarfile.open(tmp.name, "w:gz") as tar:
-                tar.add(local_dir, arcname=os.path.basename(top), filter=no_links)
-            archive = rjoin(remote_dir, f".neossh-{uuid.uuid4().hex[:8]}.tar.gz")
+                tar.add(local_dir, arcname=os.path.basename(top), filter=archived)
+            archive = rjoin(remote_dir, _archive_name())
             job = self._job(UPLOAD, tmp.name, archive, batch,
                             size=os.path.getsize(tmp.name), decision=OVERWRITE,
                             after=AFTER_EXTRACT_REMOTE,
@@ -393,22 +407,94 @@ class TransferQueue(QObject):
         directory = rparent(entries[0].path)
 
         def scan() -> None:
-            name = f".neossh-{uuid.uuid4().hex[:8]}.tar.gz"
-            cmd = commands.pack_command(self.remote.is_windows, directory,
-                                        [e.name for e in entries], name, commands.ARCHIVE_TGZ)
-            code, out, err = self.remote.run(cmd, timeout=3600)
-            if code != 0:
-                raise FsError((err or out).strip() or f"exit code {code}")
-            archive = rjoin(directory, name)
+            names = [e.name for e in entries]
+            archive = self._pack_remote(directory, names, lambda: self._closed)
             entry = self.remote.stat(archive)
-            tmp = os.path.join(tempfile.gettempdir(), name.lstrip("."))
+            tmp = os.path.join(tempfile.gettempdir(), rname(archive).lstrip("."))
             job = self._job(DOWNLOAD, archive, tmp, batch, size=entry.size if entry else 0,
                             decision=OVERWRITE, after=AFTER_EXTRACT_LOCAL,
                             extra={"dest": local_dir, "cleanup_remote": archive,
-                                   "names": [e.name for e in entries],
-                                   "label": ", ".join(e.name for e in entries) + " (tar.gz)"})
+                                   "directory": directory, "names": names,
+                                   "label": ", ".join(names) + " (tar.gz)"})
             self._jobs_found.emit([job])
         self._scan(scan)
+
+    # ── temporary archives on the server ─────────────────────────────────────
+
+    def _pack_remote(self, directory: str, names: list[str],
+                     should_stop: Callable[[], bool]) -> str:
+        """Pack entries of a server folder into a temporary archive there; its path."""
+        archive = rjoin(directory, _archive_name())
+        cmd = commands.pack_command(self.remote.is_windows, directory, names, rname(archive),
+                                    commands.ARCHIVE_TGZ, private=True)
+        self._archives.add(archive)
+        try:
+            code, out, err = self.remote.run(cmd, timeout=3600, should_stop=should_stop)
+            if code != 0:
+                raise FsError((err or out).strip() or f"exit code {code}")
+            if should_stop():
+                raise TransferAborted("cancel")
+        except BaseException:
+            self._remove_archive(archive)
+            raise
+        return archive
+
+    def _take_archive(self, job: TransferJob) -> Optional[str]:
+        """
+        The server archive of a job that is being dropped, for the caller to
+        delete. The job forgets it at once: tried again, it uses a new one and
+        cannot meet the deletion of the old one.
+        """
+        if job.after == AFTER_EXTRACT_LOCAL:
+            path = job.extra.pop("cleanup_remote", None)
+        elif job.after == AFTER_EXTRACT_REMOTE:
+            path = job.target
+            job.target = rjoin(rparent(path), _archive_name())
+        else:
+            return None
+        return path if path in self._archives else None
+
+    def _remove_archive(self, path: str) -> None:
+        """Delete a temporary archive on the server. Not for the UI thread."""
+        for delay in (0.2, 0.5, 1.0, 0.0):       # Windows: it may still be open for a moment
+            try:
+                if self.remote.stat(path) is not None:
+                    self.remote.remove(path)
+                self._archives.discard(path)
+                return
+            except Exception as e:
+                error = e
+                time.sleep(delay)
+        logger.warning("filebrowser: temporary archive left on the server: %s (%s)", path, error)
+
+    def _drop_archive(self, job: TransferJob) -> None:
+        """Main thread: delete the server archive of a job that will not run on."""
+        path = self._take_archive(job)
+        if path and not self._closed:            # closing: remove_archives() does it
+            threading.Thread(target=self._remove_archive, args=(path,), daemon=True,
+                             name="fb-archive").start()
+
+    def has_archives(self) -> bool:
+        return bool(self._archives)
+
+    def remove_archives(self, timeout: float = 4.0) -> None:
+        """
+        After shutdown(), before the connection is closed and not in the UI
+        thread: delete the temporary archives. Transfers that are still
+        stopping get a moment to delete theirs.
+        """
+        running = {job.target if job.after == AFTER_EXTRACT_REMOTE
+                   else job.extra.get("cleanup_remote")
+                   for job in self.running_jobs()}
+        for path in sorted(self._archives - running):
+            if self.remote.connected():
+                self._remove_archive(path)
+        deadline = time.monotonic() + timeout
+        while self._archives and time.monotonic() < deadline and self.remote.connected():
+            time.sleep(0.05)
+        for path in sorted(self._archives):
+            if self.remote.connected():
+                self._remove_archive(path)
 
     def _scan(self, fn: Callable[[], None]) -> None:
         self._scans += 1
@@ -417,6 +503,8 @@ class TransferQueue(QObject):
         def run() -> None:
             try:
                 fn()
+            except TransferAborted:
+                pass                             # the window was closed
             except Exception as e:
                 logger.warning("filebrowser: scan failed: %s", e)
                 self.message.emit(str(e))
@@ -474,6 +562,7 @@ class TransferQueue(QObject):
                 job.cancel_requested = True
             elif job.state in (QUEUED, PAUSED):
                 job.state = CANCELLED
+                self._drop_archive(job)
                 self.job_changed.emit(job)
         self.activity_changed.emit()
 
@@ -499,7 +588,15 @@ class TransferQueue(QObject):
         ids = [jid for jid in job_ids
                if jid in self.jobs and self.jobs[jid].state in FINISHED_STATES]
         for jid in ids:
-            del self.jobs[jid]
+            job = self.jobs.pop(jid)
+            if job.after:
+                self._drop_archive(job)
+                # The local half: packed here for an upload, or fetched in part.
+                local = job.extra.get("cleanup_local") if job.kind == UPLOAD else job.target
+                try:
+                    os.remove(local)
+                except (OSError, TypeError):
+                    pass                         # normally gone already
         if ids:
             self.jobs_removed.emit(ids)
 
@@ -735,7 +832,41 @@ class TransferQueue(QObject):
             e, depth = e.__cause__ or e.__context__, depth + 1
         return False
 
+    def _is_same_file(self, job: TransferJob, local_path: str, local: FileEntry,
+                      remote: FileEntry) -> bool:
+        """
+        True if a transfer would write a file onto itself: the local path is
+        on a mounted drive of the server. Opening the target for writing
+        empties it before anything is read, and the content is gone.
+
+        The drive cannot say which server file a path is, so equal size and
+        time (2 s, as FTP and SFTP know whole seconds) decide. If it is only
+        a copy of the file, nothing is lost by leaving it alone.
+        """
+        if not on_server_volume(local_path) or local.size != remote.size:
+            return False
+        if remote.mtime and abs(local.mtime - remote.mtime) > max(2.0, remote.mtime_precision):
+            return False
+        from src.i18n import tr
+        job.state = SKIPPED
+        job.note = tr("fb.note.same_file")
+        logger.info("filebrowser: %s %s skipped: source and target are the same file",
+                    job.kind, job.source)
+        return True
+
+    @staticmethod
+    def _check_complete(job: TransferJob, source: Optional[FileEntry]) -> None:
+        """
+        Fewer bytes than the source had: an error if it shrank meanwhile. Some
+        files always deliver less than their size (/sys) and are complete.
+        """
+        if source is None or source.size != job.size:
+            raise FsError(f"The source changed during the transfer: {job.done} of "
+                          f"{job.size} bytes were read")
+
     def _run_upload(self, job: TransferJob) -> None:
+        if job.after == AFTER_EXTRACT_REMOTE:
+            self._archives.add(job.target)
         if job.ensure_parent:
             self.remote.makedirs(rparent(job.target))
         source = self.local.stat(job.source)
@@ -748,6 +879,9 @@ class TransferQueue(QObject):
             target = self.remote.stat(job.target)
             if target is not None:
                 decision = job.decision or self._resolve_conflict(job, source, target)
+                if decision in (OVERWRITE, RESUME) \
+                        and self._is_same_file(job, job.source, source, target):
+                    return
                 offset = self._apply_decision(job, decision, self.remote.exists, target.size)
             else:
                 created = True
@@ -766,6 +900,8 @@ class TransferQueue(QObject):
             job, lambda off: self.remote.upload(job.source, job.target, off, on_data,
                                                 limited=self._limited(job)),
             offset, current_size)
+        if job.done < job.size:
+            self._check_complete(job, self.local.stat(job.source))
         if self.settings.preserve_mtime and job.mtime:
             try:
                 self.remote.set_mtime(job.target, job.mtime)
@@ -775,6 +911,12 @@ class TransferQueue(QObject):
         self._after(job)
 
     def _run_download(self, job: TransferJob) -> None:
+        if job.after == AFTER_EXTRACT_LOCAL and not job.extra.get("cleanup_remote"):
+            # Tried again after its archive was deleted: pack once more.
+            job.source = job.extra["cleanup_remote"] = self._pack_remote(
+                job.extra["directory"], job.extra["names"],
+                lambda: job.cancel_requested or self._closed)
+            job.decision = OVERWRITE             # a new archive: nothing to resume
         directory = os.path.dirname(job.target)
         if directory:
             os.makedirs(directory, exist_ok=True)
@@ -788,6 +930,9 @@ class TransferQueue(QObject):
             target = self.local.stat(job.target)
             if target is not None:
                 decision = job.decision or self._resolve_conflict(job, source, target)
+                if decision in (OVERWRITE, RESUME) \
+                        and self._is_same_file(job, job.target, target, source):
+                    return
                 offset = self._apply_decision(job, decision, os.path.lexists, target.size)
             else:
                 created = True
@@ -809,6 +954,8 @@ class TransferQueue(QObject):
             job, lambda off: self.remote.download(job.source, job.target, off, on_data,
                                                   limited=self._limited(job)),
             offset, current_size)
+        if job.done < job.size:
+            self._check_complete(job, self.remote.stat(job.source))
         if self.settings.preserve_mtime and job.mtime:
             try:
                 os.utime(job.target, (job.mtime, job.mtime))
@@ -918,16 +1065,17 @@ class TransferQueue(QObject):
     def _after(self, job: TransferJob) -> None:
         if job.after == AFTER_EXTRACT_REMOTE:
             try:
+                windows, dest = self.remote.is_windows, job.extra["dest"]
                 code, out, err = self.remote.run(
-                    commands.extract_command(self.remote.is_windows, job.target, job.extra["dest"]),
+                    commands.extract_command(windows, job.target, dest, own_umask=True),
                     timeout=3600)
+                if code != 0 and "option" in err.lower():      # a tar without it (OpenBSD)
+                    code, out, err = self.remote.run(
+                        commands.extract_command(windows, job.target, dest), timeout=3600)
                 if code != 0:
                     raise FsError((err or out).strip() or f"exit code {code}")
             finally:
-                try:
-                    self.remote.remove(job.target)
-                except FsError:
-                    pass
+                self._remove_archive(job.target)
                 cleanup = job.extra.get("cleanup_local")
                 if cleanup:
                     try:
@@ -942,12 +1090,9 @@ class TransferQueue(QObject):
                     os.remove(job.target)
                 except OSError:
                     pass
-                cleanup = job.extra.get("cleanup_remote")
+                cleanup = self._take_archive(job)
                 if cleanup:
-                    try:
-                        self.remote.remove(cleanup)
-                    except FsError:
-                        pass
+                    self._remove_archive(cleanup)
 
     def _extract_selected(self, job: TransferJob) -> None:
         """
@@ -1027,6 +1172,9 @@ class TransferQueue(QObject):
 
     def _cleanup_cancelled(self, job: TransferJob) -> None:
         """Remove a half-written target, but only one this job created."""
+        archive = self._take_archive(job)
+        if archive:
+            self._remove_archive(archive)
         if not job.extra.get("created"):
             return
         # The server may still hold the aborted file open for a moment (it
@@ -1044,6 +1192,11 @@ class TransferQueue(QObject):
                 return
             except Exception:
                 time.sleep(delay)
+
+
+def _archive_name() -> str:
+    """Name of a temporary archive on the server."""
+    return f".neossh-{uuid.uuid4().hex[:8]}.tar.gz"
 
 
 class _Skip(Exception):

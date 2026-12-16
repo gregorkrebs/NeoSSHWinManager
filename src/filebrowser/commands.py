@@ -1,7 +1,8 @@
 """
 commands.py – Shell command builders for SSH exec on Linux and Windows servers.
 
-Linux commands are POSIX sh with every argument quoted by shlex.quote.
+Linux commands are POSIX sh with every argument quoted by sh_quote, which also
+holds in fish: sshd runs them through the account's login shell.
 Windows commands are PowerShell scripts shipped as -EncodedCommand (UTF-16LE
 Base64): that works whatever the server's default shell is (cmd.exe or
 PowerShell) and needs no quoting across the SSH/cmd layers at all. Inside the
@@ -21,13 +22,30 @@ import unicodedata
 import urllib.parse
 from typing import Iterable, Optional
 
-from src.filebrowser.model import rjoin, split_name, windows_remote_to_native
+from src.filebrowser.model import keep_both_name, rjoin, split_name, windows_remote_to_native
 
 
 # ── Quoting ──────────────────────────────────────────────────────────────────
 
 def sh_quote(value: str) -> str:
-    return shlex.quote(value)
+    """
+    Quote one argument for the login shell of a Linux account.
+
+    Like shlex.quote(), but a backslash goes into double quotes too. Inside
+    '...' a POSIX shell takes it literally while fish reads \\' and \\\\ as
+    escapes: a name with a backslash before a quote ended the string there and
+    the rest of the name ran as a command. "\\\\" is one backslash in both.
+    """
+    if "\\" not in value:
+        return shlex.quote(value)
+    parts = re.split(r"(['\\]+)", value)
+    quoted = []
+    for i, part in enumerate(parts):
+        if i % 2:
+            quoted.append('"' + part.replace("\\", "\\\\") + '"')
+        elif part:
+            quoted.append("'" + part + "'")
+    return "".join(quoted)
 
 
 # PowerShell ends a single-quoted string at the ASCII apostrophe and at the
@@ -73,9 +91,16 @@ def archive_kind(name: str) -> Optional[str]:
 
 
 def pack_command(
-    is_windows: bool, directory: str, names: Iterable[str], archive_name: str, fmt: str
+    is_windows: bool, directory: str, names: Iterable[str], archive_name: str, fmt: str,
+    private: bool = False,
 ) -> str:
-    """Pack `names` (entries of `directory`) into directory/archive_name."""
+    """
+    Pack `names` (entries of `directory`) into directory/archive_name.
+
+    An existing archive is replaced; the caller asks first. `private` makes an
+    archive only the account itself can read: the temporary one of "Download
+    as archive" holds files other accounts of the server may not read.
+    """
     names = list(names)
     archive = rjoin(directory, archive_name)
     if is_windows:
@@ -94,12 +119,21 @@ def pack_command(
     # "./name" keeps names that start with "-" from being read as options.
     args = " ".join(sh_quote("./" + n) for n in names)
     target = sh_quote("./" + archive_name)
+    prefix = ("umask 077 && " if private else "") + f"cd {sh_quote(directory)} && "
     if fmt == ARCHIVE_ZIP:
-        return f"cd {sh_quote(directory)} && zip -r -q {target} {args}"
-    return f"cd {sh_quote(directory)} && tar -czf {target} {args}"
+        # zip adds to an existing archive (tar and Windows replace it), which
+        # would bring old files back to life in it.
+        return f"{prefix}rm -f {target} && zip -r -q {target} {args}"
+    return f"{prefix}tar -czf {target} {args}"
 
 
-def extract_command(is_windows: bool, archive_path: str, dest_dir: str) -> str:
+def extract_command(is_windows: bool, archive_path: str, dest_dir: str,
+                    own_umask: bool = False) -> str:
+    """
+    Unpack an archive into dest_dir. For root, tar restores the modes stored
+    in the archive; `own_umask` gives the files the modes new files get
+    (for archives this app packed on Windows, which knows no Unix modes).
+    """
     kind = archive_kind(archive_path)
     if is_windows:
         a, d = native(archive_path, True), native(dest_dir, True)
@@ -113,12 +147,22 @@ def extract_command(is_windows: bool, archive_path: str, dest_dir: str) -> str:
         )
     if kind == "zip":
         return f"unzip -o -q {sh_quote(archive_path)} -d {sh_quote(dest_dir)}"
-    return f"tar -xf {sh_quote(archive_path)} -C {sh_quote(dest_dir)}"
+    option = "--no-same-permissions " if own_umask else ""
+    return f"tar {option}-xf {sh_quote(archive_path)} -C {sh_quote(dest_dir)}"
 
 
 def default_archive_name(names: list[str], fmt: str) -> str:
+    """Suggested name; never one of `names`, which packing would overwrite."""
     base = split_name(names[0])[0] if len(names) == 1 else "archive"
-    return f"{base or 'archive'}.{fmt}"
+    return free_archive_name(f"{base or 'archive'}.{fmt}", names)
+
+
+def free_archive_name(name: str, names: Iterable[str]) -> str:
+    """`name`, or a numbered variant if it is one of the entries to pack."""
+    taken = {n.casefold() for n in names}
+    if name.casefold() not in taken:
+        return name
+    return keep_both_name(name, lambda n: n.casefold() in taken)
 
 
 # ── Checksums ────────────────────────────────────────────────────────────────

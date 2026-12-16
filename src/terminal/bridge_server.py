@@ -246,7 +246,10 @@ class TerminalBridgeServer:
             0,
             max_size=_MAX_WS_MSG_BYTES,
             ping_interval=30,
-            ping_timeout=10,
+            # No timeout: while a paste waits for the shell, the connection is
+            # not read, the answer to a ping is not seen either, and the
+            # session was closed. A web view that is gone closes its socket.
+            ping_timeout=None,
         )
         self._server = server
         self._port = server.sockets[0].getsockname()[1]
@@ -325,10 +328,8 @@ class TerminalBridgeServer:
                     self._handle_control(conn_id, message)
                     continue
                 try:
-                    # In a worker thread: sendall() waits while the SSH window
-                    # is full (a large paste) and would stop every session.
-                    await asyncio.get_running_loop().run_in_executor(
-                        None, session.channel.sendall, message)
+                    if not await self._send_to_shell(session.channel, websocket, message):
+                        break
                 except Exception as e:
                     logger.debug("Terminal: WS→SSH send error: %s", e)
                     break
@@ -337,6 +338,37 @@ class TerminalBridgeServer:
         finally:
             forwarder.cancel()
             logger.debug("Terminal: WebSocket disconnected for %s", conn_id)
+
+    @staticmethod
+    async def _send_to_shell(channel, websocket, data: bytes) -> bool:
+        """
+        Send input to the shell; False once the session or the tab is closed.
+
+        The channel does not block: while the SSH window is full (a program
+        that does not read its input yet), send() raises socket.timeout.
+        sendall() passed that on after part of the data, and a large paste
+        ended the session. Here the rest waits until the program reads again.
+
+        In a worker thread all the same: during a key exchange send() waits,
+        which would stop every session.
+        """
+        from websockets.protocol import State
+        loop = asyncio.get_running_loop()
+        done, pause = 0, 0.01
+        while done < len(data):
+            if channel.closed or websocket.state is not State.OPEN:
+                return False
+            try:
+                sent = await loop.run_in_executor(None, channel.send, data[done:done + 65536])
+            except TimeoutError:                # socket.timeout: the window is full
+                await asyncio.sleep(pause)
+                pause = min(pause * 2, 0.25)
+                continue
+            if sent <= 0:                       # paramiko: the channel is closed
+                return False
+            done += sent
+            pause = 0.01
+        return True
 
     def _handle_control(self, conn_id: str, message: str) -> None:
         """A control message from xterm.js, e.g. {"type": "resize", ...}."""

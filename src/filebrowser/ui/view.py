@@ -927,7 +927,8 @@ class FileBrowserView(QWidget):
                 return
         if not self._batch_can_open(program, entry.name):
             return
-        local = os.path.join(self._temp_dir, uuid.uuid4().hex[:8], entry.name)
+        # The name Windows gives the file: it drops dots and spaces at the end.
+        local = os.path.join(self._temp_dir, uuid.uuid4().hex[:8], entry.name.rstrip(". "))
 
         def downloaded(job: TransferJob) -> None:
             if job.state != DONE:
@@ -1415,9 +1416,22 @@ class FileBrowserView(QWidget):
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         name, fmt = dlg.values()
-        cmd = commands.pack_command(pane.fs.is_windows, pane.current_dir,
-                                    [e.name for e in entries], name, fmt)
-        self._exec(cmd, pane, tr("fb.status.packing"), select=[name])
+        fs, directory = pane.fs, pane.current_dir
+        cmd = commands.pack_command(fs.is_windows, directory, [e.name for e in entries], name, fmt)
+
+        def checked(existing: Optional[FileEntry]) -> None:
+            # Packing replaces a file of that name on the server for good.
+            if existing is not None:
+                if existing.is_dir:
+                    self.show_error(tr("fb.pack.title"), tr("fb.pack.is_folder", name=name))
+                    return
+                if not StyledMessageBox.question(
+                        self, tr("fb.pack.title"), tr("fb.pack.exists", name=name),
+                        yes_text=tr("fb.conflict.overwrite"), no_text=tr("dialog.cancel"),
+                        destructive=True):
+                    return
+            self._exec(cmd, pane, tr("fb.status.packing"), select=[name], fs=fs)
+        self._run(lambda: fs.stat(rjoin(directory, name)), checked, tr("fb.error.command_title"))
 
     def extract(self, pane: FilePane, entry: FileEntry) -> None:
         cmd = commands.extract_command(pane.fs.is_windows, entry.path, pane.current_dir)
@@ -1430,8 +1444,9 @@ class FileBrowserView(QWidget):
                                          rjoin(pane.current_dir, new))
         self._exec(cmd, pane, tr("fb.status.working"), select=[new])
 
-    def _exec(self, cmd: str, pane: FilePane, busy: str, select: Optional[list[str]] = None) -> None:
-        fs = pane.fs
+    def _exec(self, cmd: str, pane: FilePane, busy: str, select: Optional[list[str]] = None,
+              fs=None) -> None:
+        fs = fs or pane.fs
 
         def work():
             code, out, err = fs.run(cmd, timeout=3600)

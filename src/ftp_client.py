@@ -625,8 +625,14 @@ class FtpClient:
 # ── Listing helpers ─────────────────────────────────────────────────────────
 
 def _normalize(path: str) -> str:
-    """Collapse a browser path into an absolute POSIX FTP path."""
-    path = (path or "/").replace("\\", "/").strip()
+    """
+    Collapse a browser path into an absolute POSIX FTP path.
+
+    Spaces stay: "photos " is another folder than "photos", and deleting the
+    first one emptied the second. What the user types is trimmed where it is
+    typed.
+    """
+    path = (path or "/").replace("\\", "/")
     if not path.startswith("/"):
         path = "/" + path
     while "//" in path:
