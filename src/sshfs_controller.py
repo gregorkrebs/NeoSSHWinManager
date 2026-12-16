@@ -273,6 +273,7 @@ class SSHFSController:
 
     def __init__(self):
         self._process_lock = threading.RLock()
+        self._pending_letters: set = set()      # letters of mounts that are starting
         self._mount_processes: dict[str, subprocess.Popen] = {}
         self._label_generations: dict[str, object] = {}
 
@@ -374,9 +375,21 @@ class SSHFSController:
         reconnect: the setting "Reconnect on connection loss"; without it
         sshfs ends when the connection drops and the drive goes away.
         """
-        result = self._mount_direct(conn, disable_cache=disable_cache,
-                                    safe_writes=safe_writes, ignore_config=ignore_config,
-                                    reconnect=reconnect)
+        # Reserve the letter: until sshfs has mounted, Windows reports it as
+        # free, and WinFsp lets two mounts share one letter.
+        letter = self._drive_char(conn.drive_letter)
+        with self._process_lock:
+            if letter is not None and letter in self._pending_letters:
+                return MountResult(False, f"Laufwerksbuchstabe {letter}: ist bereits belegt.",
+                                   "drive_in_use")
+            self._pending_letters.add(letter)
+        try:
+            result = self._mount_direct(conn, disable_cache=disable_cache,
+                                        safe_writes=safe_writes, ignore_config=ignore_config,
+                                        reconnect=reconnect)
+        finally:
+            with self._process_lock:
+                self._pending_letters.discard(letter)
         if result.success:
             self._set_drive_label(conn)
         return result
@@ -480,11 +493,17 @@ class SSHFSController:
             "-oidmap=user",
             "-ouid=-1",
             "-ogid=-1",
-            # umask only shapes the modes shown to Windows (the server still
-            # enforces its own permissions). create_umask applies to files and
-            # folders created through the drive: 000 made them writable for
-            # every account on the server.
-            "-oumask=000",
+            # WinFsp turns the mode it shows into the Windows permissions of
+            # every file and enforces them. The drive letter belongs to this
+            # logon session, the volume behind it (\Device\Volume{...}) does
+            # not: with umask 000 "Everyone" had write access, so any other
+            # Windows account on this PC could use the server as this user.
+            # 077 leaves the mounting user (uid=-1: owner of everything) and
+            # nobody else; 007 would not do, the group (gid=-1) holds every
+            # local account. The server still applies its own permissions.
+            "-oumask=077",
+            # Applies to files and folders created through the drive, on the
+            # server: 000 made them writable for every account there.
             "-ocreate_umask=022",
             "-odefault_permissions",
         ]

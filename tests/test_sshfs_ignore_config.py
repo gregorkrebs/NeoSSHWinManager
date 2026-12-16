@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from src.config import AppSettings, Connection
 
@@ -76,7 +76,7 @@ class IgnoreSshConfigTests(unittest.TestCase):
     def test_mount_and_worker_forward_option(self):
         mount = extract("src/sshfs_controller.py", "mount",
                         dict(Connection=Connection, MountResult=object))
-        controller = Mock()
+        controller = MagicMock()
         controller._mount_direct.return_value.success = False
         mount(controller, Mock(), ignore_config=True)
         self.assertTrue(controller._mount_direct.call_args.kwargs["ignore_config"])

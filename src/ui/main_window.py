@@ -4997,7 +4997,12 @@ class MainWindow(FramelessMainWindow):
         shared = bool(getattr(settings, "allow_shared_drive_letters", False))
         auto_pick = shared and bool(getattr(settings, "auto_pick_free_drive_letter", False))
         wanted = norm_letter(conn.drive_letter)
-        in_use = self._drives_in_use()
+        # Letters of mounts that are still starting: Windows does not show the
+        # drive yet, and WinFsp lets a second mount take the same letter. The
+        # later one then hid the earlier one under its name.
+        pending = {cid: norm_letter(target) for cid, target in self._mount_targets.items()
+                   if cid != conn.id}
+        in_use = self._drives_in_use() | {l for l in pending.values() if l}
         if wanted and wanted not in in_use:
             return wanted
 
@@ -5034,7 +5039,8 @@ class MainWindow(FramelessMainWindow):
             self._set_status(tr("status.mount_letter_busy", name=conn.name, drive=busy))
             return None
 
-        owner = next((c for c in others if mounted.get(c.id) == wanted), None)
+        owner = next((c for c in others
+                      if wanted in (mounted.get(c.id), pending.get(c.id))), None)
         by = (tr("mount.letter_busy.by_host", name=owner.name) if owner
               else tr("mount.letter_busy.by_drive"))
         if not StyledMessageBox.question(

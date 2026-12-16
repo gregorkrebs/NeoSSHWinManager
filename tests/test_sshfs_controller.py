@@ -497,6 +497,9 @@ def test_mount_command_trusts_known_keys_only_and_keeps_new_files_private(monkey
     cmd = popen.call_args.args[0]
     assert "-oStrictHostKeyChecking=yes" in cmd
     assert "-ocreate_umask=022" in cmd
+    # WinFsp enforces the modes on the volume, which every logon session can
+    # reach: 000 gave other accounts of this PC full access to the server.
+    assert "-oumask=077" in cmd and "-oumask=000" not in cmd
     assert not any("accept-new" in a for a in cmd)
 
 
