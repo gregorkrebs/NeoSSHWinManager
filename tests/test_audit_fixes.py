@@ -296,10 +296,7 @@ def test_repair_does_not_enter_junctions(tmp_path, monkeypatch):
         pytest.skip("cannot create a junction here")
     touched = []
     monkeypatch.setattr(permission_repair, "_take_ownership_one",
-                        lambda path, sid: touched.append(path) or True)
-    import src.database as db
-    monkeypatch.setattr(db, "_set_secure_permissions", lambda path, **kw: None)
-    monkeypatch.setattr(db, "_is_usable", lambda path: True)
+                        lambda handle, path, sid: touched.append(path) or True)
     permission_repair.repair_owner([data])
     assert data / "data.db" in touched
     assert not any("outside" in str(p) or p.name in ("j", "service.exe") for p in touched)

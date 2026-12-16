@@ -97,6 +97,25 @@ def _is_usable(path: Path) -> bool:
         return False
 
 
+def secure_dacl(user_sid, is_dir: bool):
+    """The DACL of the data folder and its files: full access for one account and SYSTEM."""
+    # Subfolders/files created later must inherit the same access, otherwise
+    # every new file falls back to the token default DACL and the folder ends
+    # up with a patchwork of permissions.
+    ace_flags = con.OBJECT_INHERIT_ACE | con.CONTAINER_INHERIT_ACE if is_dir else 0
+
+    dacl = win32security.ACL()
+    dacl.AddAccessAllowedAceEx(win32security.ACL_REVISION, ace_flags, _FULL, user_sid)
+    try:
+        dacl.AddAccessAllowedAceEx(
+            win32security.ACL_REVISION, ace_flags, _FULL,
+            win32security.ConvertStringSidToSid(_SYSTEM_SID),
+        )
+    except Exception as e:   # pragma: no cover – SYSTEM always resolves
+        _db_logger.debug(f"SYSTEM-SID nicht auflösbar: {e}")
+    return dacl
+
+
 def _set_secure_permissions(path: Path, user_sid=None, verify: bool = True) -> None:
     """
     Set secure file permissions on the database file.
@@ -161,23 +180,7 @@ def _set_secure_permissions(path: Path, user_sid=None, verify: bool = True) -> N
             "ACL-Setzung fehlgeschlagen: Konnte die SID des aktuellen Benutzers nicht ermitteln."
         )
 
-    # Subfolders/files created later must inherit the same access, otherwise
-    # every new file falls back to the token default DACL and the folder ends
-    # up with a patchwork of permissions.
-    ace_flags = (
-        con.OBJECT_INHERIT_ACE | con.CONTAINER_INHERIT_ACE if path.is_dir() else 0
-    )
-
-    dacl = win32security.ACL()
-    dacl.AddAccessAllowedAceEx(win32security.ACL_REVISION, ace_flags, _FULL, user_sid)
-    try:
-        dacl.AddAccessAllowedAceEx(
-            win32security.ACL_REVISION, ace_flags, _FULL,
-            win32security.ConvertStringSidToSid(_SYSTEM_SID),
-        )
-    except Exception as e:   # pragma: no cover – SYSTEM always resolves
-        _db_logger.debug(f"SYSTEM-SID nicht auflösbar: {e}")
-
+    dacl = secure_dacl(user_sid, path.is_dir())
     previous_dacl = sd.GetSecurityDescriptorDacl()
     sd.SetSecurityDescriptorDacl(1, dacl, 0)
     try:

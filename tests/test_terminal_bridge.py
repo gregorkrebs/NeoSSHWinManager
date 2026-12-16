@@ -36,8 +36,9 @@ class _FakeChannel:
     def recv(self, n):
         return self._ours.recv(n)
 
-    def sendall(self, data):
+    def send(self, data):
         self.sent.extend(data)
+        return len(data)
 
     def resize_pty(self, width, height):
         self.resized.append((width, height))

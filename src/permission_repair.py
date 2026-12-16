@@ -39,8 +39,17 @@ from src.app_logger import logger
 
 if sys.platform == "win32":
     import ctypes
+    import winreg
+
+    import ntsecuritycon
+    import pywintypes
     import win32api
+    import win32con
+    import win32file
     import win32security
+
+# CreateFile: open a link or junction itself, not its target (not in win32con).
+_FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 
 
 def _current_user_sid():
@@ -123,17 +132,119 @@ def _enable_privilege(name: str) -> None:
         logger.warning(f"Privileg {name} konnte nicht aktiviert werden: {e}")
 
 
-def _take_ownership_one(path: Path, user_sid) -> bool:
+class _LeadsElsewhere(Exception):
+    """The path is, or goes through, a link to something outside the data folder."""
+
+
+def _final_path(handle) -> str:
+    """Where an open file or folder really is, all links resolved (normcase)."""
+    path = win32file.GetFinalPathNameByHandle(handle, 0)
+    if path.startswith("\\\\?\\UNC\\"):
+        path = "\\" + path[7:]
+    elif path.startswith("\\\\?\\"):
+        path = path[4:]
+    return os.path.normcase(path)
+
+
+def _open_checked(path: Path, expected: str, access: int):
+    """
+    Open `path` itself and make sure that it is the object it should be:
+    returns (handle, is_dir). Everything is then changed through the handle.
+
+    The data folder belongs to a user who may replace anything in it at any
+    moment, e.g. a folder by a junction to C:\\Windows between a check and the
+    change. A path would then lead there with the rights of the elevated
+    helper; a handle stays with the object that was checked.
+    """
+    handle = win32file.CreateFile(
+        str(path), access | ntsecuritycon.FILE_READ_ATTRIBUTES,
+        win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE,
+        None, win32con.OPEN_EXISTING,
+        win32con.FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT, None)
+    try:
+        info = win32file.GetFileInformationByHandle(handle)
+        attributes, links = info[0], info[7]
+        is_dir = bool(attributes & win32con.FILE_ATTRIBUTE_DIRECTORY)
+        # The number of names first: if a hard link is deleted in between, the
+        # final path is the file's other name and gives it away.
+        if attributes & win32con.FILE_ATTRIBUTE_REPARSE_POINT or (not is_dir and links > 1) \
+                or _final_path(handle) != expected:
+            raise _LeadsElsewhere(str(path))
+    except BaseException:
+        handle.Close()
+        raise
+    return handle, is_dir
+
+
+def _take_ownership_one(handle, path: Path, user_sid) -> bool:
     try:
         sd = win32security.SECURITY_DESCRIPTOR()
         sd.SetSecurityDescriptorOwner(user_sid, False)
-        win32security.SetFileSecurity(
-            str(path), win32security.OWNER_SECURITY_INFORMATION, sd
-        )
+        win32security.SetKernelObjectSecurity(
+            handle, win32security.OWNER_SECURITY_INFORMATION, sd)
         return True
     except Exception as e:
         logger.error(f"Eigentümer-Übernahme fehlgeschlagen für {path}: {e}")
         return False
+
+
+def _repair_path(path: Path, expected: str, user_sid, verify: bool) -> bool:
+    """
+    Owner and DACL of one file or folder. Reports whether it is fixed, not
+    whether every single step succeeded: taking ownership is denied when the
+    DACL grants us no WRITE_OWNER — including the common case where we already
+    *are* the owner and only the DACL was broken — and failing the whole run
+    over that would report a repair that plainly worked as a failure.
+    Raises _LeadsElsewhere for a link.
+    """
+    from src.database import _is_usable, secure_dacl
+
+    dacl_access = win32con.WRITE_DAC | win32con.READ_CONTROL
+    owned = False
+    try:
+        try:
+            handle, is_dir = _open_checked(path, expected, win32con.WRITE_OWNER | dacl_access)
+        except pywintypes.error:
+            # Without the backup and restore privileges: the owner first, who
+            # may then always change the DACL.
+            try:
+                handle, _ = _open_checked(path, expected, win32con.WRITE_OWNER)
+                try:
+                    owned = _take_ownership_one(handle, path, user_sid)
+                finally:
+                    handle.Close()
+            except pywintypes.error:
+                pass                             # we may be the owner already
+            handle, is_dir = _open_checked(path, expected, dacl_access)
+        else:
+            owned = _take_ownership_one(handle, path, user_sid)
+    except pywintypes.error as e:
+        if e.winerror in (2, 3):                 # deleted since it was listed
+            return True
+        logger.error(f"Rechte-Reparatur fehlgeschlagen für {path}: {e}")
+        return False
+
+    info = win32security.DACL_SECURITY_INFORMATION
+    try:
+        previous = win32security.GetKernelObjectSecurity(handle, info)
+        sd = win32security.SECURITY_DESCRIPTOR()
+        sd.SetSecurityDescriptorDacl(1, secure_dacl(user_sid, is_dir), 0)
+        win32security.SetKernelObjectSecurity(handle, info, sd)
+        if not verify:
+            # Repairing on somebody else's behalf (the elevated helper): their
+            # access is not ours to test, so ownership is the only signal left.
+            return owned
+        if _is_usable(path):
+            return True
+        # Never leave a folder behind that the app cannot open (issue #22).
+        logger.error(f"ACL-Reparatur hätte {path} gesperrt, vorherige Rechte bleiben.")
+        win32security.SetKernelObjectSecurity(handle, info, previous)
+        return _is_usable(path)
+    except Exception as e:
+        logger.error(f"ACL-Reparatur fehlgeschlagen für {path}: {e}")
+        return False
+    finally:
+        handle.Close()
 
 
 def repair_owner(paths: list[Path], target_sid_str: str | None = None) -> bool:
@@ -156,8 +267,8 @@ def repair_owner(paths: list[Path], target_sid_str: str | None = None) -> bool:
     if sys.platform != "win32":
         return True
 
-    _enable_privilege("SeTakeOwnershipPrivilege")
-    _enable_privilege("SeRestorePrivilege")
+    for privilege in ("SeTakeOwnershipPrivilege", "SeRestorePrivilege", "SeBackupPrivilege"):
+        _enable_privilege(privilege)
 
     user_sid = None
     if target_sid_str:
@@ -176,26 +287,6 @@ def repair_owner(paths: list[Path], target_sid_str: str | None = None) -> bool:
     own_sid = _current_user_sid()
     verify = own_sid is not None and own_sid == user_sid
 
-    from src.database import _is_usable, _set_secure_permissions
-
-    def fix(target: Path) -> bool:
-        """Repairs one path and reports whether it is fixed, not whether every
-        single step succeeded. Taking ownership is denied when the DACL grants
-        us no WRITE_OWNER — including the common case where we already *are*
-        the owner and only the DACL was broken — and failing the whole run over
-        that would report a repair that plainly worked as a failure."""
-        owned = _take_ownership_one(target, user_sid)
-        try:
-            _set_secure_permissions(target, user_sid=user_sid, verify=verify)
-        except Exception as e:
-            logger.error(f"ACL-Reparatur fehlgeschlagen für {target}: {e}")
-            return False
-        if verify:
-            return _is_usable(target)
-        # Repairing on somebody else's behalf (the elevated helper): their
-        # access is not ours to test, so ownership is the only signal left.
-        return owned
-
     ok = True
     for base in paths:
         if not base.exists():
@@ -204,34 +295,58 @@ def repair_owner(paths: list[Path], target_sid_str: str | None = None) -> bool:
             logger.error(f"Rechte-Reparatur verweigert für {base}: kein Datenordner der App.")
             ok = False
             continue
-        # The folder itself first: a folder we are locked out of cannot be
-        # walked, so os.walk() would silently return nothing and leave every
-        # file inside it broken.
-        if not fix(base):
+        if _is_in_foreign_profile(base, user_sid):
+            logger.error(f"Rechte-Reparatur verweigert für {base}: Profil eines anderen Kontos.")
             ok = False
-        if not base.is_dir():
             continue
-        for root, dirs, files in os.walk(base):
-            root_p = Path(root)
+        top = Path(os.path.abspath(base))
+        pending = [top]
+        while pending:
+            path = pending.pop()
+            # Listed before and after the repair: a folder we are locked out
+            # of can only be read afterwards, one that is handed to another
+            # account perhaps only before.
+            children = set(_children(path)) if path.is_dir() else set()
             # Links, junctions and hard-linked files lead to objects outside
             # the folder: run elevated, the repair would hand those to the
-            # user (os.walk enters junctions). They are left alone.
-            kept = []
-            for name in dirs:
-                if _leads_elsewhere(root_p / name):
-                    logger.warning(f"Rechte-Reparatur: übersprungen (Verknüpfung): {root_p / name}")
-                    continue
-                kept.append(name)
-                if not fix(root_p / name):
+            # user. They are left alone. Each path is checked on the opened
+            # object, so a listing that was redirected meanwhile does no harm.
+            try:
+                if not _repair_path(path, os.path.normcase(path), user_sid, verify):
                     ok = False
-            dirs[:] = kept
-            for name in files:
-                if _leads_elsewhere(root_p / name):
-                    logger.warning(f"Rechte-Reparatur: übersprungen (Verknüpfung): {root_p / name}")
-                    continue
-                if not fix(root_p / name):
-                    ok = False
+            except _LeadsElsewhere:
+                logger.warning(f"Rechte-Reparatur: übersprungen (Verknüpfung): {path}")
+                ok = ok and path != top
+                continue
+            if path.is_dir():
+                pending += sorted(children | set(_children(path)))
     return ok
+
+
+def _is_in_foreign_profile(path: Path, user_sid) -> bool:
+    """
+    True if `path` is in the profile folder of an account other than
+    `user_sid`: path and SID come from the command line, and whoever confirms
+    the UAC prompt sees neither. Nobody is to get another user's data this way.
+    """
+    target = os.path.normcase(os.path.abspath(path))
+    owners = set()
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList") as key:
+            for i in range(winreg.QueryInfoKey(key)[0]):
+                sid = winreg.EnumKey(key, i)
+                try:
+                    with winreg.OpenKey(key, sid) as profile:
+                        folder = winreg.QueryValueEx(profile, "ProfileImagePath")[0]
+                except OSError:
+                    continue
+                folder = os.path.normcase(os.path.expandvars(folder)).rstrip("\\")
+                if folder and target.startswith(folder + "\\"):
+                    owners.add(sid.removesuffix(".bak"))
+    except OSError as e:
+        logger.warning(f"Profilliste nicht lesbar: {e}")
+    return bool(owners) and win32security.ConvertSidToStringSid(user_sid) not in owners
 
 
 def _leads_elsewhere(path: Path) -> bool:
