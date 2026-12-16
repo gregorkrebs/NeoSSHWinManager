@@ -337,7 +337,7 @@ def test_folder_archive_upload_leaves_junctions_out(fs, tmp_path, qapp):
     from types import SimpleNamespace
     q = _queue(fs)
     jobs = []
-    q._scan = lambda fn: fn()                           # pack here, do not upload
+    q._scan = lambda batch, fn: fn(lambda: None)        # pack here, do not upload
     q._jobs_found = SimpleNamespace(emit=jobs.extend)
     q.upload_folder_as_archive(str(folder), "/srv")
     assert jobs

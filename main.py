@@ -127,6 +127,24 @@ from src.i18n import tr
 from src.channel import display_name
 
 
+def _write_crash_report(text: str) -> None:
+    """
+    Append to %APPDATA%\\SSHWinManager\\crash_report.txt. Only the owner may
+    read it: a stack trace can hold host and user names.
+    """
+    try:
+        folder = Path(os.environ.get("APPDATA", str(Path.home()))) / "SSHWinManager"
+        folder.mkdir(parents=True, exist_ok=True)
+        report_path = folder / "crash_report.txt"
+        with open(report_path, "a", encoding="utf-8") as f:
+            f.write("\n" + "=" * 80 + "\n")
+            f.write(text)
+        from src.database import _set_secure_permissions
+        _set_secure_permissions(report_path)
+    except Exception:
+        pass
+
+
 def _install_global_exception_handlers():
     """
     Install process-wide exception handlers for UI and worker threads.
@@ -149,22 +167,7 @@ def _install_global_exception_handlers():
             err_text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
 
             # Persist for diagnostics.
-            try:
-                appdata = os.environ.get("APPDATA", str(Path.home()))
-                report_path = Path(appdata) / "SSHWinManager" / "crash_report.txt"
-                with open(report_path, "a", encoding="utf-8") as f:
-                    f.write("\n" + "=" * 80 + "\n")
-                    f.write(err_text)
-                # SECURITY FIX: Restrict crash_report.txt to owner only
-                # to prevent other local users from reading stack traces that may
-                # contain connection metadata (host, user, etc.)
-                try:
-                    from src.database import _set_secure_permissions
-                    _set_secure_permissions(report_path)
-                except Exception:
-                    pass
-            except Exception:
-                pass
+            _write_crash_report(err_text)
 
             # App logger (if already initialized).
             try:
@@ -532,9 +535,9 @@ def main():
         sys.exit(app.exec())
     except Exception as e:
         err_msg = f"FATAL CRASH during startup/main loop: {e}\n{traceback.format_exc()}"
-        print(err_msg, file=sys.stderr)
-        with open("crash_report.txt", "w", encoding="utf-8") as f:
-            f.write(err_msg)
+        _write_crash_report(err_msg)
+        if sys.stderr is not None:               # None in the windowed exe
+            print(err_msg, file=sys.stderr)
         try:
             from src.app_logger import logger
             logger.error(err_msg)

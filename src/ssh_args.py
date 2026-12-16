@@ -24,7 +24,7 @@ import ipaddress
 
 _HOST_CHARS = "._-"
 _SCOPE_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
-_CYGWIN_SPECIAL = set("'\"*?[]{}")
+CYGWIN_SPECIAL = set("'\"*?[]{}")
 
 
 def is_safe_cli_value(value: str) -> bool:
@@ -86,4 +86,4 @@ def is_safe_sshfs_value(value: str) -> bool:
     """
     return (is_safe_cli_value(value)
             and value[0] not in "@~"
-            and not any(c in _CYGWIN_SPECIAL for c in value))
+            and not any(c in CYGWIN_SPECIAL for c in value))

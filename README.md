@@ -236,13 +236,15 @@ python -m pytest tests/ -v
 
 ### How mounting works
 
-sshfs-win exposes remote SSH paths under a UNC format that Windows `net use` understands:
+The app starts the `sshfs.exe` of SSHFS-Win directly, one process per drive. WinFsp makes it a local drive that belongs to your Windows account:
 
 ```
-net use X: \\sshfs.r\user@host!22\var\www /persistent:no
+sshfs.exe user@host:/var/www X: -p22 -f -oStrictHostKeyChecking=yes ...
 ```
 
-The app builds this command from the connection settings and tracks the mount state via drive enumeration.
+Before that, the app compares the server's host key with your `known_hosts` file and asks about a server it does not know. The mount state is read from the running processes and the drive list.
+
+The app does not use the network paths SSHFS-Win also offers (`net use X: \\sshfs\user@host`): SSHFS-Win connects those without checking the host key.
 
 ### Project layout
 
@@ -258,7 +260,7 @@ neosshwinmanager/
 │   ├── crypto.py                 # Encryption, Windows Credential Manager
 │   ├── database.py               # SQLite schema and migrations
 │   ├── config.py                 # Data models
-│   ├── sshfs_controller.py       # Mount / unmount via net use
+│   ├── sshfs_controller.py       # Mount / unmount via sshfs.exe
 │   ├── drive_utils.py            # Drive letters
 │   ├── ssh_launcher.py           # OpenSSH / PuTTY terminals, CLI sessions
 │   ├── sftp_client.py            # SFTP for the file browser and system info

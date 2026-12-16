@@ -209,7 +209,8 @@ class _JobList(QWidget):
             "retry": bool(states),
             "remove": bool(states),
             "retry_all": has_rows,
-            "all": has_rows,
+            # "Cancel all" also stops a folder scan that has not found files yet.
+            "all": has_rows or (self.name == PENDING and self._panel.scanning()),
         }
         for key, btn in self._buttons.items():
             btn.setEnabled(enabled.get(key, True))
@@ -291,6 +292,7 @@ class TransferPanel(QTabWidget):
         queue.jobs_removed.connect(self._on_removed)
         queue.log_added.connect(lambda e, h=host: self._on_log(e, h))
         queue.activity_changed.connect(self._update_title)
+        queue.activity_changed.connect(self.lists[PENDING].update_buttons)
 
     def set_palette(self, palette) -> None:
         """Theme switch (the browser re-colours the buttons itself)."""
@@ -309,6 +311,9 @@ class TransferPanel(QTabWidget):
         """A host was closed: its (finished) jobs leave the list, the log stays."""
         self._queues.pop(queue, None)
         self._on_removed([jid for jid, q in self._owner.items() if q is queue])
+
+    def scanning(self) -> bool:
+        return any(queue.scanning() for queue in self._queues)
 
     def _jobs(self):
         for queue in self._queues:

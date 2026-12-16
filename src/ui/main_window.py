@@ -299,9 +299,11 @@ class MainWindow(FramelessMainWindow):
         self._cards: dict[str, ConnectionCard] = {}
         self._selected_id: str | None = None
         self._workers: dict[str, QThread] = {}
+        self._delete_after_unmount: set[str] = set()  # hosts to delete once disconnected
         self._terminal_connect_workers: dict[str, TerminalConnectWorker] = {}
         self._terminal_pending_conn: dict[str, object] = {}
         self._terminal_connecting: set[str] = set()  # conn_ids with a connect in flight
+        self._terminal_replaces: dict[str, str] = {}  # new session key → tab it takes over (reconnect)
         self._file_browser = None               # the file browser page (all hosts), built on first use
         self._fb_settings = None                # its settings (see _file_browser_settings())
         self._panel_mode: str = _PANEL_NONE
@@ -4834,7 +4836,7 @@ class MainWindow(FramelessMainWindow):
 
     def _delete_connection(self, conn_id: str):
         conn = self._mgr.get_by_id(conn_id)
-        if not conn:
+        if not conn or conn_id in self._workers:     # connecting or disconnecting
             return
         card = self._cards.get(conn_id)
         if card and card.is_mounted:
@@ -4844,17 +4846,25 @@ class MainWindow(FramelessMainWindow):
                 yes_text=tr("delete.anyway"), no_text=tr("dialog.cancel"), destructive=True
             ):
                 return
-            self._controller.unmount(self._effective_letter(conn))
-            self._save_active_mount(conn_id, False)
-        else:
-            if not StyledMessageBox.question(
-                self, tr("delete.title"),
-                tr("delete.confirm", name=conn.name),
-                yes_text=tr("main.delete"), no_text=tr("dialog.cancel"), destructive=True
-            ):
-                return
-        self._mgr.delete(conn_id)
-        self._close_right_panel_force()
+            # Disconnect in the worker (it can take many seconds) and delete
+            # once the drive is gone. If that fails, the host stays: without
+            # it, nothing in the app could disconnect the drive any more.
+            if conn_id not in self._workers:
+                self._delete_after_unmount.add(conn_id)
+                self._on_unmount(conn_id)
+            return
+        if not StyledMessageBox.question(
+            self, tr("delete.title"),
+            tr("delete.confirm", name=conn.name),
+            yes_text=tr("main.delete"), no_text=tr("dialog.cancel"), destructive=True
+        ):
+            return
+        self._delete_now(conn)
+
+    def _delete_now(self, conn):
+        self._mgr.delete(conn.id)
+        if self._panel_conn_id == conn.id:       # another host may be open by now
+            self._close_right_panel_force()
         self._refresh_list()
         self._set_status(tr("status.connection_deleted", name=conn.name))
 
@@ -5159,6 +5169,8 @@ class MainWindow(FramelessMainWindow):
         worker.start()
 
     def _on_unmount_finished(self, conn_id: str, result):
+        delete = conn_id in self._delete_after_unmount
+        self._delete_after_unmount.discard(conn_id)
         try:
             worker = self._workers.pop(conn_id, None)
             if worker is not None:
@@ -5178,6 +5190,9 @@ class MainWindow(FramelessMainWindow):
                     card.update_mount_state(False)
                     card.set_mounted_letter(None)
                 self._save_active_mount(conn_id, False)
+                if delete and conn:
+                    self._delete_now(conn)
+                    return
                 self._set_status(tr("status.disconnected", name=conn.name if conn else "?"))
                 try:
                     if self._panel_conn_id == conn_id:
@@ -5804,8 +5819,24 @@ class MainWindow(FramelessMainWindow):
             self._set_status(tr("prereq.missing_winfsp"))
         elif not status["sshfs_win"]:
             self._set_status(tr("prereq.missing_sshfs"))
+        elif status["winfsp_outdated"]:
+            version = status["winfsp_outdated"]
+            self._set_status(tr("prereq.outdated", version=version))
+            QTimer.singleShot(3000, lambda: self._show_winfsp_notice(version))
         else:
             self._set_status(tr("prereq.ok", path=status['sshfs_exe']))
+
+    def _show_winfsp_notice(self, version: str):
+        """Once per installed version: this WinFsp has known security holes."""
+        from PyQt6.QtCore import QUrl
+        from PyQt6.QtGui import QDesktopServices
+        from src.config import take_winfsp_notice
+        if not self.isVisible() or not take_winfsp_notice(version):
+            return
+        if StyledMessageBox.question(
+                self, tr("prereq.outdated.title"), tr("prereq.outdated.text", version=version),
+                yes_text=tr("prereq.dialog.download_winfsp"), no_text=tr("prereq.outdated.later")):
+            QDesktopServices.openUrl(QUrl("https://winfsp.dev/rel/"))
 
     def _load_active_mounts(self):
         try:
@@ -6279,6 +6310,7 @@ class MainWindow(FramelessMainWindow):
         if worker:
             worker.deleteLater()
         conn_auth = self._terminal_pending_conn.pop(session_key, None)
+        replaces = self._terminal_replaces.pop(session_key, None)
 
         if token is None:
             reason = self._bridge_server.take_connect_error(session_key) if self._bridge_server else ""
@@ -6294,7 +6326,11 @@ class MainWindow(FramelessMainWindow):
         panel.load_session(token)
 
         tabs = self._terminal_conn_tabs.setdefault(conn_id, [])
-        tabs.append(session_key)
+        if replaces in tabs:
+            tabs[tabs.index(replaces)] = session_key
+            self._teardown_session_key(replaces)
+        else:
+            tabs.append(session_key)
         self._terminal_active_tab[conn_id] = session_key
 
         self._rebuild_tab_bar(conn_id)
@@ -6366,7 +6402,8 @@ class MainWindow(FramelessMainWindow):
             self._teardown_session_key(sk)
         self._terminal_conn_tabs.pop(conn_id, None)
         self._terminal_active_tab.pop(conn_id, None)
-        self._terminal_session_counter.pop(conn_id, None)
+        # _terminal_session_counter keeps counting: a session key is never
+        # used twice, so nothing left of an old session can meet a new one.
         self._update_card_terminal_indicator(conn_id)
 
     def _on_new_terminal_session(self):
@@ -6405,34 +6442,30 @@ class MainWindow(FramelessMainWindow):
             self._update_card_terminal_indicator(conn_id)
 
     def _on_terminal_reconnect(self, session_key: str):
-        """User pressed 'Reconnect' in the xterm.js overlay for session_key."""
+        """
+        User pressed 'Reconnect' in the xterm.js overlay for session_key.
+
+        The tab stays until the new session is connected and takes its place
+        (_on_terminal_connected). Cancelling the password question or a server
+        that does not answer leaves it with its Reconnect button.
+        """
         conn_id = session_key.rsplit("#", 1)[0]
-        tabs = self._terminal_conn_tabs.get(conn_id, [])
-        if session_key not in tabs:
+        if session_key not in self._terminal_conn_tabs.get(conn_id, []):
             return
-
-        if conn_id in self._terminal_connecting:
+        if conn_id in self._terminal_connecting or self._bridge_server is None:
             return
-
-        # Destroy old session
-        self._teardown_session_key(session_key)
-        tabs.remove(session_key)
-        self._terminal_conn_tabs[conn_id] = tabs
-
-        # Create fresh session in its place
         conn = self._mgr.get_by_id(conn_id)
         if not conn:
             return
         conn_auth = self._prepare_auth(conn)
-        if conn_auth is None:
-            return
-        if self._bridge_server is None:
+        if conn_auth is None or conn_id in self._terminal_connecting:
             return
 
         idx = self._terminal_session_counter.get(conn_id, 0) + 1
         self._terminal_session_counter[conn_id] = idx
         new_key = f"{conn_id}#{idx}"
 
+        self._terminal_replaces[new_key] = session_key
         self._start_terminal_connect(new_key, conn_auth)
 
     def _update_card_terminal_indicator(self, conn_id: str):

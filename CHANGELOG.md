@@ -10,7 +10,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
-Fixes from three security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
+Fixes from four security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
 
 ### What changes for you
 
@@ -76,6 +76,20 @@ Fixes from three security reviews of 1.8.0: protection against manipulated serve
 - **File names cannot run commands on servers with the fish shell.** A name with a backslash and an apostrophe ended the quoting of "Terminal here", Pack, Extract, Duplicate and the checksum.
 - **The mark "from the internet" is set for names that end in a dot or a space**, such as `report.docm.`. It went to a second, empty file, so Office opened the document without protection.
 - **The permission repair at startup cannot be led out of the data folder**, also not by swapping a folder for a junction while it runs with administrator rights. It refuses to hand the data of one Windows account to another.
+
+- **Properties no longer set wrong permissions.** Without a selection the dialog showed and applied `000` for the open folder (nobody could open it any more), for a link it showed `777` and set that on the target, and setuid, setgid and sticky were lost. It now shows the real permissions, leaves blank what it does not know, and changes nothing unless you change something.
+- **"Also apply to everything inside" no longer follows links** out of the folder, and files no longer get setuid or setgid from the folder's value.
+- **A paused transfer starts over when the file has changed meanwhile.** It went on after the bytes it had, made a file of two versions and showed it as done.
+- **"Cancel all" also stops folders that are still being read.** Files of a large folder were still transferred afterwards.
+- **"Cancel" in the "file exists" question cancels the whole batch in the list**, and "Retry" asks again. A cancelled URL upload or a cancelled transfer that had been paused before no longer leaves its partial file behind.
+- **"Extract here" asks first.** It replaced files of the same name on the server without asking.
+- **Deleting a connected host no longer freezes the window**, and the host is only deleted once its drive is disconnected. If that fails, you see why and the host stays, so you can still disconnect it.
+- **"Quit and disconnect"** tries a normal disconnect for a drive whose process could not be ended, instead of counting it as disconnected.
+- **Wildcards and exclusions in `known_hosts`** (`*.example.com`, `!host`) are read like OpenSSH does. A changed key of such a host got the question for a new server instead of being refused.
+- **Folders such as `R&D`, `Clients (old)` or `Büro 2` can be mounted**, and mounting works when your Windows user folder has letters like ö and a space in its name (`C:\Users\Jörg Müller`). Such folders were refused, failed with "Permission denied", or nothing could be mounted at all.
+- **An outdated WinFsp is reported.** WinFsp up to 2.2.26112 has security holes through which a program under an ordinary Windows account could gain full control of the PC (CVE-2026-3006, CVE-2026-7162). The app says so once per version and links to the download; it keeps working.
+- **Terminal:** what the server writes just before it ends a session (for example "This account is currently not available.") is shown. "Reconnect" keeps the tab when you cancel the login question or the server does not answer. A tab closed while it was loading can no longer end a later session.
+- **A crash at startup** is written to `%APPDATA%\SSHWinManager\crash_report.txt`, not into the current folder.
 
 <details>
 <summary>Technical details</summary>
@@ -202,6 +216,33 @@ Fixes from three security reviews of 1.8.0: protection against manipulated serve
 - `TerminalBridgeServer._send_to_shell()` replaces `sendall()`: the channel does not block, so `sendall()` raised `socket.timeout` as soon as the SSH window was full. The WebSocket has no ping timeout any more; while input waits, the answers to pings are not read.
 - `repair_owner()` opens every file and folder itself (`FILE_FLAG_OPEN_REPARSE_POINT`), checks on the handle that it is no link, has one name and lies where it should (`GetFinalPathNameByHandle`), and changes owner and DACL through the same handle. `_is_in_foreign_profile()` refuses folders in the profile of another account (`ProfileList`).
 - New `tests/test_third_review.py`.
+
+#### Fourth review: file browser
+
+- `PropertiesDialog._load_modes()` asks the server for the mode when the entry has none (the open folder without a selection, FTP without permissions in MLST) or is a link (`stat()` follows it, like chmod); FTP falls back to the parent's listing (`lstat()`). Unknown or differing modes stay blank, and `_apply()` only sends chmod after the boxes or the octal field were changed. The special bits are shown and kept (`_boxes_changed()`).
+- The recursive chmod skips `is_link` entries (OpenSSH's `setstat` follows links), gives files `mode & 0o777` and keeps the special bits of folders, like GNU chmod.
+- `_source_changed()` remembers size and mtime of the source per job; a resume or retry starts at offset 0 when they differ. `extra["created"]` survives pause and resume and is set for KEEP_BOTH and URL jobs, so a cancel deletes the partial file of a job that created it. A cancelled `URL_SERVER` job still leaves its file (not testable with the test server, which has no exec).
+- `_scan()` takes the batch and gives the scan a `check()`; `cancel_all()` sets a stop event per running scan. Jobs a stopped scan had already sent are added as cancelled; an archive upload that is being packed removes its temporary file. The transfer list's "Cancel all" is enabled while a scan runs (`TransferQueue.scanning()`).
+- `_apply_decision(CANCEL)` emits `_batch_cancelled`; the main thread cancels the batch through `cancel()`, which tells the list and drops archives. `retry()` forgets a remembered CANCEL.
+- `extract()` asks before `tar -xf`, `unzip -o` or `Expand-Archive -Force` runs.
+
+#### Fourth review: hosts, drives and WinFsp
+
+- `_delete_connection()` starts the `UnmountWorker` and deletes in `_on_unmount_finished()` on success; a host whose mount or unmount is running is not deleted.
+- `kill_mount_processes()` checks the return code of `taskkill` and returns drives whose process still exists.
+- `_host_matches()` reads `*`, `?` and `!` like OpenSSH's `match_hostname()`, case-insensitively; hashed entries as before.
+- `_is_safe_remote_path()` refuses only `..` components, control characters, backslashes and what Cygwin reads (`CYGWIN_SPECIAL`, now public in `ssh_args`). It refused `& ( ) ; $ !` and any `..` in a name, though the path never reaches a shell.
+- `_cygwin_command()`: started from a Windows process, Cygwin leaves the quotes on an argument whose glob expansion fails, which happens for non-ASCII arguments with a space. ssh then got `"user` as user name and `"C:/Users/Jörg Müller/..."` as option value. For such command lines sshfs runs with `CYGWIN=noglob`, and quoted `-o` paths go through environment variables (`${NEOSSH_PATH_n}`, expanded by OpenSSH 8.4 for `UserKnownHostsFile` and `IdentityFile`). Other command lines are unchanged. Checked with real mounts on SSHFS-Win 3.5.2 against the test server: folders `Büro 2`, `日本 語`, `R&D (ä)`, user folders `Jörg Müller`, `John Smith`, `Jörg, Müller`, password and key login, key in `Schlüssel, alt`.
+- `winfsp_version()` reads the file version of `winfsp-x64.dll` (`-a64`, `-x86`); `outdated_winfsp()` compares it with 2.2.26183, the first build without CVE-2026-3006 and CVE-2026-7162. The main window shows the notice once per version (`take_winfsp_notice()` in config.json).
+
+#### Fourth review: terminal, start and README
+
+- `_recv_channel()` reads until the buffer is empty before it reports a closed channel.
+- `_close_session_async()` drops the pending tokens of the session; an expired token closes its session. Session keys are no longer reused after all tabs of a host were closed.
+- `_on_terminal_reconnect()` asks for the login first and keeps the tab; `_on_terminal_connected()` puts the new session in its place (`_terminal_replaces`).
+- `main.py` writes every crash report through `_write_crash_report()` (data folder, owner only).
+- README: "How mounting works" described `net use \\sshfs.r\…`, which the app does not use; SSHFS-Win connects those paths without checking the host key.
+- New `tests/test_fourth_review.py`.
 
 </details>
 

@@ -272,16 +272,7 @@ class TerminalBridgeServer:
                 pt = self._pending_tokens.pop(token, None)
                 if pt:
                     logger.info("Terminal: expiring unused token for conn_id=%s", pt.conn_id)
-                    session = self._sessions.pop(pt.conn_id, None)
-                    if session:
-                        try:
-                            session.channel.close()
-                        except Exception:
-                            pass
-                        try:
-                            session.client.close()
-                        except Exception:
-                            pass
+                    await self._close_session_async(pt.conn_id)
 
     async def _ws_handler(self, websocket):
         # Extract token from path: /ws/{token}
@@ -300,6 +291,7 @@ class TerminalBridgeServer:
         # Check token has not expired (belt-and-suspenders alongside cleanup task)
         if time.monotonic() - pending.created_at > _TOKEN_EXPIRY_SEC:
             logger.warning("Terminal: expired token rejected for conn_id=%s", pending.conn_id)
+            await self._close_session_async(pending.conn_id)     # nobody can use it any more
             await websocket.close(1008, "Token expired")
             return
         conn_id = pending.conn_id
@@ -434,7 +426,11 @@ class TerminalBridgeServer:
     def _recv_channel(channel, stop: threading.Event | None = None) -> bytes | None:
         import select
         while True:
-            if channel.closed or (stop is not None and stop.is_set()):
+            if stop is not None and stop.is_set():
+                return None
+            # Closed does not mean read: what the server sent last (why it
+            # ends the session, "exit" output) is still in the buffer.
+            if channel.closed and not channel.recv_ready():
                 return None
             r, _, _ = select.select([channel], [], [], 0.2)
             if r:
@@ -445,6 +441,11 @@ class TerminalBridgeServer:
                     return None
 
     async def _close_session_async(self, conn_id: str):
+        # An unused token of this session would expire later and then close
+        # whatever session has the key by that time.
+        for token, pending in list(self._pending_tokens.items()):
+            if pending.conn_id == conn_id:
+                self._pending_tokens.pop(token, None)
         session = self._sessions.pop(conn_id, None)
         if session is None:
             return

@@ -813,6 +813,20 @@ class PackDialog(_Dialog):
 
 # ── Properties ───────────────────────────────────────────────────────────────
 
+def _current_mode(fs, entry: FileEntry) -> Optional[int]:
+    """
+    The permission bits chmod would change: of the target for a link. None if
+    the server does not say (FTP shows links as they are, and not every FTP
+    server reports permissions).
+    """
+    found = fs.stat(entry.path)
+    if (found is None or not found.mode) and not entry.is_link:
+        found = fs.lstat(entry.path)             # FTP: the line in the parent's listing
+    if found is None or not found.mode or found.is_link:
+        return None
+    return found.perm_bits
+
+
 class PropertiesDialog(_Dialog):
     def __init__(self, parent, theme: str, fs, entries: list[FileEntry]) -> None:
         title = entries[0].name if len(entries) == 1 else tr("fb.props.multi", count=len(entries))
@@ -860,9 +874,10 @@ class PropertiesDialog(_Dialog):
         self._perm_boxes: list[QCheckBox] = []
         self._octal: Optional[QLineEdit] = None
         self._recursive: Optional[QCheckBox] = None
+        self._perms_touched = False              # by the user: only then chmod is sent
         show_perms = getattr(fs, "can_chmod", False) and not getattr(fs, "is_windows", False)
         if show_perms:
-            self._perm_section(entries[0].perm_bits, has_dirs)
+            self._perm_section(has_dirs)
 
         if single and not single.is_dir:
             sha_row = QHBoxLayout()
@@ -880,16 +895,20 @@ class PropertiesDialog(_Dialog):
         close = _btn(tr("fb.common.close"))
         close.clicked.connect(self.reject)
         buttons = [close]
+        self._apply_btn: Optional[QPushButton] = None
         if show_perms:
-            apply = _btn(tr("fb.props.apply"), "primaryBtn")
-            apply.clicked.connect(self._apply)
-            buttons.append(apply)
+            self._apply_btn = _btn(tr("fb.props.apply"), "primaryBtn")
+            self._apply_btn.clicked.connect(self._apply)
+            buttons.append(self._apply_btn)
         self._status = PlainLabel()
         self._status.setObjectName("fbHint")
+        self._status.setWordWrap(True)
         self.body.addWidget(self._status)
         self.button_row(buttons)
+        if show_perms:
+            self._load_modes()
 
-    def _perm_section(self, bits: int, has_dirs: bool) -> None:
+    def _perm_section(self, has_dirs: bool) -> None:
         title = PlainLabel(tr("fb.col.permissions"))
         title.setObjectName("fbMetaTitle")
         self.body.addWidget(title)
@@ -906,15 +925,13 @@ class PropertiesDialog(_Dialog):
             grid.addWidget(lbl, r + 1, 0)
             for c in range(3):
                 box = QCheckBox()
-                shift = 8 - (r * 3 + c)
-                box.setChecked(bool(bits & (1 << shift)))
                 box.toggled.connect(self._boxes_changed)
                 self._perm_boxes.append(box)
                 grid.addWidget(box, r + 1, c + 1)
         self.body.addLayout(grid)
         row = QHBoxLayout()
         row.addWidget(PlainLabel(tr("fb.perm.octal")))
-        self._octal = QLineEdit(f"{bits & 0o777:03o}")
+        self._octal = QLineEdit()
         self._octal.setObjectName("formInput")
         self._octal.setFixedWidth(80)
         self._octal.textEdited.connect(self._octal_changed)
@@ -925,18 +942,58 @@ class PropertiesDialog(_Dialog):
             self._recursive = QCheckBox(tr("fb.perm.recursive"))
             self.body.addWidget(self._recursive)
 
-    def _mode_from_boxes(self) -> int:
+    def _load_modes(self) -> None:
+        """
+        Show the permissions the entries have now. The listing does not know
+        them for the folder that is open (nothing selected), and for a link it
+        has those of the link (always 777), while chmod changes its target:
+        ask the server in both cases.
+        """
+        if all(e.mode and not e.is_link for e in self._entries):
+            self._show_modes([e.perm_bits for e in self._entries])
+            return
+        fs, entries = self._fs, self._entries
+        self._enable_perms(False)
+        self._status.setText(tr("fb.status.loading"))
+
+        def work() -> list[Optional[int]]:
+            return [e.perm_bits if e.mode and not e.is_link else _current_mode(fs, e)
+                    for e in entries]
+
+        def failed(e) -> None:
+            self._show_modes([None])
+            self._status.setText(str(e))
+        self._tasks.run(work, self._show_modes, failed)
+
+    def _enable_perms(self, on: bool) -> None:
+        for w in (*self._perm_boxes, self._octal, self._recursive, self._apply_btn):
+            if w is not None:
+                w.setEnabled(on)
+
+    def _show_modes(self, modes: list[Optional[int]]) -> None:
+        """One common value is shown; unknown or different ones stay blank."""
+        self._enable_perms(True)
+        mode = modes[0] if len(set(modes)) == 1 else None
+        if mode is None:
+            self._status.setText(tr("fb.perm.unknown"))
+            return
+        self._status.setText("")
+        self._octal.setText(f"{mode:03o}")
+        self._octal_changed(self._octal.text())
+        self._perms_touched = False
+
+    def _boxes_changed(self) -> None:
         mode = 0
         for i, box in enumerate(self._perm_boxes):
             if box.isChecked():
                 mode |= 1 << (8 - i)
-        return mode
-
-    def _boxes_changed(self) -> None:
-        if self._octal is not None:
-            self._octal.setText(f"{self._mode_from_boxes():03o}")
+        # setuid, setgid and sticky have no boxes: keep them as they are.
+        special = (parse_octal_mode(self._octal.text()) or 0) & 0o7000
+        self._octal.setText(f"{special | mode:03o}")
+        self._perms_touched = True
 
     def _octal_changed(self, text: str) -> None:
+        self._perms_touched = True
         mode = parse_octal_mode(text)
         if mode is None:
             return
@@ -988,14 +1045,14 @@ class PropertiesDialog(_Dialog):
                         lambda e: self._sha.setText(str(e)))
 
     def _apply(self) -> None:
-        if self._octal is None:
-            self.accept()
+        recursive = bool(self._recursive and self._recursive.isChecked())
+        if self._octal is None or not (self._perms_touched or recursive):
+            self.accept()                        # nothing was changed
             return
         mode = parse_octal_mode(self._octal.text())
         if mode is None:
             self._status.setText(tr("fb.perm.invalid"))
             return
-        recursive = bool(self._recursive and self._recursive.isChecked())
         fs, entries = self._fs, self._entries
         self._status.setText(tr("fb.status.working"))
 
@@ -1007,7 +1064,14 @@ class PropertiesDialog(_Dialog):
                 if recursive and e.is_dir:
                     for _d, sub_dirs, sub_files in fs.walk(e.path):
                         for x in sub_dirs + sub_files:
-                            fs.chmod(x.path, mode)
+                            # chmod follows links: the target may lie outside
+                            # the folder (like "chmod -R", which skips them).
+                            if x.is_link:
+                                continue
+                            # setuid and setgid of a folder are not for the
+                            # files in it; a subfolder keeps its own.
+                            fs.chmod(x.path, mode | (x.mode & 0o7000) if x.is_dir
+                                     else mode & 0o777)
                             count += 1
             return count
 
