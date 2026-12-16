@@ -10,7 +10,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
-Fixes from two security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
+Fixes from three security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
 
 ### What changes for you
 
@@ -63,6 +63,19 @@ Fixes from two security reviews of 1.8.0: protection against manipulated servers
 - **System information works for connections set to "Ask when connecting"**, with the stored key or password. Switching hosts while it loads can no longer crash the app.
 - **Opening the SSH console no longer freezes the window** for up to 16 seconds when the server does not answer.
 - **The desktop shortcut** is created when your desktop is in OneDrive or your user folder has an apostrophe in its name.
+
+- **Mounted drives are closed to other Windows accounts on the same PC.** Another account, also one without administrator rights, could read and change the files on the server through the drive, with your login. Now only the account that mounted the drive can use it. Programs that run under another account or as a Windows service no longer see the files.
+- **Two hosts with the same drive letter that connect at the same moment** no longer end up on one letter, where one drive hid the other. The second one is offered a free letter.
+- **FTP: names with a space at the end are taken as they are.** Deleting the folder `photos ` emptied and deleted `photos` instead; opening, renaming and uploading hit the wrong one too.
+- **Synchronizing leaves folders alone that are links or junctions on one side.** With "Delete files on the target", everything the other side had in such a folder was deleted; without it, files were written through the link into a folder outside the chosen one. The comparison shows such a folder and says why nothing happens to it. A file that appears on the target after the comparison is no longer overwritten without asking.
+- **"Pack" no longer destroys an archive you selected.** Packing `site.zip` suggested the name `site.zip` and overwrote the file before it was read. The app now suggests a free name and asks before it replaces an archive that exists.
+- **Copying a file from a mounted drive into the same folder on the server no longer empties it.** Source and target are the same file then; the transfer is skipped and says so.
+- **Pasting a lot of text into the terminal works while a program is busy.** The session ended when the program did not read its input fast enough.
+- **"Upload folder as archive" as root no longer creates files every account on the server can change.**
+- **"Download as archive" keeps its temporary archive private and cleans it up.** Other accounts on the server could read it while it existed, and it stayed there after cancelling, after an error and when the window was closed.
+- **File names cannot run commands on servers with the fish shell.** A name with a backslash and an apostrophe ended the quoting of "Terminal here", Pack, Extract, Duplicate and the checksum.
+- **The mark "from the internet" is set for names that end in a dot or a space**, such as `report.docm.`. It went to a second, empty file, so Office opened the document without protection.
+- **The permission repair at startup cannot be led out of the data folder**, also not by swapping a folder for a junction while it runs with administrator rights. It refuses to hand the data of one Windows account to another.
 
 <details>
 <summary>Technical details</summary>
@@ -167,6 +180,28 @@ Fixes from two security reviews of 1.8.0: protection against manipulated servers
 - `_launch_console()` runs `launch_ssh_terminal()` in a `TaskRunner`.
 - `_create_desktop_shortcut()` uses `IShellLink` and `SHGetKnownFolderPath(FOLDERID_Desktop)`.
 - New `tests/test_review_fixes.py`; more tests in `test_audit_fixes.py`, `test_transfer_safety.py`, `test_sftp_hostkey.py`, `test_terminal_bridge.py`, `test_ipc_security.py`, `test_sshfs_controller.py` and `test_filebrowser_model.py`.
+
+#### Third review: mounting
+
+- sshfs gets `-oumask=077` instead of `000`. WinFsp turns the mode into the DACL of every file and enforces it: with `000` "Everyone" had `0x1201ef` (read and write). The drive letter belongs to the logon session, but the volume can be opened by any account as `\\?\GLOBALROOT\Device\Volume{...}`. `007` is not enough, as the group (`gid=-1`) holds every local account. Checked with a real mount: the own account reads, writes, renames, deletes and starts programs as before, a token of another logon session with only "Everyone" gets "Access denied".
+- `SSHFSController.mount()` reserves the letter in `_pending_letters` until the mount has finished; `_resolve_mount_letter()` counts the letters of running mount workers (`_mount_targets`) as taken. WinFsp lets two volumes take one letter.
+
+#### Third review: the file browser
+
+- `ftp_client._normalize()` no longer strips the path.
+- `commands.sh_quote()` puts backslashes and apostrophes into double quotes when a name holds a backslash, which POSIX shells and fish read alike.
+- `walk()` of both file systems reports the links it skips, `SyncSide.links` holds them, and `compare_trees()` leaves out everything at or below one, with one `ACT_NONE` row per link. Regression from 4224f09: before, the walk went through the link. `sync()` decides "overwrite" in advance only when the comparison saw both files.
+- `default_archive_name()`/`free_archive_name()` avoid the names to pack, `PackDialog` refuses them, and `pack()` checks the target with `stat()` first. `zip` gets `rm -f` before it, as it would add to the old archive.
+- `_is_same_file()`: a transfer that would overwrite or resume is skipped when the local path is on a server volume (`fs.on_server_volume()`: file system "FUSE...", network drive or UNC) and size and time are equal. `_check_complete()` fails a transfer whose source shrank while it was read.
+- `upload_folder_as_archive()` removes the write permission for others from the stored modes and unpacks with `--no-same-permissions` (repeated without it for a tar that does not know the option).
+- `download_as_archive()` packs with `umask 077`. The queue keeps track of its temporary archives (`_archives`) and deletes them when packing fails, a job is cancelled or removed from the list, or the session is closed; a failed download keeps its archive for "Retry". Trying again packs a new one.
+- `mark_from_internet()` and `_open_remote()` use the name Windows gives the file.
+
+#### Third review: terminal and permission repair
+
+- `TerminalBridgeServer._send_to_shell()` replaces `sendall()`: the channel does not block, so `sendall()` raised `socket.timeout` as soon as the SSH window was full. The WebSocket has no ping timeout any more; while input waits, the answers to pings are not read.
+- `repair_owner()` opens every file and folder itself (`FILE_FLAG_OPEN_REPARSE_POINT`), checks on the handle that it is no link, has one name and lies where it should (`GetFinalPathNameByHandle`), and changes owner and DACL through the same handle. `_is_in_foreign_profile()` refuses folders in the profile of another account (`ProfileList`).
+- New `tests/test_third_review.py`.
 
 </details>
 

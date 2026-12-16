@@ -61,6 +61,14 @@ Details for each version are in the [changelog](CHANGELOG.md).
     mode.
   - The startup permission repair, run as administrator, followed junctions out of
     the data folder.
+  - Other Windows accounts on the same PC could read and change the files on the
+    server through a mounted drive.
+  - A file or folder name could run commands on servers whose login shell is fish.
+  - Files uploaded as a folder archive by root were writable for every account on
+    the server, and the temporary archive of "Download as archive" was readable for
+    them.
+  - Documents opened from a server under a name that ends in a dot or a space were
+    not marked as coming from the internet.
 - **1.8.0**
   - For accounts set up with an older version, the stored SSH passwords could be
     read from a copy of the database file without knowing the app password.
