@@ -10,7 +10,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
-Fixes from a security review of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
+Fixes from two security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
 
 ### What changes for you
 
@@ -35,6 +35,34 @@ Fixes from a security review of 1.8.0: protection against manipulated servers an
 - **Resetting another user's password says what happens:** that user's connections cannot be read without the old password and are deleted, instead of staying in the list without name and server.
 - **Single-user mode without its stored password** (after copying the app data to another PC, reinstalling Windows or clearing the Credential Manager) explains what happened and offers to try again or to start over. Starting over keeps the old database file.
 - **CLI:** `--exec` no longer hangs when a command writes a lot of error output, and the output appears while the command runs. IPv6 addresses work as host names.
+
+- **File names on Windows servers can no longer run PowerShell commands.** A typographic apostrophe (’) in a file or folder name ended the quoting of Pack, Extract, Duplicate, "Download as archive" and the SHA-256 checksum (also the check after a transfer), so the rest of the name ran on the server under your account. Ordinary names such as `Gregor’s Report.docx` made these actions fail; they work now.
+- **"Terminal here" no longer types control characters from folder names.** A folder name on a Linux server could hold characters that erase the typed `cd` line and run a command of its own. Such folders open the terminal in the nearest parent folder.
+- **FTP: a file name cannot make the app act on another folder.** A name like `..\..\public_html` in a listing addressed that other folder, so deleting the parent folder, renaming the entry or uploading into it hit the real `/public_html`. Such names are left out of the listing.
+- **A `known_hosts` file with `@cert-authority` or `@revoked` lines no longer turns off the host key check.** With such a line every server looked new, so a changed key got the question for a new server instead of being refused. Keys marked `@revoked` are refused now. The command line tool checks host keys the same way as the rest of the app and works with servers whose stored key has another type.
+- **Server addresses are checked.** Addresses with commas, backslashes, spaces, quotes or `@` are refused in the connection form, left out of a FileZilla import, and never handed to Explorer, PuTTY, ssh or sshfs. A prepared FileZilla file could make "Open in Windows Explorer" contact another computer and send your Windows login there. IPv6 addresses now work with "Open in Windows Explorer".
+- **User names that sshfs would read as a file or pattern are refused** before mounting, for example one starting with `@`.
+- **F2 no longer shows passwords.** Outside debug mode the key did a debug lookup anyway; over a password field it showed the password in the status bar and wrote it to the log.
+- **"Start with Windows" works.** The setting was only saved and never reached Windows. It now uses the same autostart entry as the installer, and the box shows what Windows will do.
+- **"Auto-reconnect on connection loss" works.** It was saved but had no effect: drives always reconnected.
+- **Passwords that begin or end with a space keep it.** Saving a connection removed the spaces, and the login failed afterwards.
+- **A connection made from a template can be saved.** When the name was taken, the form suggested `web#2`, which the name check refuses. It now suggests `web 2`.
+- **Logging out or installing an update while files are transferring asks first.** Cancelling the question after logging out left the app without a signed-in user. With "Install now", the update was already started before the question and installed anyway.
+- **Resetting a user's password lifts the lockout** after too many wrong attempts. The new password used to be refused for up to 7 days.
+- **Single-user mode keeps its old password when it gets a new one.** "Start over" and switching to single-user mode replaced the only stored password of the database that was set aside. It is now kept in the Windows Credential Manager as `single_user_password.<name of the old file>` or `single_user_password.before-<time>`.
+- **Several Windows users on the same PC** (Remote Desktop, fast user switching) each get a working command line tool and password login in the SSH console. The second user's requests used to fail without a message.
+- **"Download as archive" works with folders that contain links pointing outside them**, such as Laravel's `public/storage`. The whole download used to fail; the links are now skipped and reported.
+- **FTP: links to folders open**, and deleting a link deletes only the link, also on servers that report links as folders.
+- **FTP: hidden files are listed on servers without MLSD** (vsftpd and others). A mirror download proposed deleting your local `.git`, `.env` or `.htaccess` because the server did not list them.
+- **Two-way sync no longer replaces newer server files** when the server sends no file time or one that cannot be read, or only shows the day for older files.
+- **"Upload folder as archive" leaves out junctions.** It packed content from outside the folder, and junctions like "My Music" made it fail.
+- **Files named like Windows devices** (`nul`, `con.txt`, `COM1`) are skipped. A download of such a file "finished" without a file, and `COM1` could hang.
+- **Files you open from a server are marked as coming from the internet**, as a browser does for downloads: Windows shows SmartScreen for programs, and Office opens documents in Protected View with macros blocked. Files you download into a folder are not marked.
+- **More file types ask before they run** when opened from a server: `.appref-ms`, `.msixbundle`, `.appxbundle`, `.website`, `.rdp`, `.theme`, `.themepack`, `.deskthemepack`, `.diagcab` and `.xll`.
+- **Terminal:** with many tabs open, new tabs no longer stay blank. Pasting a lot of text (more than 256 KB) no longer closes the session. Links in the output open in your browser when clicked.
+- **System information works for connections set to "Ask when connecting"**, with the stored key or password. Switching hosts while it loads can no longer crash the app.
+- **Opening the SSH console no longer freezes the window** for up to 16 seconds when the server does not answer.
+- **The desktop shortcut** is created when your desktop is in OneDrive or your user folder has an apostrophe in its name.
 
 <details>
 <summary>Technical details</summary>
@@ -105,6 +133,40 @@ Fixes from a security review of 1.8.0: protection against manipulated servers an
 #### Tests
 
 - New: `tests/test_audit_fixes.py`, `tests/test_launch_arguments.py`, `tests/test_plain_text.py`, `tests/test_transfer_safety.py`; changed expectations in `tests/test_sftp_hostkey.py`, `tests/test_host_key_checks.py`, `tests/test_ssh_identities.py` and `tests/test_filezilla_import.py`.
+
+#### Second review: commands and input checks
+
+- `commands.ps_quote()` doubles the ASCII apostrophe and U+2018 to U+201B, as `[CodeGeneration]::EscapeSingleQuotedStringContent` does. Before, a server name with `’` ended the PowerShell string in `pack_command`, `extract_command`, `duplicate_command`, `checksum_command` and `fetch_url_command`. `tests/test_filebrowser_integration.py` runs such a name through PowerShell and checks that no marker file is created.
+- `commands.terminal_cd_input()` replaces a path holding a control character (Unicode category Cc) by its nearest ancestor without one, on Linux and Windows: the line is typed into a PTY, whose line editing acts before the shell parses it.
+- New `ssh_args.is_valid_host()` (host name of letters, digits and `. - _`, IPv4, IPv6 with or without brackets, scope only of plain characters) and `is_safe_sshfs_value()` (no `@` or `~` at the start, none of `' " * ? [ ] { }`, because Cygwin re-parses sshfs.exe's command line). Used by the connection form, `filezilla_import._site()` (`import.fz.note.invalid_host`), `_open_ftp_in_explorer()`, `_mount_direct()`, the system info and the ssh/PuTTY launchers. `_is_ipv6_literal()` no longer accepts any text as scope.
+- `_debug_widget_under_mouse()` returns unless debug mode is on; `_log_widget_debug_info()` logs `<hidden>` for line edits in password echo mode.
+
+#### Second review: host keys
+
+- New `sftp_client.read_known_hosts()` reads known_hosts line by line: `paramiko.HostKeys()` raised `InvalidHostKey` (not an `SSHException`) for `@cert-authority`/`@revoked` lines, and `HostKeyVerifier._load()` then returned no keys. `@revoked` keys raise `HostKeyRevoked` (a `HostKeyChanged`); all stored keys of a type count.
+- `launch_ssh_in_current_terminal()` (CLI) uses `HostKeyVerifier` with its `transport_factory` instead of `load_host_keys()` + `RejectPolicy`.
+
+#### Second review: FTP and the file browser
+
+- `ftp_client._is_listable_name()` drops listed names with `/` or `\`; `_normalize()` keeps turning `\` into `/` for paths the user types.
+- `SftpEntry`/`FileEntry` got `is_link` and `mtime_precision`. `FtpClient._resolve_links()` asks with `CWD` whether a link is a folder; `FtpFS.lstat()` takes the entry from the parent listing; `_RemoteBase.rmtree()` passes the listed child entries down.
+- `_list_line_based()` tries `LIST -a` first and remembers when a server refuses it.
+- `compare_trees()` compares times within `max(tolerance, precision of both sides)` and gives no winner in two-way sync when a time is 0.
+- `_extract_selected()` extracts with a filter that skips what `tarfile.data_filter` refuses; `upload_folder_as_archive()` leaves out links and junctions (`tar.add(filter=...)`).
+- `is_safe_local_name()` refuses Windows device names; new `mark_from_internet()` writes `Zone.Identifier` (ZoneId=3) for files opened from a server; `_RUNS_ON_OPEN` lists more types.
+
+#### Second review: app, accounts and terminal
+
+- New `src/autostart.py` reads and writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\NeoSSHWinManager` (the installer's value) for "Start with Windows"; development runs leave it alone. `auto_remount_on_lost` decides `-oreconnect` (`MountWorker` → `mount(reconnect=...)`).
+- `_safe_lineedit_raw()` reads the password field without `strip()`; `_next_unique_name()` appends " 2" instead of "#2".
+- `_on_logout()` and the update dialog's `_install_now()` call `_confirm_quit_with_transfers()` before `Session.logout()` / `launch_pending_installer()`, then `quit_app(confirm=False)`.
+- `admin_reset_password()` clears the user's entry in `_login_attempts` and `login_attempts`. `_keep_single_credential()` copies `single_user_password` before `start_over()`, `initialize_single_user_mode()` or `enable_single_user_mode()` replaces it.
+- `ipc_security.pipe_name()` appends the account SID and the session id to the pipe name; server, askpass helper and CLI use it.
+- `TerminalBridgeServer._ssh_to_ws()` reads in a thread per session (bounded by a semaphore) instead of the default executor; input goes through `run_in_executor` so `sendall()` cannot block the loop. The page sends input in 64 KiB pieces and opens links through the new slot `TerminalWebBridge.openUrl()` (http and https only).
+- `SSHSystemInfoThread` resolves "ask" to the stored key, else the password; running threads are kept in `_RUNNING_THREADS` until they finish.
+- `_launch_console()` runs `launch_ssh_terminal()` in a `TaskRunner`.
+- `_create_desktop_shortcut()` uses `IShellLink` and `SHGetKnownFolderPath(FOLDERID_Desktop)`.
+- New `tests/test_review_fixes.py`; more tests in `test_audit_fixes.py`, `test_transfer_safety.py`, `test_sftp_hostkey.py`, `test_terminal_bridge.py`, `test_ipc_security.py`, `test_sshfs_controller.py` and `test_filebrowser_model.py`.
 
 </details>
 

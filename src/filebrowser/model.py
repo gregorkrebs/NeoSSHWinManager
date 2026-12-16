@@ -33,6 +33,7 @@ class FileEntry:
     group: str = ""
     is_link: bool = False
     is_up: bool = False         # the "..." row of a listing (path = the parent folder)
+    mtime_precision: float = 0.0  # seconds mtime may be off (FTP LIST: minute or day)
 
     @property
     def permissions(self) -> str:
@@ -184,7 +185,17 @@ def is_safe_local_name(name: str) -> bool:
     """
     if not name or name.strip(". ") == "":
         return False
-    return not any(c in "/\\:" or ord(c) < 32 for c in name)
+    if any(c in "/\\:" or ord(c) < 32 for c in name):
+        return False
+    # Device names: "nul", "con.txt" or "COM1" open the device, not a file
+    # (a download reported "done" and nothing was saved, COM1 could hang).
+    return name.split(".")[0].rstrip(" ").lower() not in _DEVICE_NAMES
+
+
+_DEVICE_NAMES = frozenset(
+    ["con", "prn", "aux", "nul", "conin$", "conout$"]
+    + [f"{dev}{n}" for dev in ("com", "lpt") for n in "123456789\u00b9\u00b2\u00b3"]
+)
 
 
 def local_child(directory: str, name: str) -> str:
@@ -205,9 +216,25 @@ def local_relative(directory: str, rel: str) -> str:
 # File types Windows runs (or imports, installs, follows) instead of showing.
 _RUNS_ON_OPEN = frozenset((
     "exe com scr pif bat cmd js jse vbs vbe wsf wsh wsc sct hta msi msp msix appx "
-    "appinstaller application gadget msc cpl reg lnk url scf chm jar jnlp "
-    "py pyw pyz pyzw sh ps1 settingcontent-ms library-ms searchconnector-ms"
+    "msixbundle appxbundle appinstaller application appref-ms gadget msc cpl reg lnk "
+    "url website scf chm jar jnlp py pyw pyz pyzw sh ps1 settingcontent-ms library-ms "
+    "searchconnector-ms rdp theme themepack deskthemepack diagcab xll"
 ).split())
+
+
+def mark_from_internet(path: str) -> None:
+    """
+    Give a file from a server the Mark of the Web (Zone.Identifier, Internet
+    zone), as a browser does for downloads: Windows then shows SmartScreen
+    for programs, Office opens documents in Protected View and blocks their
+    macros. Used for files opened from the file browser; files on a disk
+    without streams (FAT) stay as they are.
+    """
+    try:
+        with open(path + ":Zone.Identifier", "w", encoding="ascii", newline="") as f:
+            f.write("[ZoneTransfer]\r\nZoneId=3\r\n")
+    except OSError:
+        pass
 
 # Programs that run a script they are given. Any other program assigned to
 # .js, .py, ... is taken for an editor.
@@ -476,8 +503,11 @@ def compare_trees(
             continue
 
         assert lf and rf
-        local_newer = lf.mtime > rf.mtime + tolerance
-        remote_newer = rf.mtime > lf.mtime + tolerance
+        # FTP LIST shows minutes, or only the day for older files: within that
+        # margin neither side is newer.
+        margin = max(tolerance, lf.mtime_precision, rf.mtime_precision)
+        local_newer = lf.mtime > rf.mtime + margin
+        remote_newer = rf.mtime > lf.mtime + margin
         size_differs = lf.size != rf.size
         if not size_differs and not local_newer and not remote_newer:
             continue
@@ -491,7 +521,11 @@ def compare_trees(
                 reason = "newer_remote" if remote_newer else "size"
                 items.append(SyncItem(rel, ACT_DOWNLOAD, reason, lf, rf))
         else:
-            if local_newer:
+            if not (lf.mtime and rf.mtime):
+                # A side whose time is unknown (0: the server sent none or one
+                # that could not be read) is not "older": no safe winner.
+                pass
+            elif local_newer:
                 items.append(SyncItem(rel, ACT_UPLOAD, "newer_local", lf, rf))
             elif remote_newer:
                 items.append(SyncItem(rel, ACT_DOWNLOAD, "newer_remote", lf, rf))

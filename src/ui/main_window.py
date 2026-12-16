@@ -23,6 +23,7 @@ from urllib.parse import quote
 
 from src.auth_manager import Session, UserConnectionManager
 from src.sshfs_controller import SSHFSController, _is_safe_label
+from src.ssh_args import is_valid_host
 from src.config import (
     Connection, AppSettings, PROTOCOL_FTP, PROTOCOL_FTPS, PROTOCOL_SFTP,
     default_port,
@@ -314,7 +315,6 @@ class MainWindow(FramelessMainWindow):
         self._explicit_quit = False
         
         # Debug mode settings
-        self._debug_mode = False  # Can be toggled via F2
 
         # Integrated terminal (xterm.js)
         self._bridge_server = None
@@ -384,8 +384,8 @@ class MainWindow(FramelessMainWindow):
 
     def _setup_ipc(self):
         import threading
-        from src.ipc_security import PIPE_NAME
-        self._ipc_pipe_name = PIPE_NAME
+        from src.ipc_security import pipe_name
+        self._ipc_pipe_name = pipe_name()
         self._ipc_running = True
         self._ipc_thread = threading.Thread(target=self._ipc_listener, daemon=True)
         self._ipc_thread.start()
@@ -3166,14 +3166,18 @@ class MainWindow(FramelessMainWindow):
         popup.show()
 
     def _next_unique_name(self, base: str) -> str:
-        """Return base if unused, else base#2, base#3, … (first free slot)."""
+        """
+        Return base if unused, else "base 2", "base 3", … (first free slot).
+        No "#": the name check (_is_safe_label) refuses it, so the form could
+        not be saved.
+        """
         existing = {c.name.lower() for c in self._mgr.get_all(include_templates=False)}
         if base.lower() not in existing:
             return base
         n = 2
-        while f"{base}#{n}".lower() in existing:
+        while f"{base} {n}".lower() in existing:
             n += 1
-        return f"{base}#{n}"
+        return f"{base} {n}"
 
     def _on_ef_template_selected(self, conn):
         # Name: template name, auto-incremented if already taken
@@ -3534,7 +3538,11 @@ class MainWindow(FramelessMainWindow):
         v.addSpacing(4)
 
         self._sf_start = QCheckBox(tr("settings.start_with_windows"))
-        self._sf_start.setChecked(s.start_with_windows)
+        # What Windows will do at the next sign-in (the installer may have
+        # set it up), else the stored setting.
+        from src import autostart
+        _autostart = autostart.is_enabled()
+        self._sf_start.setChecked(s.start_with_windows if _autostart is None else _autostart)
         self._sf_tray = QCheckBox(tr("settings.minimize_to_tray"))
         self._sf_tray.setChecked(s.minimize_to_tray)
         self._sf_admin = QCheckBox(tr("settings.require_admin"))
@@ -3893,46 +3901,49 @@ class MainWindow(FramelessMainWindow):
 
     @staticmethod
     def _create_desktop_shortcut() -> tuple[bool, str]:
-        import subprocess
+        """
+        Create the shortcut through the shell's IShellLink. Up to 1.8.0 a
+        PowerShell script got the paths in single quotes (an apostrophe in
+        the profile path, as in C:\\Users\\O'Brien, broke it) and the shortcut
+        went to %USERPROFILE%\\Desktop, which is not the desktop when OneDrive
+        or a policy has moved it.
+        """
+        try:
+            import pythoncom
+            from win32com.shell import shell, shellcon
+        except ImportError as e:
+            return False, str(e)
 
         # In packaged mode this is the app EXE path.
-        if getattr(sys, "frozen", False):
-            target_path = os.path.abspath(sys.executable)
-            args = ""
-        else:
-            target_path = os.path.abspath(sys.executable)
+        target_path = os.path.abspath(sys.executable)
+        args = ""
+        if not getattr(sys, "frozen", False):
+            import subprocess
             project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-            main_script = os.path.join(project_root, "main.py")
-            args = f'"{main_script}"'
-
-        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-        shortcut_path = os.path.join(desktop, "NEO SSH-Win Manager.lnk")
-
-        ps_script = (
-            "$WshShell = New-Object -ComObject WScript.Shell\n"
-            f"$Shortcut = $WshShell.CreateShortcut('{shortcut_path}')\n"
-            f"$Shortcut.TargetPath = '{target_path}'\n"
-            f"$Shortcut.WorkingDirectory = '{os.path.dirname(target_path)}'\n"
-            "$Shortcut.Description = 'NEO SSH-Win Manager'\n"
-            f"$Shortcut.IconLocation = '{target_path},0'\n"
-            + (f"$Shortcut.Arguments = '{args}'\n" if args else "")
-            + "$Shortcut.Save()"
-        )
+            args = subprocess.list2cmdline([os.path.join(project_root, "main.py")])
 
         try:
-            cp = subprocess.run(
-                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            if not os.path.exists(shortcut_path):
-                return False, "Shortcut file was not created"
-            return True, cp.stdout.strip()
-        except subprocess.CalledProcessError as e:
-            return False, (e.stderr or e.stdout or str(e)).strip()
+            desktop = shell.SHGetKnownFolderPath(shellcon.FOLDERID_Desktop, 0, None)
+        except Exception:
+            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        shortcut_path = os.path.join(desktop, "NEO SSH-Win Manager.lnk")
+
+        try:
+            pythoncom.CoInitialize()
+            link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None,
+                                              pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink)
+            link.SetPath(target_path)
+            link.SetWorkingDirectory(os.path.dirname(target_path))
+            link.SetDescription("NEO SSH-Win Manager")
+            link.SetIconLocation(target_path, 0)
+            if args:
+                link.SetArguments(args)
+            link.QueryInterface(pythoncom.IID_IPersistFile).Save(shortcut_path, 0)
         except Exception as e:
             return False, str(e)
+        if not os.path.exists(shortcut_path):
+            return False, "Shortcut file was not created"
+        return True, shortcut_path
 
     # ------------------------------------------------------------------
     # Right panel save / cancel
@@ -4028,6 +4039,20 @@ class MainWindow(FramelessMainWindow):
         except RuntimeError:
             return ""
 
+    def _safe_lineedit_raw(self, attr_name: str) -> str:
+        """
+        Like _safe_lineedit_text() but unchanged: a password may begin or end
+        with a space (FileZilla imports keep them), and stripping it broke the
+        login after the next save.
+        """
+        widget = getattr(self, attr_name, None)
+        if widget is None:
+            return ""
+        try:
+            return widget.text()
+        except RuntimeError:
+            return ""
+
     def _safe_current_data(self, attr_name: str, default=None):
         widget = getattr(self, attr_name, None)
         if widget is None:
@@ -4080,7 +4105,7 @@ class MainWindow(FramelessMainWindow):
             "path": self._safe_lineedit_text("_ef_path"),
             "port": self._safe_spin_value("_ef_port", 22),
             "auth": self._safe_current_data("_ef_auth", "password"),
-            "password": self._safe_lineedit_text("_ef_pw"),
+            "password": self._safe_lineedit_raw("_ef_pw"),
             "key": self._safe_lineedit_text("_ef_key"),
             "putty_key": self._safe_lineedit_text("_ef_putty_key"),
             "drive": self._safe_current_data("_ef_drive", "Z:"),
@@ -4239,6 +4264,8 @@ class MainWindow(FramelessMainWindow):
                 invalid = not text
                 if attr == "_ef_name" and text and not _is_safe_label(text):
                     invalid = True
+                elif attr == "_ef_host" and text and not is_valid_host(text):
+                    invalid = True
                 elif attr == "_ef_name" and text and _is_safe_label(text):
                     excl = getattr(self, "_ef_conn", None)
                     excl_id = excl.id if excl and self._panel_mode == _PANEL_EDIT else None
@@ -4349,6 +4376,7 @@ class MainWindow(FramelessMainWindow):
         elif not _is_safe_label(name): errors.append(tr("addedit.name.invalid"))
         elif (not is_template or make_copy) and self._name_is_duplicate(name, exclude_id=conn.id): errors.append(tr("addedit.name.duplicate"))
         if not host: errors.append(tr("addedit.required.host"))
+        elif not is_valid_host(host): errors.append(tr("addedit.host.invalid"))
         if not user: errors.append(tr("addedit.required.user"))
         fields = self._ef_collect_protocol_fields()
         locked = bool(getattr(self, "_ef_mount_locked", False))
@@ -4380,7 +4408,7 @@ class MainWindow(FramelessMainWindow):
             remote_path=self._safe_lineedit_text("_ef_path") or "/",
             port=self._safe_spin_value("_ef_port", 22),
             auth_method=self._safe_current_data("_ef_auth", "password"),
-            password=self._safe_lineedit_text("_ef_pw"),
+            password=self._safe_lineedit_raw("_ef_pw"),
             groups=self._safe_lineedit_text("_ef_groups"),
             is_template=is_template and not make_copy,
             **fields,
@@ -4434,6 +4462,7 @@ class MainWindow(FramelessMainWindow):
         elif not _is_safe_label(name): errors.append(tr("addedit.name.invalid"))
         elif not is_tpl and self._name_is_duplicate(name): errors.append(tr("addedit.name.duplicate"))
         if not host: errors.append(tr("addedit.required.host"))
+        elif not is_valid_host(host): errors.append(tr("addedit.host.invalid"))
         if not user: errors.append(tr("addedit.required.user"))
         if not is_tpl:
             letter_error = self._drive_letter_conflict(self._safe_current_data("_ef_drive", ""))
@@ -4460,7 +4489,7 @@ class MainWindow(FramelessMainWindow):
             remote_path=self._safe_lineedit_text("_ef_path") or "/",
             port=self._safe_spin_value("_ef_port", 22),
             auth_method=self._safe_current_data("_ef_auth", "password"),
-            password="" if is_tpl else self._safe_lineedit_text("_ef_pw"),
+            password="" if is_tpl else self._safe_lineedit_raw("_ef_pw"),
             groups=self._safe_lineedit_text("_ef_groups"),
             is_template=is_tpl,
             **fields,
@@ -4524,6 +4553,12 @@ class MainWindow(FramelessMainWindow):
                                          and self._sf_auto_pick_letter.isChecked()),
         )
         self._mgr.save_settings(new_settings)
+        # "Start with Windows" was only stored before and never reached the
+        # Run key the installer writes.
+        from src import autostart
+        _autostart = autostart.is_enabled()
+        if _autostart is not None and _autostart != new_settings.start_with_windows:
+            autostart.set_enabled(new_settings.start_with_windows)
         self._apply_settings_object(new_settings)
         self._settings_initial_snapshot = self._snapshot_settings_form()
         self._set_status(tr("status.settings_saved"))
@@ -4913,6 +4948,7 @@ class MainWindow(FramelessMainWindow):
             conn, self._controller,
             disable_cache=bool(getattr(settings, "sshfs_disable_cache", False)),
             ignore_config=bool(getattr(settings, "sshfs_ignore_config", False)),
+            reconnect=bool(getattr(settings, "auto_remount_on_lost", True)),
         )
         worker.finished.connect(self._on_mount_finished)
         self._workers[conn_id] = worker
@@ -5183,13 +5219,32 @@ class MainWindow(FramelessMainWindow):
         conn = self._prepare_auth(conn)
         if conn is None:
             return
+        settings = self._mgr.get_settings()
+        self._launch_console(conn, settings, "PuTTY" if settings.use_putty else "SSH")
+
+    def _launch_console(self, conn, settings, backend_label: str) -> None:
+        """
+        Start the external SSH console off the UI thread. ssh.exe with a
+        password checks the host key first (up to 8 s per address for a host
+        that does not answer), and the window froze meanwhile. A host-key
+        question still comes up on the main thread (the registered prompt).
+        """
+        from src.filebrowser.threads import TaskRunner
         from src.ssh_launcher import launch_ssh_terminal
-        success, error = launch_ssh_terminal(conn, self._mgr.get_settings())
-        if success:
-            backend = "PuTTY" if self._mgr.get_settings().use_putty else "SSH"
-            self._set_status(tr("status.ssh_started", backend=backend, name=conn.name))
-        else:
-            self._err_popup("SSH-Terminal", error)
+        if getattr(self, "_console_runner", None) is None:
+            self._console_runner = TaskRunner(self)
+
+        def done(result) -> None:
+            success, error = result
+            if success:
+                self._set_status(tr("status.ssh_started", backend=backend_label, name=conn.name))
+            else:
+                self._err_popup("SSH-Terminal", error)
+
+        def failed(error: BaseException) -> None:
+            self._err_popup("SSH-Terminal", str(error))
+
+        self._console_runner.run(lambda: launch_ssh_terminal(conn, settings), done, failed)
 
     def _on_ssh_terminal_with_backend(self, conn_id: str, backend: str):
         if self._reject_ftp_action(self._mgr.get_by_id(conn_id), "ftp.ssh_unsupported"):
@@ -5206,17 +5261,10 @@ class MainWindow(FramelessMainWindow):
             return
 
         import copy as _copy
-        from src.ssh_launcher import launch_ssh_terminal
         settings = _copy.copy(self._mgr.get_settings())
         settings.terminal_client = backend
         settings.use_putty = (backend == "putty")
-
-        success, error = launch_ssh_terminal(conn, settings)
-        if success:
-            backend_label = "PuTTY" if backend == "putty" else "SSH"
-            self._set_status(tr("status.ssh_started", backend=backend_label, name=conn.name))
-        else:
-            self._err_popup("SSH-Terminal", error)
+        self._launch_console(conn, settings, "PuTTY" if backend == "putty" else "SSH")
 
     def _open_sftp_browser(self, conn_id: str, mounted_only: bool = True):
         """
@@ -5373,10 +5421,18 @@ class MainWindow(FramelessMainWindow):
             )
             return
 
+        # The host goes into explorer.exe's command line unquoted: a comma
+        # starts another argument there, and "\\server" would make Windows
+        # log in to that server. Hosts saved before the check get refused.
+        if not is_valid_host(conn.host):
+            self._err_popup(tr("ftp.mount_unsupported.title", proto=conn.protocol_label),
+                            tr("addedit.host.invalid"))
+            return
         user = quote(conn.user or "anonymous", safe="")
         port = f":{conn.port}" if conn.port and conn.port != 21 else ""
         path = quote((conn.remote_path or "/").replace("\\", "/"), safe="/")
-        url = f"ftp://{user}@{conn.host}{port}{path}"
+        host = f"[{conn.host}]" if ":" in conn.host and not conn.host.startswith("[") else conn.host
+        url = f"ftp://{user}@{host}{port}{path}"
         try:
             subprocess.Popen(["explorer.exe", url])
             self._set_status(tr(
@@ -5645,9 +5701,14 @@ class MainWindow(FramelessMainWindow):
         result = LogoutConfirmDialog.ask(self)
         if result == "cancel":
             return
+        # Ask about running transfers before the session ends: cancelling
+        # there left the app running without a session (no profile, no
+        # password change, no user management until a restart).
+        if not self._confirm_quit_with_transfers():
+            return
         # "logout" unmounts all; "quit" keeps hosts mounted
         Session.logout()
-        self.quit_app(unmount=(result == "logout"))
+        self.quit_app(unmount=(result == "logout"), confirm=False)
 
     def _on_profile(self):
         """Show user profile panel for password change."""
@@ -6003,10 +6064,18 @@ class MainWindow(FramelessMainWindow):
                 logger.warning(f"Unmount {letter} fehlgeschlagen: {e}")
 
     def _debug_widget_under_mouse(self):
-        """Debug the widget currently under the mouse cursor (triggered by F2)."""
+        """
+        Debug the widget currently under the mouse cursor (F2, debug mode only).
+
+        F2 is the rename key users know from the file browser: outside debug
+        mode it must not put the text of the field under the mouse into the
+        status bar and the log.
+        """
         from PyQt6.QtWidgets import QApplication
         from PyQt6.QtGui import QCursor
-        
+
+        if not self._mgr.get_settings().debug_mode:
+            return
         # Get widget under mouse cursor using global cursor position
         cursor_pos = QCursor.pos()
         widget = QApplication.widgetAt(cursor_pos)
@@ -6022,11 +6091,15 @@ class MainWindow(FramelessMainWindow):
 
     def _log_widget_debug_info(self, widget):
         """Log detailed widget information to debug console, logger, and statusbar."""
-        # Collect widget information
+        # Collect widget information. QLineEdit.text() is the plain text in
+        # every echo mode: a password field shows "<hidden>" instead.
+        text = getattr(widget, 'text', lambda: 'N/A')()
+        if isinstance(widget, QLineEdit) and widget.echoMode() != QLineEdit.EchoMode.Normal:
+            text = '<hidden>'
         widget_info = {
             'widget_type': type(widget).__name__,
             'object_name': widget.objectName(),
-            'text': getattr(widget, 'text', lambda: 'N/A')(),
+            'text': text,
             'tooltip': getattr(widget, 'toolTip', lambda: 'N/A')(),
             'accessible_name': getattr(widget, 'accessibleName', lambda: 'N/A')(),
             'parent': type(widget.parent()).__name__ if widget.parent() else None,

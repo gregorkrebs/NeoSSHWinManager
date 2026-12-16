@@ -14,18 +14,20 @@ class MountWorker(QThread):
     finished = pyqtSignal(str, MountResult)  # conn_id, result
 
     def __init__(self, conn: Connection, controller: SSHFSController,
-                 disable_cache: bool = False, ignore_config: bool = False):
+                 disable_cache: bool = False, ignore_config: bool = False,
+                 reconnect: bool = True):
         super().__init__()
         self.conn = conn
         self.controller = controller
         self.disable_cache = disable_cache
         self.ignore_config = ignore_config
+        self.reconnect = reconnect
 
     def run(self):
         try:
             result = self.controller.mount(
                 self.conn, disable_cache=self.disable_cache,
-                ignore_config=self.ignore_config,
+                ignore_config=self.ignore_config, reconnect=self.reconnect,
             )
             self.finished.emit(self.conn.id, result)
         except Exception as e:

@@ -390,10 +390,11 @@ class _RemoteBase:
         """stat() without following a link (FTP shows links as they are)."""
         return self.stat(path)
 
-    def rmtree(self, path: str, progress: Optional[Callable[[str], None]] = None) -> None:
+    def rmtree(self, path: str, progress: Optional[Callable[[str], None]] = None,
+               _entry: Optional[FileEntry] = None) -> None:
         # lstat: deleting a link to a folder removes the link, never the
-        # folder's contents.
-        entry = self.lstat(path)
+        # folder's contents. Children are taken as their listing shows them.
+        entry = _entry or self.lstat(path)
         if entry is None:
             return
         if not entry.is_dir or entry.is_link:
@@ -401,7 +402,7 @@ class _RemoteBase:
             return
         for child in self.listdir(path):
             if child.is_dir and not child.is_link:
-                self.rmtree(child.path, progress)
+                self.rmtree(child.path, progress, child)
             else:
                 self.remove(child.path)
                 if progress:
@@ -829,9 +830,27 @@ class FtpFS(_RemoteBase):
             FileEntry(
                 name=r.name, path=r.path, is_dir=r.is_dir, size=r.size,
                 mtime=r.modified, mode=mode_from_perm_string(r.permissions or "", r.is_dir),
+                is_link=getattr(r, "is_link", False),
+                mtime_precision=getattr(r, "mtime_precision", 0.0),
             )
             for r in rows
         )
+
+    def lstat(self, path: str) -> Optional[FileEntry]:
+        """
+        The entry as the parent folder lists it: MLST of a symlink describes
+        the target on some servers, and deleting "a folder" would then empty
+        the link's target. Only the listing tells links apart.
+        """
+        if path not in ("", "/"):
+            name = rname(path)
+            try:
+                found = next((e for e in self.listdir(rparent(path)) if e.name == name), None)
+            except FsError:
+                found = None
+            if found is not None:
+                return found
+        return self.stat(path)
 
     def stat(self, path: str) -> Optional[FileEntry]:
         if path in ("", "/"):

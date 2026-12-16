@@ -130,3 +130,59 @@ def test_session_cache_allows_reconnect_when_known_hosts_is_not_writable(home, s
     again = SftpClient()
     again.connect(_conn(server))                        # no callback: must not ask again
     again.disconnect()
+
+
+def test_marker_lines_do_not_hide_the_stored_keys(home, server):
+    # paramiko.HostKeys() gives up on the whole file at "@cert-authority" or
+    # "@revoked": every host then looked unknown, and a server presenting
+    # another key got the first-contact question instead of a refusal.
+    ca = paramiko.ECDSAKey.generate()
+    other = paramiko.ECDSAKey.generate()
+    name = f"[127.0.0.1]:{server.port}"
+    _known_hosts(home).parent.mkdir()
+    _known_hosts(home).write_text(
+        "@cert-authority *.corp.example " + known_hosts_line("x", ca).split(" ", 1)[1] + "\n"
+        + "this line is not a key\n"
+        + known_hosts_line(name, other) + "\n")
+    with pytest.raises(HostKeyChanged):
+        SftpClient().connect(_conn(server), tofu_callback=lambda *_a: True)
+    _known_hosts(home).write_text(
+        "@cert-authority *.corp.example " + known_hosts_line("x", ca).split(" ", 1)[1] + "\n"
+        + known_hosts_line(name, server._key) + "\n")
+    client = SftpClient()
+    client.connect(_conn(server))                       # known: no question
+    client.disconnect()
+
+
+def test_revoked_key_is_refused_even_when_listed_for_the_host(home, server):
+    from src.sftp_client import HostKeyRevoked
+    name = f"[127.0.0.1]:{server.port}"
+    _known_hosts(home).parent.mkdir()
+    _known_hosts(home).write_text(
+        "@revoked * " + known_hosts_line("x", server._key).split(" ", 1)[1] + "\n"
+        + known_hosts_line(name, server._key) + "\n")
+    with pytest.raises(HostKeyRevoked):
+        SftpClient().connect(_conn(server), tofu_callback=lambda *_a: True)
+
+
+def test_cli_checks_host_keys_like_the_file_browser(home, server, capfd):
+    # The CLI used paramiko's own check (load_host_keys + RejectPolicy), which
+    # read nothing after a marker line and preferred only the first stored key
+    # type. It now uses HostKeyVerifier: unknown hosts are refused without a
+    # question, a known key connects even behind a marker line.
+    from src import ssh_launcher
+    data = {"host": "127.0.0.1", "port": server.port, "user": "user",
+            "auth_method": "password", "password": "pass"}
+    assert ssh_launcher.launch_ssh_in_current_terminal(data, exec_command="true") == 1
+    assert "SSH-Verbindung fehlgeschlagen" in capfd.readouterr().err
+    assert not _known_hosts(home).exists()                  # nothing saved
+
+    ca = paramiko.ECDSAKey.generate()
+    _known_hosts(home).parent.mkdir()
+    _known_hosts(home).write_text(
+        "@cert-authority *.corp " + known_hosts_line("x", ca).split(" ", 1)[1] + "\n"
+        + known_hosts_line(f"[127.0.0.1]:{server.port}", server._key) + "\n")
+    ssh_launcher.launch_ssh_in_current_terminal(data, exec_command="true")
+    err = capfd.readouterr().err
+    assert "SSH-Verbindung fehlgeschlagen" not in err      # connected; the test
+    assert "Fehler beim Ausf" in err                        # server has no exec

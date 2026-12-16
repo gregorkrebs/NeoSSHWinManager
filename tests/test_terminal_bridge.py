@@ -115,3 +115,55 @@ def test_page_sends_input_as_binary_frames():
         html = f.read()
     assert "encoder.encode(data)" in html
     assert "ws.send(data)" not in html
+
+
+def test_many_idle_sessions_do_not_starve_a_new_one():
+    # Every idle shell held a thread of asyncio's default executor
+    # (min(32, CPUs + 4)); the next tab stayed blank.
+    from concurrent.futures import ThreadPoolExecutor
+    server = TerminalBridgeServer()
+    server.start()
+    # A tiny default executor makes the old behaviour fail fast.
+    server._loop.call_soon_threadsafe(server._loop.set_default_executor,
+                                      ThreadPoolExecutor(max_workers=2))
+    channels, sockets = [], []
+    try:
+        for i in range(6):
+            ch = _FakeChannel()
+            channels.append(ch)
+            server._sessions[f"c{i}"] = TerminalSession(conn_id=f"c{i}", client=_FakeClient(),
+                                                        channel=ch)
+            server._pending_tokens[f"t{i}"] = _PendingToken(conn_id=f"c{i}")
+            sockets.append(connect(f"ws://127.0.0.1:{server.port}/ws/t{i}"))
+        time.sleep(0.5)                          # all of them idle
+        channels[-1]._theirs.sendall(b"prompt$ ")
+        assert sockets[-1].recv(timeout=5) == b"prompt$ "
+        sockets[-1].send(b"ls\r")                # input still works with busy readers
+        assert _until(lambda: bytes(channels[-1].sent) == b"ls\r")
+    finally:
+        for ws in sockets:
+            ws.close()
+        server.stop()
+
+
+def test_large_paste_is_sent_in_pieces_and_links_open_in_the_browser():
+    path = os.path.join(os.path.dirname(__file__), "..", "assets", "terminal", "index.html")
+    with open(path, encoding="utf-8") as f:
+        html = f.read()
+    assert "const CHUNK = 64 * 1024;" in html and "bytes.subarray(i, i + CHUNK)" in html
+    assert "bridge.openUrl(uri)" in html
+
+
+def test_open_url_accepts_web_links_only(monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtGui import QDesktopServices
+    from PyQt6.QtWidgets import QApplication
+    from src.terminal.web_channel_bridge import TerminalWebBridge
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    b = TerminalWebBridge(None, "c")
+    for uri in ("https://example.org/x", "http://10.0.0.1:8080/", "file:///C:/Windows/system32/calc.exe",
+                "javascript:alert(1)", "\\\\attacker\\share", "ms-settings:", "https://"):
+        b.openUrl(uri)
+    assert opened == ["https://example.org/x", "http://10.0.0.1:8080/"]

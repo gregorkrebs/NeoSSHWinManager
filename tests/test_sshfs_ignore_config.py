@@ -82,10 +82,11 @@ class IgnoreSshConfigTests(unittest.TestCase):
         self.assertTrue(controller._mount_direct.call_args.kwargs["ignore_config"])
         run = extract("src/ui/worker.py", "run", {})
         worker = SimpleNamespace(conn=SimpleNamespace(id="test"), controller=Mock(),
-                                 disable_cache=False, ignore_config=True, finished=Mock())
+                                 disable_cache=False, ignore_config=True, reconnect=True,
+                                 finished=Mock())
         run(worker)
         worker.controller.mount.assert_called_once_with(
-            worker.conn, disable_cache=False, ignore_config=True)
+            worker.conn, disable_cache=False, ignore_config=True, reconnect=True)
 
     def test_database_migration_and_upsert(self):
         # A database in a temporary folder only: never open or change a user's

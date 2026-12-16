@@ -38,7 +38,8 @@ from src.filebrowser.history import (
 )
 from src.filebrowser.model import (
     CANCEL, OVERWRITE, FileEntry, is_batch_file, is_safe_batch_argument, is_safe_local_name,
-    keep_both_name, rebase_path, rjoin, rname, runs_on_open, same_path, split_name,
+    keep_both_name, mark_from_internet, rebase_path, rjoin, rname, runs_on_open, same_path,
+    split_name,
 )
 from src.filebrowser.settings import OPEN_WITH_SYSTEM
 from src.filebrowser.threads import MainThreadInvoker, TaskRunner
@@ -933,6 +934,7 @@ class FileBrowserView(QWidget):
                 if job.error:
                     self.show_error(tr("fb.error.open_title"), job.error)
                 return
+            mark_from_internet(local)
             self._edits[local] = {"session": session, "remote": entry.path,
                                   "size": job.size, "mtime": job.mtime}
             self._watcher.addPath(local)

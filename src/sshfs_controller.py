@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from src.config import Connection
 from src.remote_os import detect_remote_os
 from src.remote_path import looks_like_windows_path, normalize_remote_input
-from src.ssh_args import is_safe_cli_value
+from src.ssh_args import is_safe_sshfs_value, is_valid_host
 from src.ssh_identities import default_identity_files
 from src.ui.host_key_utils import confirm_host_key, default_known_hosts, openssh_config_path
 from src.utils.secure_memory import SecureBytes
@@ -366,16 +366,24 @@ class SSHFSController:
     # ------------------------------------------------------------------
 
     def mount(self, conn: Connection, disable_cache: bool = False,
-              safe_writes: bool = True, ignore_config: bool = False) -> MountResult:
-        """Nur sshfs.exe direkt – erzeugt ein lokales WinFsp-Laufwerk."""
+              safe_writes: bool = True, ignore_config: bool = False,
+              reconnect: bool = True) -> MountResult:
+        """
+        Nur sshfs.exe direkt – erzeugt ein lokales WinFsp-Laufwerk.
+
+        reconnect: the setting "Reconnect on connection loss"; without it
+        sshfs ends when the connection drops and the drive goes away.
+        """
         result = self._mount_direct(conn, disable_cache=disable_cache,
-                                    safe_writes=safe_writes, ignore_config=ignore_config)
+                                    safe_writes=safe_writes, ignore_config=ignore_config,
+                                    reconnect=reconnect)
         if result.success:
             self._set_drive_label(conn)
         return result
 
     def _mount_direct(self, conn: Connection, disable_cache: bool = False,
-                      safe_writes: bool = True, ignore_config: bool = False) -> MountResult:
+                      safe_writes: bool = True, ignore_config: bool = False,
+                      reconnect: bool = True) -> MountResult:
         from src.app_logger import logger
 
         sshfs_exe = _find_sshfs_exe()
@@ -393,8 +401,9 @@ class SSHFSController:
         logger.debug(f"SSHFS exe: {sshfs_exe}")
 
         # sshfs reads an argument starting with "-" as an option
-        # ("-oProxyCommand=…" would run a local program).
-        if not (is_safe_cli_value(conn.host) and is_safe_cli_value(conn.user)):
+        # ("-oProxyCommand=…" would run a local program), and Cygwin reads
+        # "@file", quotes and wildcards in its command line itself.
+        if not (is_valid_host(conn.host) and is_safe_sshfs_value(conn.user)):
             return MountResult(False, "Ungültiger Hostname oder Benutzername.")
 
         # Windows OpenSSH exposes drives as /C:/… — convert a Windows-style
@@ -465,7 +474,7 @@ class SSHFSController:
             # the host name; OpenSSH turned this check off by default in 8.5.
             "-oCheckHostIP=no",
             _sshfs_opt("UserKnownHostsFile", sshfs_known_hosts),
-            "-oreconnect",
+            *(["-oreconnect"] if reconnect else []),
             "-oServerAliveInterval=15",
             "-oServerAliveCountMax=3",
             "-oidmap=user",
