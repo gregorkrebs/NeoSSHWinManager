@@ -66,7 +66,7 @@ Fixes from three security reviews of 1.8.0: protection against manipulated serve
 
 - **Mounted drives are closed to other Windows accounts on the same PC.** Another account, also one without administrator rights, could read and change the files on the server through the drive, with your login. Now only the account that mounted the drive can use it. Programs that run under another account or as a Windows service no longer see the files.
 - **Two hosts with the same drive letter that connect at the same moment** no longer end up on one letter, where one drive hid the other. The second one is offered a free letter.
-- **FTP: names with a space at the end are taken as they are.** Deleting the folder `photos ` emptied and deleted `photos` instead; opening, renaming and uploading hit the wrong one too.
+- **FTP: names with a space at the end are taken as they are.** Deleting the folder `photos ` emptied and deleted `photos` instead; opening, renaming and uploading hit the wrong one too. The path bar and "Synchronize folders" did the same on SFTP servers.
 - **Synchronizing leaves folders alone that are links or junctions on one side.** With "Delete files on the target", everything the other side had in such a folder was deleted; without it, files were written through the link into a folder outside the chosen one. The comparison shows such a folder and says why nothing happens to it. A file that appears on the target after the comparison is no longer overwritten without asking.
 - **"Pack" no longer destroys an archive you selected.** Packing `site.zip` suggested the name `site.zip` and overwrote the file before it was read. The app now suggests a free name and asks before it replaces an archive that exists.
 - **Copying a file from a mounted drive into the same folder on the server no longer empties it.** Source and target are the same file then; the transfer is skipped and says so.
@@ -188,7 +188,7 @@ Fixes from three security reviews of 1.8.0: protection against manipulated serve
 
 #### Third review: the file browser
 
-- `ftp_client._normalize()` no longer strips the path.
+- `ftp_client._normalize()` no longer strips the path. `Breadcrumbs` emits `navigate` for existing folders and `typed` for entered text, and only the latter is trimmed; `SyncDialog` takes the prefilled server folder as it is.
 - `commands.sh_quote()` puts backslashes and apostrophes into double quotes when a name holds a backslash, which POSIX shells and fish read alike.
 - `walk()` of both file systems reports the links it skips, `SyncSide.links` holds them, and `compare_trees()` leaves out everything at or below one, with one `ACT_NONE` row per link. Regression from 4224f09: before, the walk went through the link. `sync()` decides "overwrite" in advance only when the comparison saw both files.
 - `default_archive_name()`/`free_archive_name()` avoid the names to pack, `PackDialog` refuses them, and `pack()` checks the target with `stat()` first. `zip` gets `rm -f` before it, as it would add to the old archive.

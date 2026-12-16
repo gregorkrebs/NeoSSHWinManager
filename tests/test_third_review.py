@@ -172,6 +172,46 @@ def test_deleting_an_ftp_folder_with_a_trailing_space_spares_its_neighbour():
     assert sent == ["/x/photos /old.jpg", "/x/photos "]
 
 
+def test_the_path_bar_opens_a_folder_with_a_trailing_space_itself(qapp):
+    from src.filebrowser.ui.pane import Breadcrumbs, CrumbButton
+    bar = Breadcrumbs(local=False)
+    bar.resize(800, 28)
+    opened, typed = [], []
+    bar.navigate.connect(opened.append)
+    bar.typed.connect(typed.append)
+    bar.set_path("/x/photos /2026")
+    next(b for b in bar.findChildren(CrumbButton) if b.target == "/x/photos ").click()
+    assert opened == ["/x/photos "]
+    bar.set_path("/x/photos ")
+    bar.start_edit()
+    bar._commit()                                    # Enter without a change
+    assert opened == ["/x/photos "] * 2 and not typed
+    bar.start_edit()
+    bar._edit.setText(" /x/other ")
+    bar._commit()
+    assert typed == ["/x/other"] and len(opened) == 2
+    bar.deleteLater()
+
+
+def test_sync_compares_the_open_folder_not_its_neighbour(qapp, tmp_path, monkeypatch):
+    """On the server "photos" and "photos " exist; the second one is open."""
+    from src.filebrowser.ui.dialogs import SyncDialog
+    walked = []
+
+    class Remote:
+        def walk(self, top, links=None):
+            walked.append(top)
+            yield top, [], []
+    dlg = SyncDialog(None, "dark", LocalFS(), Remote(), str(tmp_path), "/x/photos ", lambda p: p)
+    for text in (None, " /x/other "):
+        if text:
+            dlg._remote.setText(text)
+        dlg._compare()
+        _wait(qapp, lambda: dlg._compare_btn.isEnabled())
+    assert walked == ["/x/photos ", "/x/other"] and dlg.roots[1] == "/x/other"
+    dlg.deleteLater()
+
+
 # ── quoting ──────────────────────────────────────────────────────────────────
 
 NAMES = ["plain.txt", "with space", "it's", "a\\b", "a\\'; touch PWNED #'", "\\", "'\\''", "\\\\'",

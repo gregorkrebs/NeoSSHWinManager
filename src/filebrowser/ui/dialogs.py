@@ -1041,6 +1041,7 @@ class SyncDialog(_Dialog):
         browse.clicked.connect(self._browse)
         lrow.addWidget(self._local, 1)
         lrow.addWidget(browse)
+        self._remote_dir = remote_dir
         self._remote = QLineEdit(remote_dir)
         self._remote.setObjectName("formInput")
         self._direction = QComboBox()
@@ -1088,7 +1089,12 @@ class SyncDialog(_Dialog):
 
     def _compare(self) -> None:
         local_root = self._local.text().strip()
-        remote_root = self._remote.text().strip() or "/"
+        # Only what was typed is trimmed: the open folder may be "photos ",
+        # and a mirror must not delete in "photos" instead.
+        remote_root = self._remote.text()
+        if remote_root != self._remote_dir:
+            remote_root = remote_root.strip()
+        remote_root = remote_root or "/"
         if not os.path.isdir(local_root):
             self._summary.setText(tr("fb.sync.bad_local"))
             return
