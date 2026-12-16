@@ -32,6 +32,12 @@
 
 Manage all your SSH servers in one place: mount them as Windows drives with one click, open a terminal that logs in by itself, and move files with a dual-pane file browser — for Linux and Windows servers, with your credentials stored encrypted.
 
+Install it with one command, or pick another of the [three ways to install](#installation):
+
+```powershell
+winget install neosshwinmanager
+```
+
 ## Contents
 
 - [Features](#features)
@@ -155,23 +161,76 @@ Every picture shows the four themes: **Black** (top left) and **Gray** (bottom r
 
 ## Installation
 
-1. **Install the prerequisites** for mounting drives:
+NEO SSH-Win Manager runs on Windows 10 and 11 (x64). There are three ways to get it:
 
-   | Tool | Download |
-   | --- | --- |
-   | **WinFsp** | <https://github.com/winfsp/winfsp/releases> |
-   | **SSHFS-Win** | <https://github.com/winfsp/sshfs-win/releases> |
+| | [winget](#winget) | [Installer](#installer) | [Portable](#portable) |
+| --- | --- | --- | --- |
+| **In short** | one command, everything included | a setup wizard with options | a single exe, nothing to install |
+| **WinFsp and SSHFS-Win** (for drives) | installed along with the app | [install them yourself](#prerequisites-for-mounting-drives) | [install them yourself](#prerequisites-for-mounting-drives) |
+| **Command-line companion** | included | optional | separate download |
+| **Start menu entry** | yes | yes | no |
 
-   If one of them is missing, the app says so at the start and links to the download.
+All three keep their data in `%APPDATA%\SSHWinManager`, so you can switch from one to another and keep your connections and settings.
 
-2. **Download the app** from the [latest release](https://github.com/gregorkrebs/neosshwinmanager/releases/latest):
-   - `NeoSSHWinManager-Setup-<version>.exe` — the installer, with a desktop shortcut, "start with Windows", the language and theme for the first start, and the command-line companion as an optional component.
-   - `NeoSSHWinManager.exe` — the portable app, without installation.
-   - `sha256sums.txt` — checksums to verify the download.
+### winget
 
-3. **Start the app.** It starts in single-user mode: it creates an account with a random password, keeps that password in Windows Credential Manager and signs you in automatically. All SSH credentials you enter are encrypted with a key that this password protects. To sign in with a password of your own, create an account under User Management; your connections and settings are kept. If Windows Credential Manager is not available, the app asks you to create an account instead.
+Open PowerShell or Command Prompt and run:
 
-Updates are found by the app itself and installed at the next start if you want. Something not working? See [troubleshooting](https://www.neosshwinmanager.org/en/docs/troubleshooting).
+```powershell
+winget install neosshwinmanager
+```
+
+[winget](https://learn.microsoft.com/windows/package-manager/winget/) is Microsoft's package manager and part of Windows 11 and current versions of Windows 10. It downloads the installer from this repository's releases, checks it against a known checksum and installs WinFsp and SSHFS-Win too. Windows asks for administrator rights for those two.
+
+The app's installer runs without questions and uses its defaults: with the command-line companion, a desktop shortcut and "start with Windows". Afterwards you find the app in the Start menu.
+
+| You want to | Command |
+| --- | --- |
+| choose the options yourself | `winget install neosshwinmanager --interactive` |
+| install for all users of the computer | `winget install neosshwinmanager --scope machine` |
+| use the exact package ID, e.g. in a script | `winget install --id GregorKrebs.NeoSSHWinManager -e` |
+| update | `winget upgrade neosshwinmanager` |
+| uninstall | `winget uninstall neosshwinmanager` |
+
+A new release can reach winget a little later than GitHub. The app also finds new versions [by itself](#updates).
+
+### Installer
+
+1. Install the [prerequisites](#prerequisites-for-mounting-drives) if you want to mount drives.
+2. Download `NeoSSHWinManager-Setup-<version>.exe` from the [latest release](https://github.com/gregorkrebs/neosshwinmanager/releases/latest) and run it.
+
+The wizard lets you choose the language and theme for the first start, a desktop shortcut, "start with Windows" and the command-line companion.
+
+### Portable
+
+1. Install the [prerequisites](#prerequisites-for-mounting-drives) if you want to mount drives.
+2. Download `NeoSSHWinManager.exe` from the [latest release](https://github.com/gregorkrebs/neosshwinmanager/releases/latest), put it in any folder and start it.
+
+For scripts, also download the [command-line companion](#command-line-companion) `NeoSSHWinManager-cli.exe`. To update the portable app, replace the exe with the new one: the update inside the app uses the installer.
+
+> [!NOTE]
+> The app is not code-signed. If Windows SmartScreen shows a warning for a downloaded file, choose "More info" → "Run anyway". You can verify every download with `sha256sums.txt` from the same release.
+
+### Prerequisites for mounting drives
+
+winget installs both for you. With the installer or the portable app, install them first, in this order:
+
+| Tool | Download |
+| --- | --- |
+| **WinFsp** | <https://github.com/winfsp/winfsp/releases> |
+| **SSHFS-Win** | <https://github.com/winfsp/sshfs-win/releases> |
+
+If one of them is missing, the app says so at the start and links to the download. The terminal, the file browser and the system info work without them.
+
+### First start
+
+The app starts in single-user mode: it creates an account with a random password, keeps that password in Windows Credential Manager and signs you in automatically. All SSH credentials you enter are encrypted with a key that this password protects. To sign in with a password of your own, create an account under User Management; your connections and settings are kept. If Windows Credential Manager is not available, the app asks you to create an account instead.
+
+### Updates
+
+Updates are found by the app itself and installed at the next start if you want.
+
+Something not working? See [troubleshooting](https://www.neosshwinmanager.org/en/docs/troubleshooting).
 
 ## Command-line companion
 
@@ -203,7 +262,7 @@ NeoSSHWinManager-cli.exe --connect-cli "<access_key>" --exec "cd /var/www && ls 
 
 ### Run from source
 
-Requires Python 3.11+ and the [prerequisites](#installation) above.
+Requires Python 3.11+ and the [prerequisites](#prerequisites-for-mounting-drives) above.
 
 ```powershell
 git clone https://github.com/gregorkrebs/neosshwinmanager.git
