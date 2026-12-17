@@ -1162,5 +1162,19 @@
   "snippets.enter": "Gleich ausführen (Enter senden)",
   "snippets.save": "Speichern",
   "snippets.unnamed": "(neuer Schnipsel)",
-  "snippets.this_host": "nur dieser Host"
+  "snippets.this_host": "nur dieser Host",
+  "keysetup.button": "SSH-Schlüssel einrichten…",
+  "keysetup.tooltip": "Erzeugt einen Schlüssel auf diesem PC, legt ihn auf dem Server ab und stellt die Verbindung darauf um",
+  "keysetup.title": "SSH-Schlüssel einrichten",
+  "keysetup.confirm": "Die App erzeugt auf diesem PC einen neuen SSH-Schlüssel (ohne Passphrase, nur für Ihr Windows-Konto lesbar), meldet sich wie bisher bei „{name}“ an und trägt den Schlüssel dort in ~/.ssh/authorized_keys ein. Klappt die Anmeldung mit dem Schlüssel, nutzt die Verbindung ihn ab dann; das Passwort bleibt gespeichert.\n\nFortfahren?",
+  "keysetup.start": "Schlüssel einrichten",
+  "keysetup.save_first": "Bitte speichern oder verwerfen Sie zuerst die Änderungen im Formular.",
+  "keysetup.running": "SSH-Schlüssel für {name} wird eingerichtet…",
+  "keysetup.failed": "Der SSH-Schlüssel konnte nicht eingerichtet werden.",
+  "keysetup.done_status": "{name} meldet sich jetzt mit dem SSH-Schlüssel an.",
+  "keysetup.done": "„{name}“ meldet sich jetzt mit dem neuen Schlüssel an:\n{path}\n\nDas Passwort bleibt gespeichert. Bewahren Sie die Schlüsseldatei auf: Ohne sie funktioniert die Anmeldung per Schlüssel nicht.",
+  "keysetup.error.login": "Der Server hat die Anmeldung mit dem gespeicherten Passwort abgelehnt. Es wurde nichts geändert.",
+  "keysetup.error.refused": "Der Schlüssel wurde auf dem Server eingetragen, aber die Anmeldung damit hat nicht geklappt (vielleicht erlaubt der Server keine Schlüssel-Anmeldung, oder die Rechte von ~/.ssh sind zu offen). Der Schlüssel wurde wieder entfernt; es wurde nichts geändert.",
+  "keysetup.error.windows": "Der Schlüssel wurde auf dem Windows-Server eingetragen, aber die Anmeldung damit hat nicht geklappt. Für Konten in der Gruppe Administratoren liest Windows OpenSSH die Schlüssel stattdessen aus C:\\ProgramData\\ssh\\administrators_authorized_keys; dort muss ein Administrator den Schlüssel eintragen. Der Schlüssel wurde wieder entfernt; es wurde nichts geändert.",
+  "keysetup.error.other": "Der Schlüssel konnte nicht eingerichtet werden: {err}\n\nEs wurde nichts geändert."
 }

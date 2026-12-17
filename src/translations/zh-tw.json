@@ -1161,5 +1161,19 @@
   "snippets.enter": "立即執行（傳送 Enter）",
   "snippets.save": "儲存",
   "snippets.unnamed": "（新命令片段）",
-  "snippets.this_host": "僅此主機"
+  "snippets.this_host": "僅此主機",
+  "keysetup.button": "設定 SSH 金鑰…",
+  "keysetup.tooltip": "在此電腦上建立金鑰，放到伺服器上，並讓連線改用該金鑰",
+  "keysetup.title": "設定 SSH 金鑰",
+  "keysetup.confirm": "應用程式會在此電腦上建立新的 SSH 金鑰（無通關密語，只有你的 Windows 帳戶可讀取），像以前一樣登入「{name}」，並將金鑰加入那裡的 ~/.ssh/authorized_keys。若以金鑰登入成功，之後此連線將使用它；密碼仍會保留。\n\n要繼續嗎？",
+  "keysetup.start": "設定金鑰",
+  "keysetup.save_first": "請先儲存或捨棄表單中的變更。",
+  "keysetup.running": "正在為 {name} 設定 SSH 金鑰…",
+  "keysetup.failed": "無法設定 SSH 金鑰。",
+  "keysetup.done_status": "{name} 現在使用 SSH 金鑰登入。",
+  "keysetup.done": "「{name}」現在使用新金鑰登入：\n{path}\n\n密碼仍會保留。請保留金鑰檔案：沒有它就無法以金鑰登入。",
+  "keysetup.error.login": "伺服器拒絕了以已儲存密碼的登入。未做任何變更。",
+  "keysetup.error.refused": "金鑰已加入伺服器，但無法以它登入（伺服器可能不允許金鑰登入，或 ~/.ssh 的權限過寬）。金鑰已再次移除，未做任何變更。",
+  "keysetup.error.windows": "金鑰已加入 Windows 伺服器，但無法以它登入。對於 Administrators 群組中的帳戶，Windows OpenSSH 會改從 C:\\ProgramData\\ssh\\administrators_authorized_keys 讀取金鑰，需要系統管理員把金鑰加到那裡。金鑰已再次移除，未做任何變更。",
+  "keysetup.error.other": "無法設定金鑰：{err}\n\n未做任何變更。"
 }

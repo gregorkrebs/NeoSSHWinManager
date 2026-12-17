@@ -1147,5 +1147,19 @@
   "snippets.enter": "Executar na hora (enviar Enter)",
   "snippets.save": "Salvar",
   "snippets.unnamed": "(novo trecho)",
-  "snippets.this_host": "somente este host"
+  "snippets.this_host": "somente este host",
+  "keysetup.button": "Configurar chave SSH…",
+  "keysetup.tooltip": "Cria uma chave neste PC, coloca-a no servidor e muda a conexão para ela",
+  "keysetup.title": "Configurar chave SSH",
+  "keysetup.confirm": "O aplicativo cria uma nova chave SSH neste PC (sem senha, legível somente pela sua conta do Windows), entra em “{name}” como antes e adiciona a chave a ~/.ssh/authorized_keys lá. Se o login com a chave funcionar, a conexão passa a usá-la; a senha continua salva.\n\nContinuar?",
+  "keysetup.start": "Configurar chave",
+  "keysetup.save_first": "Salve ou descarte primeiro as alterações do formulário.",
+  "keysetup.running": "Configurando a chave SSH de {name}…",
+  "keysetup.failed": "Não foi possível configurar a chave SSH.",
+  "keysetup.done_status": "{name} agora entra com a chave SSH.",
+  "keysetup.done": "“{name}” agora entra com a nova chave:\n{path}\n\nA senha continua salva. Guarde o arquivo da chave: sem ele, o login com chave não funciona.",
+  "keysetup.error.login": "O servidor recusou o login com a senha salva. Nada foi alterado.",
+  "keysetup.error.refused": "A chave foi adicionada no servidor, mas o login com ela não funcionou (talvez o servidor não permita login por chave ou as permissões de ~/.ssh estejam abertas demais). A chave foi removida de novo; nada foi alterado.",
+  "keysetup.error.windows": "A chave foi adicionada no servidor Windows, mas o login com ela não funcionou. Para contas do grupo Administradores, o Windows OpenSSH lê as chaves de C:\\ProgramData\\ssh\\administrators_authorized_keys; um administrador precisa adicionar a chave lá. A chave foi removida de novo; nada foi alterado.",
+  "keysetup.error.other": "Não foi possível configurar a chave: {err}\n\nNada foi alterado."
 }

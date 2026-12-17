@@ -1147,5 +1147,19 @@
   "snippets.enter": "すぐに実行する (Enter を送信)",
   "snippets.save": "保存",
   "snippets.unnamed": "(新しいスニペット)",
-  "snippets.this_host": "このホストのみ"
+  "snippets.this_host": "このホストのみ",
+  "keysetup.button": "SSH 鍵を設定…",
+  "keysetup.tooltip": "この PC で鍵を作成してサーバーに置き、接続をその鍵に切り替えます",
+  "keysetup.title": "SSH 鍵の設定",
+  "keysetup.confirm": "この PC で新しい SSH 鍵 (パスフレーズなし、あなたの Windows アカウントのみ読み取り可) を作成し、これまでどおり「{name}」にログインして、そこの ~/.ssh/authorized_keys に鍵を追加します。鍵でのログインに成功すると、以後この接続は鍵を使います。パスワードは保存されたままです。\n\n続行しますか？",
+  "keysetup.start": "鍵を設定",
+  "keysetup.save_first": "先にフォームの変更を保存するか破棄してください。",
+  "keysetup.running": "{name} の SSH 鍵を設定しています…",
+  "keysetup.failed": "SSH 鍵を設定できませんでした。",
+  "keysetup.done_status": "{name} は SSH 鍵でログインするようになりました。",
+  "keysetup.done": "「{name}」は新しい鍵でログインするようになりました:\n{path}\n\nパスワードは保存されたままです。鍵ファイルは保管してください。ないと鍵でのログインはできません。",
+  "keysetup.error.login": "サーバーが保存済みのパスワードでのログインを拒否しました。何も変更されていません。",
+  "keysetup.error.refused": "鍵はサーバーに追加されましたが、その鍵でログインできませんでした (サーバーが鍵でのログインを許可していないか、~/.ssh のアクセス権が広すぎる可能性があります)。鍵は再び削除され、何も変更されていません。",
+  "keysetup.error.windows": "鍵は Windows サーバーに追加されましたが、その鍵でログインできませんでした。Administrators グループのアカウントでは、Windows OpenSSH は C:\\ProgramData\\ssh\\administrators_authorized_keys から鍵を読み取ります。管理者がそこに鍵を追加する必要があります。鍵は再び削除され、何も変更されていません。",
+  "keysetup.error.other": "鍵を設定できませんでした: {err}\n\n何も変更されていません。"
 }

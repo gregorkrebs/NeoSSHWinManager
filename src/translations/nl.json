@@ -1160,5 +1160,19 @@
   "snippets.enter": "Meteen uitvoeren (Enter sturen)",
   "snippets.save": "Opslaan",
   "snippets.unnamed": "(nieuw fragment)",
-  "snippets.this_host": "alleen deze host"
+  "snippets.this_host": "alleen deze host",
+  "keysetup.button": "SSH-sleutel instellen…",
+  "keysetup.tooltip": "Maakt een sleutel op deze pc, zet die op de server en schakelt de verbinding erop over",
+  "keysetup.title": "SSH-sleutel instellen",
+  "keysetup.confirm": "De app maakt op deze pc een nieuwe SSH-sleutel (zonder wachtwoordzin, alleen leesbaar voor uw Windows-account), meldt zich zoals voorheen aan bij \"{name}\" en zet de sleutel daar in ~/.ssh/authorized_keys. Als aanmelden met de sleutel lukt, gebruikt de verbinding hem voortaan; het wachtwoord blijft opgeslagen.\n\nDoorgaan?",
+  "keysetup.start": "Sleutel instellen",
+  "keysetup.save_first": "Sla eerst de wijzigingen in het formulier op of verwerp ze.",
+  "keysetup.running": "SSH-sleutel voor {name} wordt ingesteld…",
+  "keysetup.failed": "De SSH-sleutel kon niet worden ingesteld.",
+  "keysetup.done_status": "{name} meldt zich nu aan met de SSH-sleutel.",
+  "keysetup.done": "\"{name}\" meldt zich nu aan met de nieuwe sleutel:\n{path}\n\nHet wachtwoord blijft opgeslagen. Bewaar het sleutelbestand: zonder dit werkt aanmelden met de sleutel niet.",
+  "keysetup.error.login": "De server heeft het aanmelden met het opgeslagen wachtwoord geweigerd. Er is niets gewijzigd.",
+  "keysetup.error.refused": "De sleutel is op de server toegevoegd, maar aanmelden ermee lukte niet (misschien staat de server geen sleutelaanmelding toe, of zijn de rechten van ~/.ssh te ruim). De sleutel is weer verwijderd; er is niets gewijzigd.",
+  "keysetup.error.windows": "De sleutel is op de Windows-server toegevoegd, maar aanmelden ermee lukte niet. Voor accounts in de groep Administrators leest Windows OpenSSH de sleutels uit C:\\ProgramData\\ssh\\administrators_authorized_keys; een beheerder moet de sleutel daar toevoegen. De sleutel is weer verwijderd; er is niets gewijzigd.",
+  "keysetup.error.other": "De sleutel kon niet worden ingesteld: {err}\n\nEr is niets gewijzigd."
 }

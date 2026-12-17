@@ -1147,5 +1147,19 @@
   "snippets.enter": "立即执行（发送回车）",
   "snippets.save": "保存",
   "snippets.unnamed": "（新命令片段）",
-  "snippets.this_host": "仅此主机"
+  "snippets.this_host": "仅此主机",
+  "keysetup.button": "设置 SSH 密钥…",
+  "keysetup.tooltip": "在此电脑上创建密钥，放到服务器上，并让连接改用该密钥",
+  "keysetup.title": "设置 SSH 密钥",
+  "keysetup.confirm": "应用会在此电脑上创建一个新的 SSH 密钥（无口令，仅你的 Windows 帐户可读），像以前一样登录“{name}”，并将密钥添加到那里的 ~/.ssh/authorized_keys。若用密钥登录成功，此后该连接将使用它；密码仍会保存。\n\n要继续吗？",
+  "keysetup.start": "设置密钥",
+  "keysetup.save_first": "请先保存或放弃表单中的更改。",
+  "keysetup.running": "正在为 {name} 设置 SSH 密钥…",
+  "keysetup.failed": "无法设置 SSH 密钥。",
+  "keysetup.done_status": "{name} 现在使用 SSH 密钥登录。",
+  "keysetup.done": "“{name}”现在使用新密钥登录：\n{path}\n\n密码仍会保存。请保留密钥文件：没有它就无法用密钥登录。",
+  "keysetup.error.login": "服务器拒绝了使用已保存密码的登录。未做任何更改。",
+  "keysetup.error.refused": "密钥已添加到服务器，但无法用它登录（服务器可能不允许密钥登录，或 ~/.ssh 的权限过宽）。密钥已再次移除，未做任何更改。",
+  "keysetup.error.windows": "密钥已添加到 Windows 服务器，但无法用它登录。对于 Administrators 组中的帐户，Windows OpenSSH 会改从 C:\\ProgramData\\ssh\\administrators_authorized_keys 读取密钥，需要管理员把密钥添加到那里。密钥已再次移除，未做任何更改。",
+  "keysetup.error.other": "无法设置密钥：{err}\n\n未做任何更改。"
 }

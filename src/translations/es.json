@@ -1160,5 +1160,19 @@
   "snippets.enter": "Ejecutar enseguida (enviar Intro)",
   "snippets.save": "Guardar",
   "snippets.unnamed": "(fragmento nuevo)",
-  "snippets.this_host": "solo este host"
+  "snippets.this_host": "solo este host",
+  "keysetup.button": "Configurar clave SSH…",
+  "keysetup.tooltip": "Crea una clave en este PC, la coloca en el servidor y cambia la conexión a ella",
+  "keysetup.title": "Configurar clave SSH",
+  "keysetup.confirm": "La aplicación crea una clave SSH nueva en este PC (sin frase de contraseña, legible solo por tu cuenta de Windows), inicia sesión en «{name}» como hasta ahora y añade la clave a ~/.ssh/authorized_keys allí. Si el inicio de sesión con la clave funciona, la conexión la usará a partir de entonces; la contraseña sigue guardada.\n\n¿Continuar?",
+  "keysetup.start": "Configurar clave",
+  "keysetup.save_first": "Guarda o descarta primero los cambios del formulario.",
+  "keysetup.running": "Configurando la clave SSH para {name}…",
+  "keysetup.failed": "No se pudo configurar la clave SSH.",
+  "keysetup.done_status": "{name} ahora inicia sesión con su clave SSH.",
+  "keysetup.done": "«{name}» ahora inicia sesión con la clave nueva:\n{path}\n\nLa contraseña sigue guardada. Conserva el archivo de clave: sin él, el inicio de sesión con clave no funciona.",
+  "keysetup.error.login": "El servidor rechazó el inicio de sesión con la contraseña guardada. No se cambió nada.",
+  "keysetup.error.refused": "La clave se añadió en el servidor, pero el inicio de sesión con ella no funcionó (quizá el servidor no admite inicios de sesión con clave o los permisos de ~/.ssh son demasiado abiertos). La clave se volvió a quitar; no se cambió nada.",
+  "keysetup.error.windows": "La clave se añadió en el servidor Windows, pero el inicio de sesión con ella no funcionó. Para cuentas del grupo Administradores, Windows OpenSSH lee las claves de C:\\ProgramData\\ssh\\administrators_authorized_keys; un administrador debe añadir la clave allí. La clave se volvió a quitar; no se cambió nada.",
+  "keysetup.error.other": "No se pudo configurar la clave: {err}\n\nNo se cambió nada."
 }

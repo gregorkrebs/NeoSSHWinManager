@@ -1384,7 +1384,7 @@ class MainWindow(FramelessMainWindow):
             "_ef_ftp_implicit_hint", "_ef_ftp_passive", "_ef_ftp_verify",
             "_ef_ftp_verify_hint", "_ef_ftp_plain_warning", "_ef_key_field",
             "_ef_drive_field", "_ef_cli_section", "_ef_putty_widget",
-            "_ef_key_browse_btn", "_ef_lock_banner",
+            "_ef_key_browse_btn", "_ef_lock_banner", "_ef_keysetup_btn",
         ):
             setattr(self, attr, None)
         self._ef_mount_locked = False
@@ -2875,6 +2875,15 @@ class MainWindow(FramelessMainWindow):
         key_hl.addWidget(self._ef_key_browse_btn)
         self._ef_key_field = _ef_field(tr("addedit.label.key"), key_container, "field-key")
         v.addWidget(self._ef_key_field)
+        # A key made here and put on the server (saved connections only)
+        self._ef_keysetup_btn = None
+        if is_edit and not conn.is_template:
+            self._ef_keysetup_btn = QPushButton(tr("keysetup.button"))
+            self._ef_keysetup_btn.setObjectName("secondaryBtn")
+            self._ef_keysetup_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self._ef_keysetup_btn.setToolTip(tr("keysetup.tooltip"))
+            self._ef_keysetup_btn.clicked.connect(self._ef_setup_key)
+            v.addWidget(self._ef_keysetup_btn, 0, Qt.AlignmentFlag.AlignLeft)
 
         # FTP options — only meaningful for FTP/FTPS, hidden for SFTP
         self._ef_ftp_widget = QWidget()
@@ -3179,6 +3188,7 @@ class MainWindow(FramelessMainWindow):
             ("_ef_ftp_verify_hint", is_tls),
             # SSH-only fields
             ("_ef_key_field", not is_ftp),
+            ("_ef_keysetup_btn", not is_ftp),
             ("_ef_drive_field", not is_ftp),
             ("_ef_cli_section", not is_ftp),
             ("_ef_cli_cb", not is_ftp),
@@ -4236,6 +4246,71 @@ class MainWindow(FramelessMainWindow):
             "notes": self._safe_plain_text("_ef_notes"),
             "is_template": self._safe_bool_checked("_ef_template_cb", False),
         }
+
+    def _ef_setup_key(self):
+        """Edit form: create an SSH key, put it on the server, switch to it."""
+        conn = getattr(self, "_ef_conn", None)
+        conn = self._mgr.get_by_id(conn.id) if conn else None
+        if conn is None or conn.is_ftp:
+            return
+        if self._form_is_dirty():
+            self._err_popup(tr("keysetup.title"), tr("keysetup.save_first"))
+            return
+        if not StyledMessageBox.question(
+                self, tr("keysetup.title"), tr("keysetup.confirm", name=conn.name),
+                yes_text=tr("keysetup.start"), no_text=tr("dialog.cancel")):
+            return
+        auth = self._prepare_auth(conn)
+        if auth is None:
+            return
+        from src.key_setup import setup_key
+        from src.ui.worker import CallWorker
+        btn = self._ef_keysetup_btn
+        if btn is not None:
+            btn.setEnabled(False)
+        self._set_status(tr("keysetup.running", name=conn.name))
+        worker = CallWorker(lambda: setup_key(auth, self._terminal_tofu_callback), self)
+        worker.done.connect(lambda path, error, cid=conn.id: self._on_key_setup_done(cid, path, error))
+        worker.finished.connect(worker.deleteLater)
+        self._keysetup_worker = worker
+        worker.start()
+
+    def _on_key_setup_done(self, conn_id: str, path, error) -> None:
+        self._keysetup_worker = None
+        btn = getattr(self, "_ef_keysetup_btn", None)
+        try:
+            if btn is not None:
+                btn.setEnabled(True)
+        except RuntimeError:
+            pass
+        conn = self._mgr.get_by_id(conn_id)
+        if error is not None or conn is None:
+            from src.key_setup import KeyLoginFailed
+            from src.sftp_client import AuthenticationFailed, HostKeyChanged, HostKeyRejected
+            if isinstance(error, KeyLoginFailed):
+                text = tr("keysetup.error.windows" if error.windows else "keysetup.error.refused")
+            elif isinstance(error, AuthenticationFailed):
+                text = tr("keysetup.error.login")
+            elif isinstance(error, HostKeyChanged):
+                text = tr("fb.hostkey.changed", host=error.host, fingerprint=error.fingerprint,
+                          path=error.known_hosts)
+            elif isinstance(error, HostKeyRejected):
+                text = tr("fb.hostkey.rejected", host=error.host, fingerprint=error.fingerprint)
+            else:
+                text = tr("keysetup.error.other", err=str(error) or type(error).__name__)
+            self._set_status(tr("keysetup.failed"))
+            self._err_popup(tr("keysetup.title"), text)
+            return
+        conn.auth_method, conn.key_path = "key", path
+        self._mgr.update(conn)
+        self._refresh_list()
+        self._set_status(tr("keysetup.done_status", name=conn.name))
+        if self._panel_mode == _PANEL_EDIT and getattr(self, "_ef_conn", None) is not None \
+                and self._ef_conn.id == conn_id and not self._form_is_dirty():
+            self._ef_initial_snapshot = None
+            self._open_edit_panel(conn_id)
+        StyledMessageBox.information(self, tr("keysetup.title"),
+                                     tr("keysetup.done", name=conn.name, path=path))
 
     def _form_is_dirty(self) -> bool:
         if self._panel_mode not in (_PANEL_EDIT, _PANEL_ADD):

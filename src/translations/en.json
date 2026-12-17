@@ -1162,5 +1162,19 @@
   "snippets.enter": "Run right away (send Enter)",
   "snippets.save": "Save",
   "snippets.unnamed": "(new snippet)",
-  "snippets.this_host": "this host only"
+  "snippets.this_host": "this host only",
+  "keysetup.button": "Set up SSH key…",
+  "keysetup.tooltip": "Creates a key on this PC, puts it on the server and switches the connection to it",
+  "keysetup.title": "Set up SSH key",
+  "keysetup.confirm": "The app creates a new SSH key on this PC (without a passphrase, readable only by your Windows account), logs in to \"{name}\" as before and adds the key to ~/.ssh/authorized_keys there. If logging in with the key works, the connection uses it from then on; the password stays stored.\n\nContinue?",
+  "keysetup.start": "Set up key",
+  "keysetup.save_first": "Please save or discard the changes in the form first.",
+  "keysetup.running": "Setting up the SSH key for {name}…",
+  "keysetup.failed": "The SSH key could not be set up.",
+  "keysetup.done_status": "{name} now logs in with its SSH key.",
+  "keysetup.done": "\"{name}\" now logs in with the new key:\n{path}\n\nThe password stays stored. Keep the key file: without it, the key login does not work.",
+  "keysetup.error.login": "The server refused the login with the stored password. Nothing was changed.",
+  "keysetup.error.refused": "The key was added on the server, but logging in with it did not work (the server may not allow key logins, or the permissions of ~/.ssh are too open). The key was removed again; nothing was changed.",
+  "keysetup.error.windows": "The key was added on the Windows server, but logging in with it did not work. For accounts in the Administrators group, Windows OpenSSH reads the keys from C:\\ProgramData\\ssh\\administrators_authorized_keys instead; an administrator has to add the key there. The key was removed again; nothing was changed.",
+  "keysetup.error.other": "The key could not be set up: {err}\n\nNothing was changed."
 }
