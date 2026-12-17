@@ -47,7 +47,7 @@
   "prereq.outdated.text": "此電腦上安裝了 WinFsp {version}。此版本有已知的安全性漏洞（CVE-2026-3006、CVE-2026-7162）：在此以一般帳戶執行的程式可能取得 Windows 的完整控制權。\n\n請更新至 WinFsp 2.2 或更新版本。\n\n您可以繼續工作。對於此版本，此訊息只會顯示一次；之後可以在設定的「更新」中找到此更新。",
   "prereq.outdated.later": "稍後",
   "prereq.update.button": "立即更新",
-  "prereq.update.hint": "「立即更新」會從 GitHub 下載官方安裝程式，檢查其簽章，然後開啟。Windows 可能會要求系統管理員權限。在此應用程式中連線的磁碟機會在安裝開始前中斷連線，並在安裝結束後重新連線，因此請先儲存開啟的檔案。",
+  "prereq.update.hint": "「立即更新」會從 GitHub 下載官方安裝程式，檢查其簽章，然後開啟。Windows 可能會要求系統管理員權限。在此應用程式中連線的磁碟機會在安裝開始前中斷連線，並在安裝結束後重新連線，因此請先儲存開啟的檔案。安裝程式也會中斷其他程式的 WinFsp 磁碟機，這些磁碟機不會自動恢復。",
   "prereq.update.disconnecting": "正在中斷磁碟機連線…",
   "prereq.update.disconnect_failed": "無法中斷 {drives} 的連線，因此未啟動安裝程式。請關閉在其中開啟的檔案和視窗，然後重試。",
   "prereq.update.done.title": "WinFsp 已是最新版本",

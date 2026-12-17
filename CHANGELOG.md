@@ -27,6 +27,7 @@ New features for everyday work: the terminal in a window of its own, search, cop
 - **Encrypted backup**: Settings → Backup exports your connections, templates (with passwords, groups and notes) and snippets into a file protected by a password of your choice, and imports them again, for example on another PC. The file is always encrypted.
 - **Up-to-date libraries**: Qt 6.12 and Qt WebEngine 6.140, xterm.js 6 for the integrated terminal, paramiko 5, cryptography 51 with OpenSSL 4.1, websockets 17 and others. With servers from OpenSSH 9.9 on, the terminal and the file browser use a key exchange that is also meant to resist future quantum computers (`mlkem768x25519-sha256`). The integrated terminal now has a slim scroll bar that shows where you are in the output.
 - **Very old SSH servers no longer open in the terminal and the file browser.** They only sign or exchange keys with SHA-1 (`ssh-rsa`, `diffie-hellman-group14-sha1`), which paramiko 5 removed as unsafe: for example OpenSSH before 7.2 (2016) with only an RSA host key, or old NAS and routers. Drives still connect to them, as they use the OpenSSH of SSHFS-Win.
+- **Update an outdated WinFsp from the app.** The notice about a WinFsp with known security holes has "Update now": the app downloads the official setup, checks it and opens it. Drives connected in the app are disconnected right before that and connected again afterwards. The download page stays as the other way, and after "Later" you find the update in the settings under "Updates".
 - **Ukrainian** is the twelfth language.
 - **You choose the language after every installation and update.** The setup no longer preselects one, and on the first start of a new version the app asks itself, also after an update from within the app and in the portable version. It does not ask again when the setup of this version already did. The choice applies to the sign-in screen at once.
 - **Help opens in the language of the app** where the website has it, otherwise in English.
@@ -92,6 +93,13 @@ New features for everyday work: the terminal in a window of its own, search, cop
 - `cryptography` 48.0.1: its wheels bring a fixed OpenSSL (GHSA-537c-gmf6-5ccf).
 - Removed modules nothing used: `settings_dialog.py`, `add_edit_dialog.py`, `system_info_dialog.py`, `loading_overlay.py` and `UserManagementDialog`. `tests/test_ui_translations.py` checks every module for fixed texts now and fails if a removed one comes back.
 - New `tests/test_fifth_review.py`; tests that expected bare program names now expect full paths.
+
+#### WinFsp update
+
+- New `WinfspUpdateDialog`; it shares the new base `SetupDialog` with `PrereqDialog` and runs the same checked download (release URL, size, SHA-256, signer). `install_with_setups()` takes a `before_install` hook that runs once every setup is ready, right before the first one starts: there the dialog disconnects the app's drives, waiting for one that is just being connected, and stops if a drive stays connected.
+- The outcome is read from the version of the installed WinFsp. Mount records are kept while the drives are away. After exit code 3010 or 1641 the drives wait for the restart.
+- Checked with the real setups on a clean Windows runner, silently: 2.1.25156 to 2.2.26323 without a restart, the drive came back and was writable. A drive that was still connected was ended by the setup without a question and stayed gone, so the text names drives of other programs.
+- `FramelessDialog` applies its theme again at the first show: dialogs without a main window kept the dark title colour in the light theme.
 
 #### Dependencies
 

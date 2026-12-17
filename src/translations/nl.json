@@ -47,7 +47,7 @@
   "prereq.outdated.text": "Op deze pc is WinFsp {version} geïnstalleerd. Deze versie heeft bekende beveiligingslekken (CVE-2026-3006, CVE-2026-7162): een programma dat hier onder een gewoon account draait, zou volledige controle over Windows kunnen krijgen.\n\nWerk WinFsp bij naar versie 2.2 of nieuwer.\n\nU kunt verder werken. Deze melding verschijnt voor deze versie maar één keer; daarna vindt u de update in de instellingen onder “Updates”.",
   "prereq.outdated.later": "Later",
   "prereq.update.button": "Nu bijwerken",
-  "prereq.update.hint": "“Nu bijwerken” downloadt het officiële installatieprogramma van GitHub, controleert de handtekening en opent het. Windows kan om beheerdersrechten vragen. Stations die in deze app verbonden zijn, worden vlak voor de installatie verbroken en daarna weer verbonden. Sla dus eerst geopende bestanden op.",
+  "prereq.update.hint": "“Nu bijwerken” downloadt het officiële installatieprogramma van GitHub, controleert de handtekening en opent het. Windows kan om beheerdersrechten vragen. Stations die in deze app verbonden zijn, worden vlak voor de installatie verbroken en daarna weer verbonden. Sla dus eerst geopende bestanden op. Het installatieprogramma beëindigt ook WinFsp-stations van andere programma's; die komen niet vanzelf terug.",
   "prereq.update.disconnecting": "Stations worden verbroken …",
   "prereq.update.disconnect_failed": "{drives} kon niet worden verbroken, daarom is het installatieprogramma niet gestart. Sluit de bestanden en vensters die daar geopend zijn en probeer het opnieuw.",
   "prereq.update.done.title": "WinFsp is bijgewerkt",

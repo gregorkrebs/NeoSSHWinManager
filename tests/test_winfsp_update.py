@@ -98,7 +98,7 @@ def test_drives_are_disconnected_only_for_the_setup(dialog, app, pc):
     _update(dialog, app)
     assert pc.log == ["download", "disconnect X:", "disconnect Y:", "setup", ("reconnect", ["a", "b"])]
     assert pc.threads == {threading.main_thread()}            # the window is never read elsewhere
-    assert dialog._title.text() == tr("prereq.update.done.title")
+    assert dialog._title.text() == dialog.windowTitle() == tr("prereq.update.done.title")
     assert dialog._update_btn.isHidden() and dialog._later_btn.isHidden() and not dialog._ok_btn.isHidden()
 
 

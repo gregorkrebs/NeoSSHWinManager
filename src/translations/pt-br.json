@@ -47,7 +47,7 @@
   "prereq.outdated.text": "O WinFsp {version} está instalado neste PC. Esta versão tem falhas de segurança conhecidas (CVE-2026-3006, CVE-2026-7162): um programa executado aqui com uma conta comum poderia obter o controle total do Windows.\n\nAtualize para o WinFsp 2.2 ou mais recente.\n\nVocê pode continuar trabalhando. Este aviso aparece só uma vez para esta versão; depois, você encontra a atualização nas configurações, em “Atualizações”.",
   "prereq.outdated.later": "Mais tarde",
   "prereq.update.button": "Atualizar agora",
-  "prereq.update.hint": "“Atualizar agora” baixa o instalador oficial do GitHub, verifica a assinatura dele e o abre. O Windows pode pedir direitos de administrador. As unidades conectadas neste aplicativo são desconectadas logo antes da instalação e reconectadas depois; salve antes os arquivos abertos.",
+  "prereq.update.hint": "“Atualizar agora” baixa o instalador oficial do GitHub, verifica a assinatura dele e o abre. O Windows pode pedir direitos de administrador. As unidades conectadas neste aplicativo são desconectadas logo antes da instalação e reconectadas depois; salve antes os arquivos abertos. O instalador também encerra as unidades WinFsp de outros programas; essas não voltam sozinhas.",
   "prereq.update.disconnecting": "Desconectando as unidades…",
   "prereq.update.disconnect_failed": "Não foi possível desconectar {drives}, por isso o instalador não foi aberto. Feche os arquivos e janelas abertos ali e tente de novo.",
   "prereq.update.done.title": "O WinFsp está atualizado",

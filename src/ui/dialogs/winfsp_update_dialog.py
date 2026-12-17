@@ -9,6 +9,9 @@ once the setup is downloaded and checked, and the setup does not start while
 one of them is still connected. They are connected again as soon as the setup
 has ended, also when it was cancelled.
 
+The real setup (2.1 to 2.2) ends every WinFsp drive that is still connected,
+without asking; drives of other programs stay gone, which the text says.
+
 Whether the update worked is read from the installed WinFsp, not from the
 setup's exit code. The download page and "Later" stay as the other ways.
 """
@@ -185,6 +188,7 @@ class WinfspUpdateDialog(SetupDialog):
             self._note(self._setup_state, tr("prereq.update.still_old", version=version))
 
     def _show_done(self, reboot: bool):
+        self.setWindowTitle(tr("prereq.update.done.title"))
         self._title.setText(tr("prereq.update.done.title"))
         text = tr("prereq.update.done.text")
         if reboot:
