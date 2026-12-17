@@ -19,13 +19,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LANGS = ("en", "de", "es", "fr", "pt-br", "nl", "ru", "ar", "ja", "zh-cn", "zh-tw")
 
-# Modules nothing imports any more; they still hold old German texts.
-LEGACY_MODULES = {
+# Modules nothing imported any more, with old German texts and, in
+# settings_dialog.py, the old shortcut code. Removed in the fifth review.
+REMOVED_MODULES = {
     "src/ui/dialogs/settings_dialog.py",
     "src/ui/dialogs/add_edit_dialog.py",
+    "src/ui/dialogs/system_info_dialog.py",
     "src/ui/loading_overlay.py",
 }
-LEGACY_CLASSES = {"UserManagementDialog"}  # in login_dialog.py, never instantiated
+REMOVED_CLASSES = {"UserManagementDialog"}  # was in login_dialog.py, never opened
 
 # Calls whose first argument is shown to the user
 TEXT_CALLS = {
@@ -50,14 +52,6 @@ def _source_files():
 
 def _parse(path):
     return ast.parse(path.read_text(encoding="utf-8-sig"))
-
-
-def _walk_skipping(node, skip_classes):
-    for child in ast.iter_child_nodes(node):
-        if isinstance(child, ast.ClassDef) and child.name in skip_classes:
-            continue
-        yield child
-        yield from _walk_skipping(child, skip_classes)
 
 
 def _literal_parts(node):
@@ -106,9 +100,7 @@ def test_no_hardcoded_ui_text():
     hits = []
     for path in _source_files():
         rel = path.relative_to(ROOT).as_posix()
-        if rel in LEGACY_MODULES:
-            continue
-        for node in _walk_skipping(_parse(path), LEGACY_CLASSES):
+        for node in ast.walk(_parse(path)):
             if not isinstance(node, ast.Call):
                 continue
             func = node.func
@@ -125,17 +117,17 @@ def test_no_hardcoded_ui_text():
     assert not hits, "\n".join(hits)
 
 
-def test_legacy_modules_are_not_imported():
-    """If one of them is used again, its texts have to be translated first."""
-    names = {pathlib.PurePosixPath(m).stem for m in LEGACY_MODULES}
+def test_removed_modules_stay_removed():
+    """Nothing may bring the old dialogs back."""
+    names = {pathlib.PurePosixPath(m).stem for m in REMOVED_MODULES}
+    assert not [m for m in REMOVED_MODULES if (ROOT / m).exists()]
     importers = []
     for path in _source_files():
-        if path.relative_to(ROOT).as_posix() in LEGACY_MODULES:
-            continue
         for node in ast.walk(_parse(path)):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[-1] in names:
                 importers.append(f"{path.relative_to(ROOT)}:{node.lineno}")
-            if isinstance(node, ast.Call) and getattr(node.func, "id", "") in LEGACY_CLASSES:
+            if isinstance(node, (ast.ClassDef, ast.Call)) and \
+                    (getattr(node, "name", None) or getattr(getattr(node, "func", None), "id", "")) in REMOVED_CLASSES:
                 importers.append(f"{path.relative_to(ROOT)}:{node.lineno}")
     assert not importers
 

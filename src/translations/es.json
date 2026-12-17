@@ -552,6 +552,9 @@
   "terminal.new_session": "Abrir otra sesión",
   "terminal.end_session": "Finalizar sesión",
   "terminal.session_tab": "Sesión {n}",
+  "terminal.open_link.title": "¿Abrir el enlace?",
+  "terminal.open_link.body": "Este enlace del terminal lleva a:\n\n{url}\n\n¿Abrirlo en el navegador?",
+  "terminal.open_link.open": "Abrir en el navegador",
 
   "card.menu.mount": "Conectar",
   "card.menu.unmount": "Desconectar",

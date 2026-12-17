@@ -552,6 +552,9 @@
   "terminal.new_session": "Nog een sessie openen",
   "terminal.end_session": "Sessie beëindigen",
   "terminal.session_tab": "Sessie {n}",
+  "terminal.open_link.title": "Link openen?",
+  "terminal.open_link.body": "Deze link in de terminal gaat naar:\n\n{url}\n\nOpenen in de browser?",
+  "terminal.open_link.open": "Openen in browser",
 
   "card.menu.mount": "Verbinden",
   "card.menu.unmount": "Loskoppelen",

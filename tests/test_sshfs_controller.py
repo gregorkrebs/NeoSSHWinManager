@@ -6,6 +6,7 @@ import pytest
 from src import sshfs_controller
 from src.config import Connection
 from src.sshfs_controller import SSHFSController, _find_sshfs_pid_for_drive
+from src.utils.system_programs import system_program
 
 
 class _FakeProcessInfo:
@@ -335,7 +336,7 @@ def test_unmount_prefers_retained_process(monkeypatch):
     assert result.success is True
     discovered_pid.assert_not_called()
     run.assert_called_once_with(
-        ["taskkill", "/F", "/PID", "4242"],
+        [system_program("taskkill.exe"), "/F", "/PID", "4242"],
         capture_output=True,
         timeout=5,
         creationflags=0x08000000,
@@ -368,7 +369,7 @@ def test_unmount_accepts_no_root_state_after_process_kill(monkeypatch):
 
     assert result.success is True
     run.assert_called_once_with(
-        ["taskkill", "/F", "/PID", "4242"],
+        [system_program("taskkill.exe"), "/F", "/PID", "4242"],
         capture_output=True,
         timeout=5,
         creationflags=0x08000000,

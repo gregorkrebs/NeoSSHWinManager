@@ -49,6 +49,7 @@ from src.ui.widgets.stepper import Stepper
 from src.i18n import tr, current_language, available_languages, set_language, is_rtl, LANGUAGE_NAMES
 from src.channel import display_name
 from src.ui.plain_label import PlainLabel
+from src.utils.system_programs import system_program
 from PyQt6.QtCore import QThread
 
 
@@ -451,130 +452,133 @@ class MainWindow(FramelessMainWindow):
             logger.error("IPC: Pipe wird nicht angelegt (keine Owner-only-DACL) — CLI-Zugriff deaktiviert.")
             return
 
-        # The very first instance must be ours: if another process already
-        # holds the name, we do not join its pipe (ERROR_ACCESS_DENIED) and
-        # keep retrying until it is gone.
-        first_instance = True
+        # Every instance must be ours: one request is served at a time and its
+        # instance is closed before the next one is created, so each new
+        # instance is the first of its name. If another process took the name
+        # in between, we do not join its pipe (ERROR_ACCESS_DENIED) and keep
+        # retrying until it is gone. Up to 1.8.1 only the very first instance
+        # had FILE_FLAG_FIRST_PIPE_INSTANCE.
         squat_logged = False
         while self._ipc_running:
             try:
-                open_mode = ipc_security.SERVER_OPEN_MODE
-                if first_instance:
-                    open_mode |= ipc_security.FILE_FLAG_FIRST_PIPE_INSTANCE
+                open_mode = ipc_security.SERVER_OPEN_MODE | ipc_security.FILE_FLAG_FIRST_PIPE_INSTANCE
                 pipe = ctypes.windll.kernel32.CreateNamedPipeW(
                     self._ipc_pipe_name, open_mode, ipc_security.SERVER_PIPE_MODE,
                     5, 1048576, 1048576, 5000, ctypes.byref(sa),
                 )
                 if pipe == -1:
-                    if first_instance and not squat_logged:
+                    if not squat_logged:
                         logger.warning("IPC: Pipe-Name ist bereits belegt — warte, bis er frei wird.")
                         squat_logged = True
                     time.sleep(1)
                     continue
-                first_instance = False
-                ctypes.windll.kernel32.ConnectNamedPipe(pipe, None)
-                if not self._ipc_running:
-                    ctypes.windll.kernel32.CloseHandle(pipe)
-                    break
-
-                # Determine connecting PID for rate limiting
-                connecting_pid = 0
+                squat_logged = False
+                # Always closed, also after an error: with FIRST_PIPE_INSTANCE a
+                # leaked instance of our own would block every later one.
                 try:
-                    pid_val = ctypes.wintypes.ULONG()
-                    ctypes.windll.kernel32.GetNamedPipeClientProcessId(
-                        pipe, ctypes.byref(pid_val)
-                    )
-                    connecting_pid = pid_val.value
-                except Exception:
-                    pass
+                    ctypes.windll.kernel32.ConnectNamedPipe(pipe, None)
+                    if not self._ipc_running:
+                        break
 
-                raw = _read_full_message(pipe)
-                if raw is not None:
+                    # Determine connecting PID for rate limiting
+                    connecting_pid = 0
                     try:
-                        request = json.loads(raw.decode('utf-8'))
-                        if request.get("action") == "cli_connect":
-                            # SECURITY FIX (FINDING-01): Rate limit by PID
-                            if not _check_rate(connecting_pid):
-                                logger.warning(
-                                    f"IPC: Rate-Limit erreicht für PID {connecting_pid} — "
-                                    "Anfrage abgelehnt."
-                                )
-                                response = {
-                                    "success": False,
-                                    "error": "Rate-Limit erreicht. Bitte warten."
-                                }
-                            else:
-                                conn = self._mgr.get_by_cli_key(request.get("key", ""))
-                                if conn:
-                                    # Password auth must work over --connect-cli too — that's
-                                    # the whole point of the feature (explicit product decision,
-                                    # revisiting FINDING-01's original blanket omission). Sending
-                                    # it over this pipe is safe in the same way the key_path was
-                                    # already considered safe: CreateNamedPipeW above uses
-                                    # ipc_security.owner_only_security_attributes(), which restricts
-                                    # the pipe to the current user's SID only, so only this same
-                                    # account's own processes can ever connect (and clients check
-                                    # that the server is ours, too); the 64-byte cli_access_key
-                                    # is itself a strong bearer secret gating this response; and
-                                    # _check_rate() above throttles repeated attempts per PID.
-                                    response = {"success": True, "connection": {
-                                        "id": conn.id, "name": conn.name,
-                                        "host": conn.host, "user": conn.user,
-                                        "port": conn.port, "remote_path": conn.remote_path,
-                                        "auth_method": conn.auth_method,
-                                        "key_path": conn.key_path,
-                                        "password": conn.password,
-                                    }}
-                                else:
-                                    response = {"success": False, "error": "Ungültiger Access Key."}
-                        elif request.get("action") == "get_askpass":
-                            # Hardened SSH_ASKPASS: Exchange token for password
-                            from src.askpass_manager import consume_token
-                            token = request.get("token", "")
-                            password = consume_token(token)
-                            if password is not None:
-                                response = {"success": True, "password": password}
-                            else:
-                                response = {"success": False, "error": "Invalid or expired token."}
-                        elif request.get("action") == "cli_log":
-                            # CLI-Verlauf: gleiche Key-Prüfung und Rate-Limit wie
-                            # cli_connect. Verschlüsselung passiert bewusst hier
-                            # (GUI-Prozess) — der CLI-Prozess besitzt den enc_key
-                            # nie, das Passwort läuft über denselben, DACL-
-                            # beschränkten Pipe-Kanal schon heute im Klartext.
-                            if not _check_rate(connecting_pid):
-                                logger.warning(
-                                    f"IPC: Rate-Limit erreicht für PID {connecting_pid} — "
-                                    "cli_log abgelehnt."
-                                )
-                                response = {"success": False, "error": "Rate-Limit erreicht. Bitte warten."}
-                            else:
-                                conn = self._mgr.get_by_cli_key(request.get("key", ""))
-                                if conn:
-                                    entry = request.get("entry") or {}
-                                    self._mgr.add_cli_history(
-                                        conn.id,
-                                        kind=entry.get("kind", "exec"),
-                                        command=entry.get("command"),
-                                        output=entry.get("output", ""),
-                                        exit_code=entry.get("exit_code"),
-                                        started_at=entry.get("started_at", ""),
-                                        ended_at=entry.get("ended_at"),
-                                        truncated=bool(entry.get("truncated", False)),
+                        pid_val = ctypes.wintypes.ULONG()
+                        ctypes.windll.kernel32.GetNamedPipeClientProcessId(
+                            pipe, ctypes.byref(pid_val)
+                        )
+                        connecting_pid = pid_val.value
+                    except Exception:
+                        pass
+
+                    raw = _read_full_message(pipe)
+                    if raw is not None:
+                        try:
+                            request = json.loads(raw.decode('utf-8'))
+                            if request.get("action") == "cli_connect":
+                                # SECURITY FIX (FINDING-01): Rate limit by PID
+                                if not _check_rate(connecting_pid):
+                                    logger.warning(
+                                        f"IPC: Rate-Limit erreicht für PID {connecting_pid} — "
+                                        "Anfrage abgelehnt."
                                     )
-                                    response = {"success": True}
+                                    response = {
+                                        "success": False,
+                                        "error": "Rate-Limit erreicht. Bitte warten."
+                                    }
                                 else:
-                                    response = {"success": False, "error": "Ungültiger Access Key."}
-                        else:
-                            response = {"success": False, "error": "Unbekannte Aktion."}
-                        res = json.dumps(response).encode('utf-8')
-                        written = ctypes.wintypes.DWORD()
-                        ctypes.windll.kernel32.WriteFile(pipe, res, len(res), ctypes.byref(written), None)
-                        ctypes.windll.kernel32.FlushFileBuffers(pipe)
-                    except Exception as e:
-                        logger.error(f"IPC Request Fehler: {e}")
-                ctypes.windll.kernel32.DisconnectNamedPipe(pipe)
-                ctypes.windll.kernel32.CloseHandle(pipe)
+                                    conn = self._mgr.get_by_cli_key(request.get("key", ""))
+                                    if conn:
+                                        # Password auth must work over --connect-cli too — that's
+                                        # the whole point of the feature (explicit product decision,
+                                        # revisiting FINDING-01's original blanket omission). Sending
+                                        # it over this pipe is safe in the same way the key_path was
+                                        # already considered safe: CreateNamedPipeW above uses
+                                        # ipc_security.owner_only_security_attributes(), which restricts
+                                        # the pipe to the current user's SID only, so only this same
+                                        # account's own processes can ever connect (and clients check
+                                        # that the server is ours, too); the 64-byte cli_access_key
+                                        # is itself a strong bearer secret gating this response; and
+                                        # _check_rate() above throttles repeated attempts per PID.
+                                        response = {"success": True, "connection": {
+                                            "id": conn.id, "name": conn.name,
+                                            "host": conn.host, "user": conn.user,
+                                            "port": conn.port, "remote_path": conn.remote_path,
+                                            "auth_method": conn.auth_method,
+                                            "key_path": conn.key_path,
+                                            "password": conn.password,
+                                        }}
+                                    else:
+                                        response = {"success": False, "error": "Ungültiger Access Key."}
+                            elif request.get("action") == "get_askpass":
+                                # Hardened SSH_ASKPASS: Exchange token for password
+                                from src.askpass_manager import consume_token
+                                token = request.get("token", "")
+                                password = consume_token(token)
+                                if password is not None:
+                                    response = {"success": True, "password": password}
+                                else:
+                                    response = {"success": False, "error": "Invalid or expired token."}
+                            elif request.get("action") == "cli_log":
+                                # CLI-Verlauf: gleiche Key-Prüfung und Rate-Limit wie
+                                # cli_connect. Verschlüsselung passiert bewusst hier
+                                # (GUI-Prozess) — der CLI-Prozess besitzt den enc_key
+                                # nie, das Passwort läuft über denselben, DACL-
+                                # beschränkten Pipe-Kanal schon heute im Klartext.
+                                if not _check_rate(connecting_pid):
+                                    logger.warning(
+                                        f"IPC: Rate-Limit erreicht für PID {connecting_pid} — "
+                                        "cli_log abgelehnt."
+                                    )
+                                    response = {"success": False, "error": "Rate-Limit erreicht. Bitte warten."}
+                                else:
+                                    conn = self._mgr.get_by_cli_key(request.get("key", ""))
+                                    if conn:
+                                        entry = request.get("entry") or {}
+                                        self._mgr.add_cli_history(
+                                            conn.id,
+                                            kind=entry.get("kind", "exec"),
+                                            command=entry.get("command"),
+                                            output=entry.get("output", ""),
+                                            exit_code=entry.get("exit_code"),
+                                            started_at=entry.get("started_at", ""),
+                                            ended_at=entry.get("ended_at"),
+                                            truncated=bool(entry.get("truncated", False)),
+                                        )
+                                        response = {"success": True}
+                                    else:
+                                        response = {"success": False, "error": "Ungültiger Access Key."}
+                            else:
+                                response = {"success": False, "error": "Unbekannte Aktion."}
+                            res = json.dumps(response).encode('utf-8')
+                            written = ctypes.wintypes.DWORD()
+                            ctypes.windll.kernel32.WriteFile(pipe, res, len(res), ctypes.byref(written), None)
+                            ctypes.windll.kernel32.FlushFileBuffers(pipe)
+                        except Exception as e:
+                            logger.error(f"IPC Request Fehler: {e}")
+                finally:
+                    ctypes.windll.kernel32.DisconnectNamedPipe(pipe)
+                    ctypes.windll.kernel32.CloseHandle(pipe)
             except Exception as e:
                 logger.error(f"IPC Listener Fehler: {e}")
                 time.sleep(1)
@@ -1052,6 +1056,12 @@ class MainWindow(FramelessMainWindow):
         # Stacked widget for terminal panels
         self._terminal_stack = QStackedWidget()
         self._terminal_stack.setObjectName("terminalStack")
+        # Shown while the host in the header has no session (yet): the stack
+        # is shared by all hosts, and without this page it kept showing the
+        # shell of the host opened before (_show_terminal_of).
+        self._terminal_blank = QWidget()
+        self._terminal_blank.setObjectName("terminalBlank")
+        self._terminal_stack.addWidget(self._terminal_blank)
         ta_layout.addWidget(self._terminal_stack, stretch=1)
 
         # "End session" bottom bar
@@ -5456,7 +5466,7 @@ class MainWindow(FramelessMainWindow):
         host = f"[{conn.host}]" if ":" in conn.host and not conn.host.startswith("[") else conn.host
         url = f"ftp://{user}@{host}{port}{path}"
         try:
-            subprocess.Popen(["explorer.exe", url])
+            subprocess.Popen([system_program("explorer.exe"), url])
             self._set_status(tr(
                 "status.ftp_browser_opened", name=conn.name, proto=conn.protocol_label
             ))
@@ -5556,7 +5566,7 @@ class MainWindow(FramelessMainWindow):
         try:
             # Let Explorer resolve the network drive in its own process rather
             # than asking ShellExecute to access a slow mount on the UI thread.
-            subprocess.Popen(["explorer.exe", path], close_fds=True)
+            subprocess.Popen([system_program("explorer.exe"), path], close_fds=True)
             self._set_status(tr("status.explorer_opened", name=conn.name, drive=letter))
         except OSError as e:
             self._err_popup(tr("explorer.failed.title"), f"{path}\n\n{e}")
@@ -6248,17 +6258,33 @@ class MainWindow(FramelessMainWindow):
         self._rp_scroll.setVisible(False)
         self._terminal_area.setVisible(True)
 
-        # If this conn already has sessions, just restore the active tab
-        if conn_id in self._terminal_conn_tabs and self._terminal_conn_tabs[conn_id]:
-            self._rebuild_tab_bar(conn_id)
-            active_key = self._terminal_active_tab.get(conn_id)
-            if active_key:
-                self._switch_terminal_tab(conn_id, active_key)
-        else:
-            self._create_terminal_session(conn_id, initial_input=initial_input)
+        # This conn's tabs, or the empty page until its first session is up.
+        self._show_terminal_of(conn_id)
+        if not self._terminal_conn_tabs.get(conn_id):
+            started = self._create_terminal_session(conn_id, initial_input=initial_input)
+            if not started and conn_id not in self._terminal_connecting:
+                # Login question cancelled or no bridge: back to the details
+                # instead of an empty terminal.
+                self._open_info_panel(conn_id)
+                return
 
         self._right_panel_widget.setVisible(True)
         self._ensure_panel_sized()
+
+    def _show_terminal_of(self, conn_id: str) -> None:
+        """
+        Show the tabs of conn_id, or the empty page while it has none.
+
+        All hosts share one stack. Up to 1.8.1 opening the terminal of a host
+        without a session left the panel of the host before on screen, under
+        the new host's name: what was typed for B ran on A.
+        """
+        self._rebuild_tab_bar(conn_id)
+        active_key = self._terminal_active_tab.get(conn_id)
+        if active_key in self._terminal_panels and active_key in self._terminal_conn_tabs.get(conn_id, []):
+            self._switch_terminal_tab(conn_id, active_key)
+        else:
+            self._terminal_stack.setCurrentWidget(self._terminal_blank)
 
     def _create_terminal_session(self, conn_id: str, initial_input: str | None = None) -> bool:
         """
@@ -6334,8 +6360,10 @@ class MainWindow(FramelessMainWindow):
             tabs.append(session_key)
         self._terminal_active_tab[conn_id] = session_key
 
-        self._rebuild_tab_bar(conn_id)
-        self._switch_terminal_tab(conn_id, session_key)
+        # Only on screen when this host is the one shown: a session that
+        # comes up while another host is open must not take its place.
+        if self._panel_mode == _PANEL_TERMINAL and self._panel_conn_id == conn_id:
+            self._show_terminal_of(conn_id)
         self._update_card_terminal_indicator(conn_id)
 
     def _rebuild_tab_bar(self, conn_id: str):

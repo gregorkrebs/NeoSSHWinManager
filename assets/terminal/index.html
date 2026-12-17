@@ -133,6 +133,18 @@
     cursorBlink: true,
     allowProposedApi: true,
     scrollback: 5000,
+    // OSC 8 hyperlinks (ls --hyperlink, gcc, systemd). Their text can hide
+    // the address, so the app shows it before the browser opens it. The
+    // default handler used confirm() and window.open(), which the embedded
+    // page cannot do: these links never opened. http(s) only.
+    linkHandler: {
+      allowNonHttpProtocols: false,
+      activate: function(event, uri) {
+        if (bridge) {
+          try { bridge.openLink(uri); } catch(e) {}
+        }
+      },
+    },
   });
 
   const fitAddon      = new FitAddon.FitAddon();
@@ -150,6 +162,13 @@
   function fit() {
     try { fitAddon.fit(); } catch(e) {}
   }
+
+  // A file dropped onto the terminal: Chromium would open it in place of
+  // this page, and the session was gone without a Reconnect button. The view
+  // also refuses every navigation after the first load (terminal_panel.py).
+  ['dragover', 'drop'].forEach(function(type) {
+    document.addEventListener(type, function(event) { event.preventDefault(); });
+  });
 
   // Resize when container changes size
   const ro = new ResizeObserver(() => fit());

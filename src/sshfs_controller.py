@@ -17,6 +17,7 @@ import time
 import ctypes
 import threading
 import psutil
+from src.utils.system_programs import current_session_id, system_program
 from ctypes import wintypes
 from dataclasses import dataclass
 from src.config import Connection
@@ -380,7 +381,7 @@ class SSHFSController:
                 remaining.append(f"{letter}:")
                 continue
             try:
-                ended = subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                ended = subprocess.run([system_program("taskkill.exe"), "/F", "/PID", str(pid)],
                                        capture_output=True, creationflags=0x08000000,
                                        timeout=5).returncode == 0
             except Exception:
@@ -865,7 +866,7 @@ class SSHFSController:
             # SECURITY FIX: Removed shell=True to prevent command injection
             try:
                 subprocess.run(
-                    ["label", f"{letter}:", name],
+                    [system_program("label.exe"), f"{letter}:", name],
                     capture_output=True, timeout=5,
                     creationflags=0x08000000,
                 )
@@ -1018,7 +1019,7 @@ class SSHFSController:
             if pid:
                 try:
                     kill_result = subprocess.run(
-                        ["taskkill", "/F", "/PID", str(pid)],
+                        [system_program("taskkill.exe"), "/F", "/PID", str(pid)],
                         capture_output=True, timeout=5,
                         creationflags=0x08000000,
                     )
@@ -1073,7 +1074,7 @@ class SSHFSController:
 
             try:
                 subprocess.run(
-                    ["net", "use", letter_up, "/delete", "/yes"],
+                    [system_program("net.exe"), "use", letter_up, "/delete", "/yes"],
                     capture_output=True, timeout=10,
                     creationflags=0x08000000,
                 )
@@ -1115,7 +1116,7 @@ class SSHFSController:
             if pid:
                 try:
                     subprocess.run(
-                        ["taskkill", "/F", "/PID", str(pid)],
+                        [system_program("taskkill.exe"), "/F", "/PID", str(pid)],
                         capture_output=True, timeout=5,
                         creationflags=0x08000000,
                     )
@@ -1232,7 +1233,7 @@ class SSHFSController:
                 logger.warning(f"Netzwerkverbindungen konnten nicht gelesen werden: {e}")
                 stale = []
             for name in stale:
-                subprocess.run(["net", "use", name, "/delete", "/y"],
+                subprocess.run([system_program("net.exe"), "use", name, "/delete", "/y"],
                                capture_output=True, creationflags=0x08000000)
             ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)
             logger.info("Purge abgeschlossen.")
@@ -1243,12 +1244,23 @@ class SSHFSController:
 
     @staticmethod
     def restart_explorer():
+        """
+        Restart the Explorer of this Windows session only. Up to 1.8.1
+        "taskkill /IM explorer.exe" ran without a filter: with "Always run as
+        administrator" it also ended the Explorer of every other user signed
+        in to the PC (Remote Desktop, fast user switching).
+        """
         from src.app_logger import logger
+        session = current_session_id()
+        if session is None:
+            logger.error("Explorer Neustart: Sitzung unbekannt — abgebrochen.")
+            return False
         try:
-            subprocess.run(["taskkill", "/F", "/IM", "explorer.exe"],
+            subprocess.run([system_program("taskkill.exe"), "/F", "/IM", "explorer.exe",
+                            "/FI", f"SESSION eq {session}"],
                            capture_output=True, creationflags=0x08000000)
             time.sleep(1)
-            subprocess.Popen(["explorer.exe"], creationflags=0x08000000)
+            subprocess.Popen([system_program("explorer.exe")], creationflags=0x08000000)
             return True
         except Exception as e:
             logger.error(f"Explorer Neustart Fehler: {e}")

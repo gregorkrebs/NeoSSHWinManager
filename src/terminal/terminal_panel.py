@@ -13,13 +13,36 @@ import sys
 
 from PyQt6.QtCore import QSize, QUrl, pyqtSignal
 from PyQt6.QtWebChannel import QWebChannel
-from PyQt6.QtWebEngineCore import QWebEnginePage
+from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from src.terminal.web_channel_bridge import TerminalWebBridge
 
 logger = logging.getLogger(__name__)
+
+
+class TerminalPage(QWebEnginePage):
+    """
+    The terminal page loads once and never navigates away.
+
+    A file dropped onto the terminal made Chromium open it in place of the
+    page: the session could no longer be reached, without a Reconnect button.
+    Links go through the bridge to the browser, so no navigation is needed.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._loaded = False
+        self.settings().setAttribute(QWebEngineSettings.WebAttribute.NavigateOnDropEnabled, False)
+
+    def acceptNavigationRequest(self, url, nav_type, is_main_frame) -> bool:
+        # setHtml() arrives as one navigation to a data: URL; nothing after it.
+        if is_main_frame and not self._loaded and url.scheme() == "data":
+            self._loaded = True
+            return True
+        logger.debug("TerminalPage: navigation refused: %s", url.scheme())
+        return False
 
 def _assets_dir() -> str:
     if hasattr(sys, "_MEIPASS"):
@@ -49,7 +72,7 @@ class TerminalPanel(QWidget):
         self._theme = theme
 
         self._view = QWebEngineView(self)
-        self._page = QWebEnginePage(self._view)
+        self._page = TerminalPage(self._view)
         self._view.setPage(self._page)
 
         self._channel = QWebChannel(self._page)

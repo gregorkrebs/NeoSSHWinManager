@@ -552,6 +552,9 @@
   "terminal.new_session": "فتح جلسة أخرى",
   "terminal.end_session": "إنهاء الجلسة",
   "terminal.session_tab": "الجلسة {n}",
+  "terminal.open_link.title": "فتح الرابط؟",
+  "terminal.open_link.body": "يؤدي هذا الرابط في الطرفية إلى:\n\n{url}\n\nهل تريد فتحه في المتصفح؟",
+  "terminal.open_link.open": "فتح في المتصفح",
 
   "card.menu.mount": "وصل",
   "card.menu.unmount": "فصل",
