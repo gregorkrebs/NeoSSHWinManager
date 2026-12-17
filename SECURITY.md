@@ -40,7 +40,7 @@ Please give us a reasonable amount of time to fix the issue before disclosing it
 
 Details for each version are in the [changelog](CHANGELOG.md).
 
-- **Next release** (in the `[Unreleased]` section of the changelog)
+- **1.8.1**
   - A file or folder name on a Windows SSH server could run PowerShell commands
     when the file browser packed, extracted, duplicated, downloaded as an archive
     or checksummed it (a typographic apostrophe ended the quoting).
@@ -69,6 +69,13 @@ Details for each version are in the [changelog](CHANGELOG.md).
     them.
   - Documents opened from a server under a name that ends in a dot or a space were
     not marked as coming from the internet.
+  - A changed key of a server stored in `known_hosts` under a wildcard (`*.example.com`)
+    got the question for a new server instead of being refused.
+  - Setting permissions on a folder and everything inside it followed links out of
+    the folder, and the properties of the open folder set `000`, those of a link `777`
+    on its target.
+  - An outdated WinFsp with known security holes (CVE-2026-3006, CVE-2026-7162) went
+    unnoticed; the app now says so.
 - **1.8.0**
   - For accounts set up with an older version, the stored SSH passwords could be
     read from a copy of the database file without knowing the app password.

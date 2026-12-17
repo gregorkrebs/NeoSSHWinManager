@@ -8,7 +8,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
-## [Unreleased]
+## [1.8.1]
 
 Fixes from four security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
 
