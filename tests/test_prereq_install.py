@@ -213,17 +213,26 @@ def test_redirects_must_stay_on_https():
 # ── signature ───────────────────────────────────────────────────────────────
 
 def _powershell_signer(path):
+    """Windows PowerShell's verdict: (signer or None, what it said)."""
     script = ("$s = Get-AuthenticodeSignature -LiteralPath $env:NEO_FILE; "
-              "if ($s.Status -eq 'Valid') { $s.SignerCertificate.GetNameInfo('SimpleName', $false) }")
-    return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                          capture_output=True, text=True, timeout=60,
-                          env=dict(os.environ, NEO_FILE=path)).stdout.strip() or None
+              "if ($s.Status -eq 'Valid') { $s.SignerCertificate.GetNameInfo('SimpleName', $false) } "
+              "else { [Console]::Error.WriteLine('status: ' + $s.Status + ' ' + $s.StatusMessage) }")
+    # Started from PowerShell 7 (the release workflow's shell), Windows
+    # PowerShell inherits its module path, cannot load its own
+    # Microsoft.PowerShell.Security and prints nothing. Without the variable
+    # it builds its default path.
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+    env["NEO_FILE"] = path
+    out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                         capture_output=True, text=True, timeout=60, env=env)
+    return out.stdout.strip() or None, (out.stderr.strip() or out.stdout.strip())[:500]
 
 
 @pytest.mark.skipif(not shutil.which("powershell"), reason="needs Windows PowerShell")
 def test_signer_matches_windows_own_check(tmp_path):
     exe = sys._base_executable
-    assert pi.authenticode_signer(exe) == _powershell_signer(exe)
+    signer, said = _powershell_signer(exe)
+    assert pi.authenticode_signer(exe) == signer, said
     unsigned = tmp_path / "unsigned.msi"
     unsigned.write_bytes(b"x" * 4096)
     assert pi.authenticode_signer(str(unsigned)) is None
