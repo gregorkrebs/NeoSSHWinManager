@@ -1122,5 +1122,9 @@
   "terminal.window.title": "{name} · 終端機",
   "terminal.window.close_title": "關閉終端機",
   "terminal.window.close_confirm": "此視窗中有 {n} 個開啟的工作階段。關閉後會全部結束。",
-  "terminal.window.close_yes": "結束工作階段"
+  "terminal.window.close_yes": "結束工作階段",
+  "addedit.section.notes": "備註",
+  "addedit.label.notes": "備註",
+  "addedit.placeholder.notes": "例如：聯絡人、維護時段、日誌位置",
+  "addedit.notes.hint": "加密儲存。清單上方的搜尋也會尋找備註。"
 }

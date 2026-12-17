@@ -1121,5 +1121,9 @@
   "terminal.window.title": "{name} · Terminal",
   "terminal.window.close_title": "Terminal sluiten",
   "terminal.window.close_confirm": "In dit venster zijn {n} sessies open. Bij het sluiten worden ze allemaal beëindigd.",
-  "terminal.window.close_yes": "Sessies beëindigen"
+  "terminal.window.close_yes": "Sessies beëindigen",
+  "addedit.section.notes": "Notities",
+  "addedit.label.notes": "Notities",
+  "addedit.placeholder.notes": "bijv. contactpersoon, onderhoudsvenster, waar de logs staan",
+  "addedit.notes.hint": "Versleuteld opgeslagen. De zoekfunctie boven de lijst vindt ook notities."
 }

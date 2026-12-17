@@ -1121,5 +1121,9 @@
   "terminal.window.title": "{name} · Terminal",
   "terminal.window.close_title": "Cerrar terminal",
   "terminal.window.close_confirm": "Hay {n} sesiones abiertas en esta ventana. Al cerrarla, terminan todas.",
-  "terminal.window.close_yes": "Terminar sesiones"
+  "terminal.window.close_yes": "Terminar sesiones",
+  "addedit.section.notes": "Notas",
+  "addedit.label.notes": "Notas",
+  "addedit.placeholder.notes": "p. ej., persona de contacto, ventana de mantenimiento, dónde están los registros",
+  "addedit.notes.hint": "Se guardan cifradas. La búsqueda sobre la lista también encuentra notas."
 }

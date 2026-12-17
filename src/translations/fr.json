@@ -1108,5 +1108,9 @@
   "terminal.window.title": "{name} · Terminal",
   "terminal.window.close_title": "Fermer le terminal",
   "terminal.window.close_confirm": "{n} sessions sont ouvertes dans cette fenêtre. La fermer met fin à toutes.",
-  "terminal.window.close_yes": "Mettre fin aux sessions"
+  "terminal.window.close_yes": "Mettre fin aux sessions",
+  "addedit.section.notes": "Notes",
+  "addedit.label.notes": "Notes",
+  "addedit.placeholder.notes": "par ex. interlocuteur, fenêtre de maintenance, emplacement des journaux",
+  "addedit.notes.hint": "Enregistrées chiffrées. La recherche au-dessus de la liste trouve aussi les notes."
 }

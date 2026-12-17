@@ -1108,5 +1108,9 @@
   "terminal.window.title": "{name} · Terminal",
   "terminal.window.close_title": "Fechar terminal",
   "terminal.window.close_confirm": "Há {n} sessões abertas nesta janela. Ao fechá-la, todas são encerradas.",
-  "terminal.window.close_yes": "Encerrar sessões"
+  "terminal.window.close_yes": "Encerrar sessões",
+  "addedit.section.notes": "Notas",
+  "addedit.label.notes": "Notas",
+  "addedit.placeholder.notes": "por ex., contato, janela de manutenção, onde ficam os logs",
+  "addedit.notes.hint": "Salvas criptografadas. A pesquisa acima da lista também encontra notas."
 }

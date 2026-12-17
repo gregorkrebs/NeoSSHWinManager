@@ -1123,5 +1123,9 @@
   "terminal.window.title": "{name} · Terminal",
   "terminal.window.close_title": "Terminal schließen",
   "terminal.window.close_confirm": "In diesem Fenster sind {n} Sitzungen offen. Beim Schließen werden alle beendet.",
-  "terminal.window.close_yes": "Sitzungen beenden"
+  "terminal.window.close_yes": "Sitzungen beenden",
+  "addedit.section.notes": "Notizen",
+  "addedit.label.notes": "Notizen",
+  "addedit.placeholder.notes": "z. B. Ansprechpartner, Wartungsfenster, wo die Logs liegen",
+  "addedit.notes.hint": "Wird verschlüsselt gespeichert. Die Suche über der Liste findet auch Notizen."
 }

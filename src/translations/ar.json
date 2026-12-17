@@ -1121,5 +1121,9 @@
   "terminal.window.title": "{name} · الطرفية",
   "terminal.window.close_title": "إغلاق الطرفية",
   "terminal.window.close_confirm": "توجد {n} جلسات مفتوحة في هذه النافذة. سيؤدي إغلاقها إلى إنهائها جميعًا.",
-  "terminal.window.close_yes": "إنهاء الجلسات"
+  "terminal.window.close_yes": "إنهاء الجلسات",
+  "addedit.section.notes": "ملاحظات",
+  "addedit.label.notes": "ملاحظات",
+  "addedit.placeholder.notes": "مثل جهة الاتصال، ونافذة الصيانة، ومكان السجلات",
+  "addedit.notes.hint": "تُحفظ مشفرة. يعثر البحث أعلى القائمة على الملاحظات أيضًا."
 }

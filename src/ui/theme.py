@@ -259,6 +259,9 @@ def build_stylesheet(theme: str = "dark", accent: str = DEFAULT_ACCENT, text_col
         sheet += _ON_ACCENT_RULE % chosen
     elif accent_text_color(accent) != "#ffffff":
         sheet += _ON_ACCENT_RULE % accent_text_color(accent)
+    # Multi-line fields in the form (notes) look like the single-line ones.
+    sheet += ("\nQFrame#rpInfoField QPlainTextEdit { background: transparent; border: none;"
+              f" padding: 0; font-size: 14px; color: {THEME_COLORS[theme]['text']}; }}\n")
     return (
         sheet.replace("__CHECKMARK_URL__", _CHECKMARK_URL)
         .replace("__CHEVRON_URL__", _CHEVRON_URL)

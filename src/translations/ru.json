@@ -1121,5 +1121,9 @@
   "terminal.window.title": "{name} · Терминал",
   "terminal.window.close_title": "Закрыть терминал",
   "terminal.window.close_confirm": "В этом окне открыто сеансов: {n}. При закрытии все они будут завершены.",
-  "terminal.window.close_yes": "Завершить сеансы"
+  "terminal.window.close_yes": "Завершить сеансы",
+  "addedit.section.notes": "Заметки",
+  "addedit.label.notes": "Заметки",
+  "addedit.placeholder.notes": "например, контактное лицо, окно обслуживания, где лежат логи",
+  "addedit.notes.hint": "Хранятся в зашифрованном виде. Поиск над списком находит и заметки."
 }

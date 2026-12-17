@@ -1108,5 +1108,9 @@
   "terminal.window.title": "{name} · ターミナル",
   "terminal.window.close_title": "ターミナルを閉じる",
   "terminal.window.close_confirm": "このウィンドウでは {n} 個のセッションが開いています。閉じるとすべて終了します。",
-  "terminal.window.close_yes": "セッションを終了"
+  "terminal.window.close_yes": "セッションを終了",
+  "addedit.section.notes": "メモ",
+  "addedit.label.notes": "メモ",
+  "addedit.placeholder.notes": "例: 担当者、メンテナンス時間、ログの場所",
+  "addedit.notes.hint": "暗号化して保存されます。一覧の上の検索でメモも見つかります。"
 }

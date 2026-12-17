@@ -1123,5 +1123,9 @@
   "terminal.window.title": "{name} · Terminal",
   "terminal.window.close_title": "Close terminal",
   "terminal.window.close_confirm": "{n} sessions are open in this window. Closing it ends all of them.",
-  "terminal.window.close_yes": "End sessions"
+  "terminal.window.close_yes": "End sessions",
+  "addedit.section.notes": "Notes",
+  "addedit.label.notes": "Notes",
+  "addedit.placeholder.notes": "e.g. contact person, maintenance window, where the logs are",
+  "addedit.notes.hint": "Stored encrypted. The search above the list also finds notes."
 }

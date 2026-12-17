@@ -1108,5 +1108,9 @@
   "terminal.window.title": "{name} · 终端",
   "terminal.window.close_title": "关闭终端",
   "terminal.window.close_confirm": "此窗口中有 {n} 个打开的会话。关闭后会全部结束。",
-  "terminal.window.close_yes": "结束会话"
+  "terminal.window.close_yes": "结束会话",
+  "addedit.section.notes": "备注",
+  "addedit.label.notes": "备注",
+  "addedit.placeholder.notes": "例如：联系人、维护时间窗口、日志位置",
+  "addedit.notes.hint": "加密保存。列表上方的搜索也会查找备注。"
 }

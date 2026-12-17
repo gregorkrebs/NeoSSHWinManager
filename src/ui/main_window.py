@@ -852,6 +852,11 @@ class MainWindow(FramelessMainWindow):
         self._list_layout.setContentsMargins(12, 12, 12, 12)
         self._list_layout.setSpacing(10)
         self._list_layout.addStretch()
+        # Cards can be moved by drag and drop (src/ui/card_order.py).
+        from src.ui.card_order import CardDragController
+        self._card_drag = CardDragController(
+            self._list_container, lambda: list(self._containers.items()),
+            self._on_card_dropped, current_accent())
 
         scroll.setWidget(self._list_container)
         v.addWidget(scroll)
@@ -1308,6 +1313,15 @@ class MainWindow(FramelessMainWindow):
         for conn_id in list(self._terminal_conn_tabs.keys()):
             self._update_card_terminal_indicator(conn_id)
 
+    def _on_card_dropped(self, moved: str, before: str | None, after: str | None):
+        """A card was dropped in the list: store the new order."""
+        from src.ui.card_order import reordered
+        order = [c.id for c in self._mgr.get_connections()]
+        new = reordered(order, moved, before, after)
+        if new != order:
+            self._mgr.set_order(new)
+            self._refresh_list()
+
     def _create_connection_container(self, conn, mounted):
         container = QWidget()
         container.setObjectName("connectionContainer")
@@ -1329,6 +1343,7 @@ class MainWindow(FramelessMainWindow):
         card.edit_requested.connect(self._open_edit_panel)
         card.context_menu_requested.connect(self._on_card_context_menu)
         card.mousePressEvent = lambda ev, cid=conn.id: self._select_card(cid)
+        self._card_drag.attach(card, conn.id)
 
         layout.addWidget(card)
         container._card = card
@@ -1357,7 +1372,7 @@ class MainWindow(FramelessMainWindow):
             "_ef_conn", "_ef_name", "_ef_host", "_ef_user", "_ef_path", "_ef_port",
             "_ef_drive", "_ef_auth", "_ef_pw", "_ef_key", "_ef_cli_cb",
             "_ef_cli_widget", "_ef_cli_key", "_ef_cli_copy_btn", "_ef_cli_gen_btn",
-            "_ef_putty_key", "_ef_groups", "_ef_template_cb",
+            "_ef_putty_key", "_ef_groups", "_ef_notes", "_ef_template_cb",
             "_ef_protocol", "_ef_ftp_widget", "_ef_ftp_implicit",
             "_ef_ftp_implicit_hint", "_ef_ftp_passive", "_ef_ftp_verify",
             "_ef_ftp_verify_hint", "_ef_ftp_plain_warning", "_ef_key_field",
@@ -1707,6 +1722,21 @@ class MainWindow(FramelessMainWindow):
             history_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             history_btn.clicked.connect(lambda _checked, cid=conn.id: self._open_cli_history_panel(cid))
             v.addWidget(history_btn)
+
+        if conn.notes:
+            v.addSpacing(4)
+            v.addWidget(_section(tr("addedit.section.notes")))
+            notes_box = QFrame()
+            notes_box.setObjectName("rpInfoField")
+            nv = QVBoxLayout(notes_box)
+            nv.setContentsMargins(16, 10, 16, 10)
+            notes_val = PlainLabel(conn.notes)
+            notes_val.setObjectName("rpValue")
+            notes_val.setWordWrap(True)
+            notes_val.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            notes_val.setStyleSheet(f"color: {_val_color}; font-size: 14px; background: transparent; border: none;")
+            nv.addWidget(notes_val)
+            v.addWidget(notes_box)
 
         v.addStretch()
         self._rp_layout.addWidget(body)
@@ -2985,6 +3015,26 @@ class MainWindow(FramelessMainWindow):
         v.addWidget(_ef_field(tr("addedit.label.groups"), self._ef_groups, "field-groups"))
         v.addWidget(self._field_label(tr("addedit.groups.hint")))
 
+        # Notes: free text, stored encrypted like the connection itself
+        v.addSpacing(4)
+        v.addWidget(self._section_label(tr("addedit.section.notes")))
+        from PyQt6.QtWidgets import QPlainTextEdit
+        self._ef_notes = QPlainTextEdit(conn.notes if is_edit else "")
+        self._ef_notes.setPlaceholderText(tr("addedit.placeholder.notes"))
+        self._ef_notes.setTabChangesFocus(True)
+        self._ef_notes.setFixedHeight(88)
+        _notes_box = QFrame()
+        _notes_box.setObjectName("rpInfoField")
+        _nv = QVBoxLayout(_notes_box)
+        _nv.setContentsMargins(16, 8, 16, 8)
+        _nv.setSpacing(4)
+        _notes_lbl = PlainLabel(tr("addedit.label.notes").upper())
+        _notes_lbl.setObjectName("rpFieldLabelCaps")
+        _nv.addWidget(_notes_lbl)
+        _nv.addWidget(self._ef_notes)
+        v.addWidget(_notes_box)
+        v.addWidget(self._field_label(tr("addedit.notes.hint")))
+
         # Template Option (nur im Add-Modus oder bei Bearbeitung sichtbar)
         v.addSpacing(4)
         v.addWidget(self._section_with_help(tr("addedit.section.template_options"), "field-save-as-template"))
@@ -3147,7 +3197,7 @@ class MainWindow(FramelessMainWindow):
             self._ef_auth, self._ef_pw, self._ef_key,
             self._ef_path, self._ef_drive,
             self._ef_cli_cb, self._ef_cli_key,
-            self._ef_groups, self._ef_template_cb
+            self._ef_groups, self._ef_notes, self._ef_template_cb
         ]
         if getattr(self, "_ef_putty_key", None) is not None:
             chain.insert(-2, self._ef_putty_key)
@@ -4106,6 +4156,15 @@ class MainWindow(FramelessMainWindow):
         except RuntimeError:
             return default
 
+    def _safe_plain_text(self, attr_name: str) -> str:
+        widget = getattr(self, attr_name, None)
+        if widget is None:
+            return ""
+        try:
+            return widget.toPlainText().strip()
+        except RuntimeError:
+            return ""
+
     def _safe_spin_value(self, attr_name: str, default: int = 22) -> int:
         widget = getattr(self, attr_name, None)
         if widget is None:
@@ -4150,6 +4209,7 @@ class MainWindow(FramelessMainWindow):
             "cli_enabled": self._safe_bool_checked("_ef_cli_cb", False),
             "cli_key": self._safe_lineedit_text("_ef_cli_key"),
             "groups": self._safe_lineedit_text("_ef_groups"),
+            "notes": self._safe_plain_text("_ef_notes"),
             "is_template": self._safe_bool_checked("_ef_template_cb", False),
         }
 
@@ -4446,6 +4506,7 @@ class MainWindow(FramelessMainWindow):
             auth_method=self._safe_current_data("_ef_auth", "password"),
             password=self._safe_lineedit_raw("_ef_pw"),
             groups=self._safe_lineedit_text("_ef_groups"),
+            notes=self._safe_plain_text("_ef_notes"),
             is_template=is_template and not make_copy,
             **fields,
         )
@@ -4527,6 +4588,7 @@ class MainWindow(FramelessMainWindow):
             auth_method=self._safe_current_data("_ef_auth", "password"),
             password="" if is_tpl else self._safe_lineedit_raw("_ef_pw"),
             groups=self._safe_lineedit_text("_ef_groups"),
+            notes=self._safe_plain_text("_ef_notes"),
             is_template=is_tpl,
             **fields,
         )
@@ -5641,6 +5703,7 @@ class MainWindow(FramelessMainWindow):
         self.set_app_theme(theme)          # update custom titlebar palette
         self._apply_titlebar_color(theme)  # kept for any residual DWM calls
         self._update_header_btn_icons(theme)
+        self._card_drag.set_accent(current_accent())
         for panel in list(self._terminal_panels.values()):
             panel.set_font_size(getattr(s, "terminal_font_size", 13))
         for window in list(self._terminal_windows.values()):
