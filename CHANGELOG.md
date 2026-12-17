@@ -8,6 +8,48 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## [Unreleased]
+
+New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host and an encrypted backup of your connections.
+
+### What changes for you
+
+- **The integrated terminal can open in a window of its own.** Settings → Terminal → "Show the integrated terminal": side panel (as before) or own window. Every host gets one window with its sessions as tabs; closing it ends them. The window keeps its size and position.
+- **Search the terminal output** with Ctrl+Shift+F, including what has scrolled out of view.
+- **Copy and paste in the terminal**: Ctrl+C copies selected text (without a selection the server still gets Ctrl+C), Ctrl+V pastes, and the right mouse button opens copy, paste, select all and search.
+- **Change the terminal's font size** with Ctrl+Plus and Ctrl+Minus or Ctrl+mouse wheel (Ctrl+0 resets it), or in the settings. It applies to every open terminal.
+- **Command snippets**: save commands you use often, for every connection or just one, and type them into the session with a click on "Snippets". Optionally they run right away.
+- **Set up an SSH key in one step.** "Set up SSH key…" in the connection form creates a key on this PC, puts it on the server and switches the connection to it, once logging in with it works. Nothing changes if it does not.
+- **Notes per connection**, shown in the details and found by the search above the list.
+- **Sort the connection list by drag and drop.** The order is kept, also in the tray menu.
+- **Import from the OpenSSH configuration (`~/.ssh/config`) and from PuTTY's saved sessions**, next to the FileZilla import.
+- **A tray menu per host**: connect or disconnect its drive, open it in Explorer, open the terminal or the file browser. FTP hosts offer the file browser.
+- **Encrypted backup**: Settings → Backup exports your connections, templates (with passwords, groups and notes) and snippets into a file protected by a password of your choice, and imports them again, for example on another PC. The file is always encrypted.
+
+<details>
+<summary>Technical details</summary>
+
+#### Terminal
+
+- `assets/terminal/term-tools.js` (search over the buffer with cell columns for wide characters, key mapping, font limits) runs without the DOM and is tested with node (`tests/test_terminal_tools.py`). The page gets its new texts as JSON; Ctrl+F stays with the shell (bash, less, vim), AltGr is never taken. Clipboard access goes through `TerminalWebBridge.copyText/clipboardText`. Checked in headless Edge with the real xterm.js.
+- `terminal_font_size` (8–32) and `terminal_display` ("panel"/"window") are new per-user settings with database columns. `TerminalWindow` (new) shows the panels of one host; MainWindow keeps the sessions and decides the place with `_terminal_location()`: where the host's sessions are, else the setting.
+- Snippets (`src/snippets.py`) are one encrypted JSON document per user (`snippets_enc`); the page types them with `term.paste()`, Enter only when asked.
+
+#### Connections
+
+- `notes_enc`/`notes_iv` columns; `UserConnectionManager.set_order()`; `src/ui/card_order.py` handles the drag and drop (`reordered()`, `CardDragController`).
+- `src/key_setup.py`: Ed25519 via `cryptography`, OpenSSH format, owner-only DACL; `authorized_keys` appended once, taken out again when the test login with the key fails. Checked with Windows OpenSSH (`sftp.exe`, BatchMode) and a real sshfs mount, also from a user folder like "Jörg Müller".
+- `src/connection_import.py` reads `~/.ssh/config` like OpenSSH (first value wins over all matching Host blocks, negation, Include, Match skipped) and PuTTY's sessions from the registry; `FileZillaImportDialog` takes texts and reader from class attributes for the new dialogs.
+- `src/backup.py`: JSON file with Argon2id parameters, salt and nonce in an authenticated header and AES-256-GCM data; minimum password length 10; Argon2id parameters above sane limits are refused. Import gives new ids and remaps template links and snippets.
+
+#### Tray
+
+- `SystemTray.update_connections_menu()` builds a submenu per connection; `_open_terminal_from_tray()` and `_open_file_browser_from_tray()` bring the main window to the front where needed.
+
+New tests: `test_terminal_tools.py`, `test_terminal_window.py`, `test_notes_and_order.py`, `test_tray_menu.py`, `test_connection_import.py`, `test_snippets.py`, `test_key_setup.py`, `test_backup.py`.
+
+</details>
+
 ## [1.8.1]
 
 Fixes from four security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.

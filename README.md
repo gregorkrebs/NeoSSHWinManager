@@ -52,13 +52,15 @@ Manage all your SSH servers in one place: mount them as Windows drives with one 
 - **One-click mounting** of remote SSH filesystems as Windows drive letters via SSHFS-Win / WinFsp.
 - **Mount or unmount everything at once**, or only the hosts of one group.
 - **Free drive letters are detected automatically**; several hosts can share a letter if you allow it, and ghost drives can be cleaned up.
-- **System tray** with a quick toggle for every host; the app can keep running there when you close the window.
+- **System tray** with a menu for every host: connect or disconnect its drive, open it in Explorer, the terminal or the file browser; the app can keep running there when you close the window.
 - **Start with Windows** and reconnect the drives that were mounted last time.
 - **Auto-reconnect on connection loss**: a mounted drive reconnects by itself when the connection drops.
 
 ### Terminal
 
-- **Integrated terminal** with as many sessions per host as you like, in tabs. It logs in by itself with the stored password or SSH key.
+- **Integrated terminal** with as many sessions per host as you like, in tabs, in the side panel or in a window of its own. It logs in by itself with the stored password or SSH key.
+- **Search the output** (Ctrl+Shift+F), copy and paste with Ctrl+C/Ctrl+V or the right mouse button, and change the font size with Ctrl+Plus/Minus or Ctrl+mouse wheel.
+- **Command snippets**: commands you use often, for every host or just one, typed into the session with a click.
 - **Windows OpenSSH or PuTTY** instead, as the default or, from a host's right-click menu, just this once.
 
 ### File browser
@@ -82,14 +84,17 @@ Manage all your SSH servers in one place: mount them as Windows drives with one 
 - **Accounts with passwords** when several people share the computer, each with their own connections, language and look.
 - **Encrypted storage**: passwords, hosts, user names and paths are encrypted with AES-256-GCM, with a key only your account can unlock.
 - **Password, public-key or SSH certificate authentication** per host, or ask each time. A certificate is picked up when it lies next to the key as `<key>-cert.pub`.
+- **Set up an SSH key in one step**: the app creates a key, puts it on the server and switches the connection to it once logging in with it works.
+- **Encrypted backup**: export your connections, templates and snippets into a file protected by a password of your choice, and import them on another PC.
 - Host keys are verified, and a changed key of a known server is reported.
 
 ### Interface
 
 - **Eleven languages**: English, German, Spanish, French, Brazilian Portuguese, Russian, Dutch, Arabic (right-to-left), Japanese, Simplified Chinese and Traditional Chinese, chosen per user, right on the login screen, too.
 - **Four themes** — Black, Blue (classic), Gray and Light — with an accent colour of your own and the text colour on it.
-- **Filter the connection list** by name, host or user name as you type.
-- **Groups and templates** to keep many hosts tidy and set up new ones quickly.
+- **Filter the connection list** by name, host, user name or notes as you type, and sort it by drag and drop.
+- **Groups, notes and templates** to keep many hosts tidy and set up new ones quickly.
+- **Import** from FileZilla's Site Manager, the OpenSSH configuration (`~/.ssh/config`) and PuTTY's saved sessions.
 - **Help where you need it**: every field of the connection form links to the [online documentation](https://www.neosshwinmanager.org/en/docs/connections#connection-form), and the empty overview shows tips that fit your setup.
 
 ### Automation
@@ -265,6 +270,10 @@ neosshwinmanager/
 │   ├── ssh_launcher.py           # OpenSSH / PuTTY terminals, CLI sessions
 │   ├── sftp_client.py            # SFTP for the file browser and system info
 │   ├── ftp_client.py             # FTP / FTPS
+│   ├── key_setup.py              # Create an SSH key and install it on the server
+│   ├── connection_import.py      # Import from ~/.ssh/config and PuTTY
+│   ├── backup.py                 # Encrypted export and import of connections
+│   ├── snippets.py               # Command snippets of the terminal
 │   ├── remote_os.py              # Detects Windows OpenSSH servers
 │   ├── updater.py                # Update check and installation
 │   ├── i18n.py                   # Translation loader, language list
