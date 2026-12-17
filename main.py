@@ -27,6 +27,10 @@ if len(sys.argv) > 1 and sys.argv[1] == "--pass-helper":
     except IpcError:
         sys.exit(1)
     if resp.get("success"):
+        # The SSH_ASKPASS protocol: OpenSSH reads the password from this
+        # program's standard output, a pipe that ssh.exe opened for it.
+        # Nothing is logged, written to a file or shown. (CodeQL counts any
+        # print of a password as logging: code scanning alert #2.)
         print(resp.get("password", ""), end="")
     sys.exit(0)
 
