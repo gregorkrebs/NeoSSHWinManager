@@ -3864,6 +3864,34 @@ class MainWindow(FramelessMainWindow):
         self._on_sf_security_changed(_cur_level)
         v.addSpacing(14)
 
+        # ── BACKUP (always encrypted, src/backup.py) ──────────────────────
+        v.addWidget(_section_hdr(tr("settings.section.backup")))
+        v.addSpacing(4)
+        backup_card, backup_vl = _group_card()
+        _backup_row = QWidget()
+        _backup_row.setObjectName("settingsRow")
+        _brl = QVBoxLayout(_backup_row)
+        _brl.setContentsMargins(16, 11, 16, 11)
+        _brl.setSpacing(8)
+        _backup_hint = PlainLabel(tr("settings.backup.hint"))
+        _backup_hint.setObjectName("hintLabel")
+        _backup_hint.setWordWrap(True)
+        _brl.addWidget(_backup_hint)
+        _bbtns = QHBoxLayout()
+        _bbtns.setSpacing(8)
+        for _text, _slot in ((tr("settings.backup.export"), self._export_backup),
+                             (tr("settings.backup.import"), self._import_backup)):
+            _b = QPushButton(_text)
+            _b.setObjectName("secondaryBtn")
+            _b.setCursor(Qt.CursorShape.PointingHandCursor)
+            _b.clicked.connect(_slot)
+            _bbtns.addWidget(_b)
+        _bbtns.addStretch()
+        _brl.addLayout(_bbtns)
+        backup_vl.addWidget(_backup_row)
+        v.addWidget(backup_card)
+        v.addSpacing(14)
+
         # ── DEVELOPER ─────────────────────────────────────────────────────
         v.addWidget(_section_hdr(tr("settings.section.developer")))
         v.addSpacing(4)
@@ -4246,6 +4274,93 @@ class MainWindow(FramelessMainWindow):
             "notes": self._safe_plain_text("_ef_notes"),
             "is_template": self._safe_bool_checked("_ef_template_cb", False),
         }
+
+    # ── encrypted backup ──────────────────────────────────────────────────────
+
+    def _export_backup(self):
+        """Settings → Backup → Export: every connection and snippet, encrypted."""
+        from PyQt6.QtWidgets import QFileDialog
+        from src.backup import (
+            FILE_SUFFIX, MIN_PASSWORD, default_file_name, encrypt_backup, payload_for, write_backup,
+        )
+        from src.ui.dialogs.backup_dialogs import BackupPasswordDialog
+        title = tr("backup.export.title")
+        dlg = BackupPasswordDialog(self, title, tr("backup.export.lead", min=MIN_PASSWORD),
+                                   confirm=True, min_length=MIN_PASSWORD)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        docs = os.path.join(os.path.expanduser("~"), "Documents")
+        start = os.path.join(docs if os.path.isdir(docs) else os.path.expanduser("~"),
+                             default_file_name())
+        path, _ = QFileDialog.getSaveFileName(self, title, start, tr("backup.file_filter"))
+        if not path:
+            return
+        if not path.lower().endswith(FILE_SUFFIX):
+            path += FILE_SUFFIX
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            payload = payload_for(self._mgr)
+            write_backup(path, encrypt_backup(payload, dlg.password()))
+        except OSError as e:
+            QApplication.restoreOverrideCursor()
+            self._err_popup(title, tr("backup.error.write", err=str(e)))
+            return
+        QApplication.restoreOverrideCursor()
+        self._set_status(tr("status.backup_exported"))
+        StyledMessageBox.information(self, title, tr(
+            "backup.exported", n=len(payload["connections"]), m=len(payload["snippets"]),
+            path=path))
+
+    def _import_backup(self):
+        """Settings → Backup → Import: pick the connections of a backup to add."""
+        from PyQt6.QtWidgets import QFileDialog
+        from src.backup import (
+            BackupFormatError, BackupPasswordError, backup_sites, connections_in,
+            decrypt_backup, import_backup, read_backup,
+        )
+        from src.ui.dialogs.backup_dialogs import BackupPasswordDialog
+        from src.ui.dialogs.filezilla_import_dialog import BackupImportDialog
+        title = tr("backup.import.title")
+        docs = os.path.join(os.path.expanduser("~"), "Documents")
+        path, _ = QFileDialog.getOpenFileName(self, title, docs if os.path.isdir(docs) else "",
+                                              tr("backup.file_filter"))
+        if not path:
+            return
+        try:
+            blob = read_backup(path)
+        except BackupFormatError:
+            self._err_popup(title, tr("backup.error.format"))
+            return
+        except OSError as e:
+            self._err_popup(title, tr("backup.error.read", err=str(e)))
+            return
+        while True:
+            dlg = BackupPasswordDialog(self, tr("backup.import.password_title"),
+                                       tr("backup.import.password_lead",
+                                          file=os.path.basename(path)), confirm=False)
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                payload = decrypt_backup(blob, dlg.password())
+                break
+            except BackupPasswordError:
+                QApplication.restoreOverrideCursor()
+                self._err_popup(title, tr("backup.error.password"))
+            except BackupFormatError:
+                QApplication.restoreOverrideCursor()
+                self._err_popup(title, tr("backup.error.format"))
+                return
+        QApplication.restoreOverrideCursor()
+        rows = backup_sites(connections_in(payload))
+        pick = BackupImportDialog(self._mgr.get_all(include_templates=True), rows, path, self)
+        if pick.exec() != QDialog.DialogCode.Accepted:
+            return
+        chosen = {site.conn.id for site in pick.selected()}
+        added, snippets = import_backup(self._mgr, payload, chosen, self._drives_in_use())
+        self._refresh_list()
+        self._set_status(tr("backup.imported", n=added, m=snippets))
+        StyledMessageBox.information(self, title, tr("backup.imported", n=added, m=snippets))
 
     def _ef_setup_key(self):
         """Edit form: create an SSH key, put it on the server, switch to it."""

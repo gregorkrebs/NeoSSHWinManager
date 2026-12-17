@@ -32,6 +32,7 @@ class FileZillaImportDialog(QDialog):
     NONE_FOUND = "import.fz.none_found"
     FILE_FILTER = "import.fz.file_filter"
     FROM_FILE = True                # False: no file to choose (PuTTY: registry)
+    CAN_CHOOSE = True               # "Choose file…" button
 
     def default_path(self) -> str:
         return default_path()
@@ -87,7 +88,7 @@ class FileZillaImportDialog(QDialog):
         self._choose_btn.setObjectName("secondaryBtn")
         self._choose_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._choose_btn.clicked.connect(self._choose_file)
-        self._choose_btn.setVisible(self.FROM_FILE)
+        self._choose_btn.setVisible(self.FROM_FILE and self.CAN_CHOOSE)
         tools.addWidget(self._choose_btn)
         tools.addStretch()
         self._all_btn = QPushButton(tr("import.fz.select_all"))
@@ -244,6 +245,27 @@ class SshConfigImportDialog(FileZillaImportDialog):
     def read(self, path):
         from src.connection_import import read_ssh_config
         return read_ssh_config(path)
+
+
+class BackupImportDialog(FileZillaImportDialog):
+    """The connections of a decrypted backup (rows from backup.backup_sites())."""
+
+    TITLE = "backup.import.title"
+    LEAD = "backup.import.lead"
+    EMPTY = "backup.import.empty"
+    NONE_FOUND = "backup.import.empty"
+    FROM_FILE = False               # already read and decrypted
+
+    def __init__(self, existing_connections, sites, path: str, parent=None):
+        self._backup_rows = sites
+        self._backup_file = path
+        super().__init__(existing_connections, parent, path=path)
+
+    def read(self, path):
+        return self._backup_rows
+
+    def _load(self, path):
+        super()._load(path or self._backup_file)        # the file name in the lead
 
 
 class PuttyImportDialog(FileZillaImportDialog):
