@@ -1114,5 +1114,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Shift",
   "settings.terminal_font_size": "內建終端機的字型大小",
-  "settings.terminal_font_size.hint": "也可在終端機中調整：Ctrl+加號、Ctrl+減號或 Ctrl+滑鼠滾輪；Ctrl+0 恢復預設。Ctrl+Shift+F 搜尋輸出，按右鍵可開啟複製與貼上。"
+  "settings.terminal_font_size.hint": "也可在終端機中調整：Ctrl+加號、Ctrl+減號或 Ctrl+滑鼠滾輪；Ctrl+0 恢復預設。Ctrl+Shift+F 搜尋輸出，按右鍵可開啟複製與貼上。",
+  "settings.terminal_display": "內建終端機的顯示方式",
+  "settings.terminal_display.panel": "側邊面板",
+  "settings.terminal_display.window": "獨立視窗",
+  "settings.terminal_display.hint": "適用於之後開啟的終端機。使用獨立視窗時，每台主機一個視窗，工作階段以分頁顯示；關閉視窗會結束這些工作階段。",
+  "terminal.window.title": "{name} · 終端機",
+  "terminal.window.close_title": "關閉終端機",
+  "terminal.window.close_confirm": "此視窗中有 {n} 個開啟的工作階段。關閉後會全部結束。",
+  "terminal.window.close_yes": "結束工作階段"
 }

@@ -1100,5 +1100,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Maj",
   "settings.terminal_font_size": "Taille de police du terminal intégré",
-  "settings.terminal_font_size.hint": "Aussi dans le terminal : Ctrl+Plus, Ctrl+Moins ou Ctrl+molette ; Ctrl+0 rétablit la taille. Ctrl+Maj+F recherche dans la sortie, le clic droit ouvre copier et coller."
+  "settings.terminal_font_size.hint": "Aussi dans le terminal : Ctrl+Plus, Ctrl+Moins ou Ctrl+molette ; Ctrl+0 rétablit la taille. Ctrl+Maj+F recherche dans la sortie, le clic droit ouvre copier et coller.",
+  "settings.terminal_display": "Affichage du terminal intégré",
+  "settings.terminal_display.panel": "Panneau latéral",
+  "settings.terminal_display.window": "Fenêtre séparée",
+  "settings.terminal_display.hint": "S'applique aux terminaux que vous ouvrez désormais. En fenêtre séparée, chaque hôte a une fenêtre avec ses sessions en onglets ; la fermer y met fin.",
+  "terminal.window.title": "{name} · Terminal",
+  "terminal.window.close_title": "Fermer le terminal",
+  "terminal.window.close_confirm": "{n} sessions sont ouvertes dans cette fenêtre. La fermer met fin à toutes.",
+  "terminal.window.close_yes": "Mettre fin aux sessions"
 }

@@ -710,6 +710,7 @@ class _Tabs:
         self._terminal_active_tab = {"c": "c#1"}
         self._terminal_session_counter = {"c": 2}
         self._terminal_connecting, self._terminal_replaces = set(), {}
+        self._terminal_windows, self._terminal_targets = {}, {}
         self._bridge_server = object()
         self._mgr = SimpleNamespace(get_by_id=lambda i: object())
         self._prepare_auth = lambda conn: login

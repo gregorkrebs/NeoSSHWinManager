@@ -1100,5 +1100,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Shift",
   "settings.terminal_font_size": "Tamanho da fonte do terminal integrado",
-  "settings.terminal_font_size.hint": "Também no terminal: Ctrl+Mais, Ctrl+Menos ou Ctrl+roda do mouse; Ctrl+0 restaura. Ctrl+Shift+F pesquisa na saída e o clique direito abre copiar e colar."
+  "settings.terminal_font_size.hint": "Também no terminal: Ctrl+Mais, Ctrl+Menos ou Ctrl+roda do mouse; Ctrl+0 restaura. Ctrl+Shift+F pesquisa na saída e o clique direito abre copiar e colar.",
+  "settings.terminal_display": "Exibição do terminal integrado",
+  "settings.terminal_display.panel": "Painel lateral",
+  "settings.terminal_display.window": "Janela própria",
+  "settings.terminal_display.hint": "Vale para os terminais que você abrir a partir de agora. Em janela própria, cada host tem uma janela com suas sessões em abas; fechá-la encerra as sessões.",
+  "terminal.window.title": "{name} · Terminal",
+  "terminal.window.close_title": "Fechar terminal",
+  "terminal.window.close_confirm": "Há {n} sessões abertas nesta janela. Ao fechá-la, todas são encerradas.",
+  "terminal.window.close_yes": "Encerrar sessões"
 }

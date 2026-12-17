@@ -304,6 +304,8 @@ class MainWindow(FramelessMainWindow):
         self._terminal_pending_conn: dict[str, object] = {}
         self._terminal_connecting: set[str] = set()  # conn_ids with a connect in flight
         self._terminal_replaces: dict[str, str] = {}  # new session key → tab it takes over (reconnect)
+        self._terminal_targets: dict[str, str] = {}   # connecting session key → "panel" | "window"
+        self._terminal_windows: dict[str, object] = {}  # conn_id → TerminalWindow
         self._file_browser = None               # the file browser page (all hosts), built on first use
         self._fb_settings = None                # its settings (see _file_browser_settings())
         self._panel_mode: str = _PANEL_NONE
@@ -3719,6 +3721,19 @@ class MainWindow(FramelessMainWindow):
         xo = QVBoxLayout(self._sf_xterm_widget)
         xo.setContentsMargins(0, 0, 0, 0)
         xo.setSpacing(0)
+        self._sf_term_display = NoWheelComboBox()
+        self._sf_term_display.setFixedWidth(180)
+        self._sf_term_display.addItem(tr("settings.terminal_display.panel"), "panel")
+        self._sf_term_display.addItem(tr("settings.terminal_display.window"), "window")
+        self._sf_term_display.setCurrentIndex(
+            1 if getattr(s, "terminal_display", "panel") == "window" else 0)
+        xo.addWidget(_row_combo(tr("settings.terminal_display"), self._sf_term_display))
+        _display_hint = PlainLabel(tr("settings.terminal_display.hint"))
+        _display_hint.setObjectName("hintLabel")
+        _display_hint.setWordWrap(True)
+        _display_hint.setContentsMargins(16, 0, 16, 10)
+        xo.addWidget(_display_hint)
+        xo.addWidget(_inner_sep())
         self._sf_font_size = Stepper(8, 32, getattr(s, "terminal_font_size", 13),
                                      theme=s.theme or "dark")
         xo.addWidget(_row_combo(tr("settings.terminal_font_size"), self._sf_font_size))
@@ -4009,7 +4024,7 @@ class MainWindow(FramelessMainWindow):
             return
         settings = self._mgr.get_settings()
         if getattr(settings, "terminal_client", "ssh") == "xterm":
-            self._open_terminal_panel(conn_id)
+            self._open_integrated_terminal(conn_id)
         else:
             self._on_ssh_terminal(conn_id)
 
@@ -4170,6 +4185,7 @@ class MainWindow(FramelessMainWindow):
             "term_xterm": self._safe_bool_checked("_sf_term_xterm", True),
             "putty_path": self._safe_lineedit_text("_sf_putty_path"),
             "font_size": self._safe_spin_value("_sf_font_size", 13),
+            "term_display": self._safe_current_data("_sf_term_display", "panel"),
             "security_level": self._safe_current_data("_sf_security_level", 0),
             "debug": self._safe_bool_checked("_sf_debug", False),
         }
@@ -4571,7 +4587,7 @@ class MainWindow(FramelessMainWindow):
             allow_shared_drive_letters=self._sf_shared_letters.isChecked(),
             auto_pick_free_drive_letter=(self._sf_shared_letters.isChecked()
                                          and self._sf_auto_pick_letter.isChecked()),
-            terminal_display=getattr(self._mgr.get_settings(), "terminal_display", "panel"),
+            terminal_display=self._sf_term_display.currentData() or "panel",
             terminal_font_size=self._sf_font_size.value(),
         )
         self._mgr.save_settings(new_settings)
@@ -5246,9 +5262,28 @@ class MainWindow(FramelessMainWindow):
             return
         settings = self._mgr.get_settings()
         if getattr(settings, "terminal_client", "ssh") == "xterm":
-            self._open_terminal_panel(conn_id)
+            self._open_integrated_terminal(conn_id)
         else:
             self._on_ssh_terminal(conn_id)
+
+    def _terminal_location(self, conn_id: str) -> str:
+        """
+        Where the integrated terminal of conn_id opens: where its sessions
+        are, else as the setting says. Changing the setting leaves open
+        sessions where they are.
+        """
+        if conn_id in self._terminal_windows:
+            return "window"
+        if self._terminal_conn_tabs.get(conn_id):
+            return "panel"
+        display = getattr(self._mgr.get_settings(), "terminal_display", "panel")
+        return "window" if display == "window" else "panel"
+
+    def _open_integrated_terminal(self, conn_id: str, initial_input: str | None = None):
+        if self._terminal_location(conn_id) == "window":
+            self._open_terminal_window(conn_id, initial_input)
+        else:
+            self._open_terminal_panel(conn_id, initial_input=initial_input)
 
     @pyqtSlot(str)
     def _on_ssh_terminal(self, conn_id: str):
@@ -5425,6 +5460,9 @@ class MainWindow(FramelessMainWindow):
 
     def _open_terminal_at(self, conn_id: str, initial_input: str) -> None:
         """Integrated terminal for conn_id, started in a folder (file browser)."""
+        if self._terminal_location(conn_id) == "window":
+            self._open_terminal_window(conn_id, initial_input)
+            return
         if self.isMinimized() or not self.isVisible():
             self.showNormal()
         self.raise_()
@@ -5605,6 +5643,8 @@ class MainWindow(FramelessMainWindow):
         self._update_header_btn_icons(theme)
         for panel in list(self._terminal_panels.values()):
             panel.set_font_size(getattr(s, "terminal_font_size", 13))
+        for window in list(self._terminal_windows.values()):
+            window.set_app_theme(theme)
         self._mount_all_btn.setIcon(svg_icon("cloud", current_accent(), 16))
         self._update_filter_ui()
         # Connection cards paint their icons in the theme/accent they were
@@ -5792,6 +5832,8 @@ class MainWindow(FramelessMainWindow):
         self._close_file_browser()
         if unmount:
             self._shutdown_disconnect_all()
+        for window in list(self._terminal_windows.values()):
+            window.force_close()
         if self._bridge_server:
             try:
                 self._bridge_server.stop()
@@ -6241,6 +6283,9 @@ class MainWindow(FramelessMainWindow):
             return
         if self._reject_ftp_action(conn, "ftp.ssh_unsupported"):
             return
+        if conn_id in self._terminal_windows:   # its sessions are in a window
+            self._open_terminal_window(conn_id, initial_input)
+            return
 
         # If already showing terminal for same conn → just bring to front
         if self._panel_mode == _PANEL_TERMINAL and self._panel_conn_id == conn_id:
@@ -6281,7 +6326,8 @@ class MainWindow(FramelessMainWindow):
         self._right_panel_widget.setVisible(True)
         self._ensure_panel_sized()
 
-    def _create_terminal_session(self, conn_id: str, initial_input: str | None = None) -> bool:
+    def _create_terminal_session(self, conn_id: str, initial_input: str | None = None,
+                                 target: str = "panel") -> bool:
         """
         Start a new SSH session for conn_id in the background and add its tab
         once connected. The actual SSH handshake (bridge_server.create_session_token)
@@ -6309,8 +6355,60 @@ class MainWindow(FramelessMainWindow):
         self._terminal_session_counter[conn_id] = idx
         session_key = f"{conn_id}#{idx}"
 
+        self._terminal_targets[session_key] = target
         self._start_terminal_connect(session_key, conn_auth, initial_input)
         return True
+
+    # ── terminal in a window of its own ───────────────────────────────────────
+
+    def _open_terminal_window(self, conn_id: str, initial_input: str | None = None):
+        """The window of conn_id to the front; its first session, or a new one
+        that starts in a folder (initial_input, "Terminal here")."""
+        conn = self._mgr.get_by_id(conn_id)
+        if not conn or self._reject_ftp_action(conn, "ftp.ssh_unsupported"):
+            return
+        window = self._terminal_windows.get(conn_id)
+        if window is not None:
+            self._raise_window(window)
+            if not initial_input:
+                return
+        self._create_terminal_session(conn_id, initial_input=initial_input, target="window")
+
+    @staticmethod
+    def _raise_window(window) -> None:
+        if window.isMinimized():
+            window.showNormal()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+
+    def _new_terminal_window(self, conn_id: str):
+        from src.terminal.terminal_window import TerminalWindow
+        conn = self._mgr.get_by_id(conn_id)
+        name = conn.name if conn else conn_id
+        window = TerminalWindow(conn_id, tr("terminal.window.title", name=name),
+                                self._mgr.get_settings().theme or "dark")
+        window.new_session_requested.connect(
+            lambda cid: self._create_terminal_session(cid, target="window"))
+        window.end_session_requested.connect(self._end_terminal_session)
+        window.tab_requested.connect(self._switch_terminal_tab)
+        window.close_requested.connect(self._on_terminal_window_close)
+        self._terminal_windows[conn_id] = window
+        return window
+
+    def _on_terminal_window_close(self, conn_id: str):
+        """The user closes a terminal window: it ends the sessions in it."""
+        window = self._terminal_windows.get(conn_id)
+        if window is None:
+            return
+        count = len(self._terminal_conn_tabs.get(conn_id, []))
+        if count > 1 and not StyledMessageBox.question(
+                window, tr("terminal.window.close_title"),
+                tr("terminal.window.close_confirm", n=count),
+                yes_text=tr("terminal.window.close_yes"), no_text=tr("dialog.cancel"),
+                destructive=True):
+            return
+        self._teardown_all_terminal_sessions(conn_id)
 
     def _start_terminal_connect(self, session_key: str, conn_auth,
                                 initial_input: str | None = None) -> None:
@@ -6318,6 +6416,7 @@ class MainWindow(FramelessMainWindow):
         self._terminal_connecting.add(conn_id)
         self._set_status(tr("terminal.connecting"))
         self._terminal_pending_conn[session_key] = conn_auth
+        self._terminal_targets.setdefault(session_key, "panel")
         worker = TerminalConnectWorker(self._bridge_server, session_key, conn_auth, initial_input)
         worker.finished.connect(self._on_terminal_connected)
         self._terminal_connect_workers[session_key] = worker
@@ -6333,6 +6432,7 @@ class MainWindow(FramelessMainWindow):
             worker.deleteLater()
         conn_auth = self._terminal_pending_conn.pop(session_key, None)
         replaces = self._terminal_replaces.pop(session_key, None)
+        target = self._terminal_targets.pop(session_key, "panel")
 
         if token is None:
             reason = self._bridge_server.take_connect_error(session_key) if self._bridge_server else ""
@@ -6340,13 +6440,19 @@ class MainWindow(FramelessMainWindow):
             return
 
         theme = self._mgr.get_settings().theme or "dark"
+        window = None
+        if target == "window":
+            window = self._terminal_windows.get(conn_id) or self._new_terminal_window(conn_id)
         from src.terminal.terminal_panel import TerminalPanel
-        panel = TerminalPanel(self._bridge_server, session_key, conn_auth, theme, self,
+        panel = TerminalPanel(self._bridge_server, session_key, conn_auth, theme, window or self,
                               font_size=getattr(self._mgr.get_settings(), "terminal_font_size", 13))
         panel.reconnect_requested.connect(lambda sk: self._on_terminal_reconnect(sk))
         panel.font_size_changed.connect(self._on_terminal_font_size)
         self._terminal_panels[session_key] = panel
-        self._terminal_stack.addWidget(panel)
+        if window is not None:
+            window.add_panel(panel)
+        else:
+            self._terminal_stack.addWidget(panel)
         panel.load_session(token)
 
         tabs = self._terminal_conn_tabs.setdefault(conn_id, [])
@@ -6360,6 +6466,8 @@ class MainWindow(FramelessMainWindow):
         self._rebuild_tab_bar(conn_id)
         self._switch_terminal_tab(conn_id, session_key)
         self._update_card_terminal_indicator(conn_id)
+        if window is not None:
+            self._raise_window(window)
 
     def _on_terminal_font_size(self, size: int):
         """Ctrl +/-/0 in one terminal: every terminal, and the stored setting."""
@@ -6384,6 +6492,11 @@ class MainWindow(FramelessMainWindow):
 
     def _rebuild_tab_bar(self, conn_id: str):
         """Rebuild the tab bar for the given conn_id."""
+        window = self._terminal_windows.get(conn_id)
+        if window is not None:
+            window.set_tabs(self._terminal_conn_tabs.get(conn_id, []),
+                            self._terminal_active_tab.get(conn_id))
+            return
         layout = self._terminal_tab_bar_layout
         # Remove all tab buttons (keep the trailing stretch)
         while layout.count() > 1:
@@ -6412,6 +6525,12 @@ class MainWindow(FramelessMainWindow):
         """Activate the tab for session_key."""
         self._terminal_active_tab[conn_id] = session_key
         panel = self._terminal_panels.get(session_key)
+        window = self._terminal_windows.get(conn_id)
+        if window is not None:
+            if panel:
+                window.show_panel(panel)
+            window.set_tabs(self._terminal_conn_tabs.get(conn_id, []), session_key)
+            return
         if panel:
             self._terminal_stack.setCurrentWidget(panel)
 
@@ -6435,7 +6554,9 @@ class MainWindow(FramelessMainWindow):
         panel = self._terminal_panels.pop(session_key, None)
         if panel is not None:
             panel.close_session()
-            self._terminal_stack.removeWidget(panel)
+            window = self._terminal_windows.get(session_key.rsplit("#", 1)[0])
+            if window is None or not window.remove_panel(panel):
+                self._terminal_stack.removeWidget(panel)
             panel.setParent(None)
             panel.deleteLater()
         elif self._bridge_server:
@@ -6449,6 +6570,10 @@ class MainWindow(FramelessMainWindow):
         self._terminal_active_tab.pop(conn_id, None)
         # _terminal_session_counter keeps counting: a session key is never
         # used twice, so nothing left of an old session can meet a new one.
+        window = self._terminal_windows.pop(conn_id, None)
+        if window is not None:
+            window.force_close()
+            window.deleteLater()
         self._update_card_terminal_indicator(conn_id)
 
     def _on_new_terminal_session(self):
@@ -6465,7 +6590,12 @@ class MainWindow(FramelessMainWindow):
         """'Session beenden' button: terminate active tab; if last → close terminal panel."""
         if self._panel_mode != _PANEL_TERMINAL or not self._panel_conn_id:
             return
-        conn_id = self._panel_conn_id
+        self._end_terminal_session(self._panel_conn_id)
+
+    def _end_terminal_session(self, conn_id: str):
+        """End the active session of conn_id (panel or window); the last one
+        closes the panel or the window."""
+        in_window = conn_id in self._terminal_windows
         active_key = self._terminal_active_tab.get(conn_id)
         if not active_key:
             return
@@ -6476,9 +6606,10 @@ class MainWindow(FramelessMainWindow):
         self._terminal_conn_tabs[conn_id] = tabs
 
         if not tabs:
-            # No more sessions → close terminal panel
+            # No more sessions → close terminal panel (or the window)
             self._teardown_all_terminal_sessions(conn_id)
-            self._close_right_panel_force()
+            if not in_window:
+                self._close_right_panel_force()
         else:
             # Switch to last remaining tab
             self._terminal_active_tab[conn_id] = tabs[-1]
@@ -6511,6 +6642,7 @@ class MainWindow(FramelessMainWindow):
         new_key = f"{conn_id}#{idx}"
 
         self._terminal_replaces[new_key] = session_key
+        self._terminal_targets[new_key] = "window" if conn_id in self._terminal_windows else "panel"
         self._start_terminal_connect(new_key, conn_auth)
 
     def _update_card_terminal_indicator(self, conn_id: str):

@@ -1100,5 +1100,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Shift",
   "settings.terminal_font_size": "内置终端的字号",
-  "settings.terminal_font_size.hint": "也可在终端中调整：Ctrl+加号、Ctrl+减号或 Ctrl+鼠标滚轮；Ctrl+0 恢复默认。Ctrl+Shift+F 搜索输出，右键打开复制和粘贴。"
+  "settings.terminal_font_size.hint": "也可在终端中调整：Ctrl+加号、Ctrl+减号或 Ctrl+鼠标滚轮；Ctrl+0 恢复默认。Ctrl+Shift+F 搜索输出，右键打开复制和粘贴。",
+  "settings.terminal_display": "内置终端的显示方式",
+  "settings.terminal_display.panel": "侧边面板",
+  "settings.terminal_display.window": "独立窗口",
+  "settings.terminal_display.hint": "适用于此后打开的终端。使用独立窗口时，每台主机一个窗口，会话以标签页显示；关闭窗口会结束这些会话。",
+  "terminal.window.title": "{name} · 终端",
+  "terminal.window.close_title": "关闭终端",
+  "terminal.window.close_confirm": "此窗口中有 {n} 个打开的会话。关闭后会全部结束。",
+  "terminal.window.close_yes": "结束会话"
 }

@@ -1113,5 +1113,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Shift",
   "settings.terminal_font_size": "Размер шрифта встроенного терминала",
-  "settings.terminal_font_size.hint": "Также в терминале: Ctrl+Плюс, Ctrl+Минус или Ctrl+колесо мыши; Ctrl+0 сбрасывает размер. Ctrl+Shift+F ищет в выводе, правый щелчок открывает копирование и вставку."
+  "settings.terminal_font_size.hint": "Также в терминале: Ctrl+Плюс, Ctrl+Минус или Ctrl+колесо мыши; Ctrl+0 сбрасывает размер. Ctrl+Shift+F ищет в выводе, правый щелчок открывает копирование и вставку.",
+  "settings.terminal_display": "Где показывать встроенный терминал",
+  "settings.terminal_display.panel": "Боковая панель",
+  "settings.terminal_display.window": "Отдельное окно",
+  "settings.terminal_display.hint": "Действует для терминалов, которые вы откроете с этого момента. В отдельном окне у каждого хоста своё окно с сеансами во вкладках; закрытие окна завершает их.",
+  "terminal.window.title": "{name} · Терминал",
+  "terminal.window.close_title": "Закрыть терминал",
+  "terminal.window.close_confirm": "В этом окне открыто сеансов: {n}. При закрытии все они будут завершены.",
+  "terminal.window.close_yes": "Завершить сеансы"
 }

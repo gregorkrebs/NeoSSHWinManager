@@ -181,6 +181,22 @@ def _write_config_file(data: dict) -> None:
     os.replace(tmp, path)
 
 
+def read_ui_value(name: str):
+    """A value the app keeps for this Windows account (window positions)."""
+    ui = _read_config_file().get("ui")
+    return ui.get(name) if isinstance(ui, dict) else None
+
+
+def write_ui_value(name: str, value) -> None:
+    data = _read_config_file()
+    ui = data.get("ui") if isinstance(data.get("ui"), dict) else {}
+    if ui.get(name) == value:
+        return
+    ui[name] = value
+    data["ui"] = ui
+    _write_config_file(data)
+
+
 def take_winfsp_notice(version: str) -> bool:
     """
     True the first time it is asked about this outdated WinFsp version. Kept

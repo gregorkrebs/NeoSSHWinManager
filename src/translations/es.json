@@ -1113,5 +1113,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Mayús",
   "settings.terminal_font_size": "Tamaño de letra del terminal integrado",
-  "settings.terminal_font_size.hint": "También en el terminal: Ctrl+Más, Ctrl+Menos o Ctrl+rueda del ratón; Ctrl+0 lo restablece. Ctrl+Mayús+F busca en la salida y el clic derecho abre copiar y pegar."
+  "settings.terminal_font_size.hint": "También en el terminal: Ctrl+Más, Ctrl+Menos o Ctrl+rueda del ratón; Ctrl+0 lo restablece. Ctrl+Mayús+F busca en la salida y el clic derecho abre copiar y pegar.",
+  "settings.terminal_display": "Mostrar el terminal integrado",
+  "settings.terminal_display.panel": "Panel lateral",
+  "settings.terminal_display.window": "Ventana propia",
+  "settings.terminal_display.hint": "Se aplica a los terminales que abras a partir de ahora. En ventana propia, cada host tiene una ventana con sus sesiones como pestañas; al cerrarla, terminan.",
+  "terminal.window.title": "{name} · Terminal",
+  "terminal.window.close_title": "Cerrar terminal",
+  "terminal.window.close_confirm": "Hay {n} sesiones abiertas en esta ventana. Al cerrarla, terminan todas.",
+  "terminal.window.close_yes": "Terminar sesiones"
 }

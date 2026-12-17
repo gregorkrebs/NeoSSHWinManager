@@ -1113,5 +1113,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Shift",
   "settings.terminal_font_size": "حجم خط الطرفية المدمجة",
-  "settings.terminal_font_size.hint": "أيضًا في الطرفية: Ctrl+زائد أو Ctrl+ناقص أو Ctrl+عجلة الفأرة؛ ويعيد Ctrl+0 الحجم الأصلي. يبحث Ctrl+Shift+F في المخرجات، والنقر بزر الفأرة الأيمن يفتح النسخ واللصق."
+  "settings.terminal_font_size.hint": "أيضًا في الطرفية: Ctrl+زائد أو Ctrl+ناقص أو Ctrl+عجلة الفأرة؛ ويعيد Ctrl+0 الحجم الأصلي. يبحث Ctrl+Shift+F في المخرجات، والنقر بزر الفأرة الأيمن يفتح النسخ واللصق.",
+  "settings.terminal_display": "عرض الطرفية المدمجة",
+  "settings.terminal_display.panel": "اللوحة الجانبية",
+  "settings.terminal_display.window": "نافذة مستقلة",
+  "settings.terminal_display.hint": "يسري على الطرفيات التي تفتحها من الآن. في النافذة المستقلة يحصل كل مضيف على نافذة تعرض جلساته كعلامات تبويب، وإغلاقها ينهي الجلسات.",
+  "terminal.window.title": "{name} · الطرفية",
+  "terminal.window.close_title": "إغلاق الطرفية",
+  "terminal.window.close_confirm": "توجد {n} جلسات مفتوحة في هذه النافذة. سيؤدي إغلاقها إلى إنهائها جميعًا.",
+  "terminal.window.close_yes": "إنهاء الجلسات"
 }

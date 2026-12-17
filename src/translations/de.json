@@ -1115,5 +1115,13 @@
   "terminal.key.ctrl": "Strg",
   "terminal.key.shift": "Umschalt",
   "settings.terminal_font_size": "Schriftgröße des integrierten Terminals",
-  "settings.terminal_font_size.hint": "Auch im Terminal: Strg+Plus, Strg+Minus oder Strg+Mausrad; Strg+0 setzt zurück. Strg+Umschalt+F durchsucht die Ausgabe, ein Rechtsklick öffnet Kopieren und Einfügen."
+  "settings.terminal_font_size.hint": "Auch im Terminal: Strg+Plus, Strg+Minus oder Strg+Mausrad; Strg+0 setzt zurück. Strg+Umschalt+F durchsucht die Ausgabe, ein Rechtsklick öffnet Kopieren und Einfügen.",
+  "settings.terminal_display": "Anzeige des integrierten Terminals",
+  "settings.terminal_display.panel": "Seitenpanel",
+  "settings.terminal_display.window": "Eigenes Fenster",
+  "settings.terminal_display.hint": "Gilt für Terminals, die Sie ab jetzt öffnen. Im eigenen Fenster bekommt jeder Host ein Fenster mit seinen Sitzungen als Tabs; Schließen beendet sie.",
+  "terminal.window.title": "{name} · Terminal",
+  "terminal.window.close_title": "Terminal schließen",
+  "terminal.window.close_confirm": "In diesem Fenster sind {n} Sitzungen offen. Beim Schließen werden alle beendet.",
+  "terminal.window.close_yes": "Sitzungen beenden"
 }

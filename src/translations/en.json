@@ -1115,5 +1115,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Shift",
   "settings.terminal_font_size": "Font size of the integrated terminal",
-  "settings.terminal_font_size.hint": "Also in the terminal: Ctrl+Plus, Ctrl+Minus or Ctrl+mouse wheel; Ctrl+0 resets it. Ctrl+Shift+F searches the output, right click opens copy and paste."
+  "settings.terminal_font_size.hint": "Also in the terminal: Ctrl+Plus, Ctrl+Minus or Ctrl+mouse wheel; Ctrl+0 resets it. Ctrl+Shift+F searches the output, right click opens copy and paste.",
+  "settings.terminal_display": "Show the integrated terminal",
+  "settings.terminal_display.panel": "Side panel",
+  "settings.terminal_display.window": "Own window",
+  "settings.terminal_display.hint": "Applies to terminals you open from now on. In its own window, every host gets one window with its sessions as tabs; closing it ends them.",
+  "terminal.window.title": "{name} · Terminal",
+  "terminal.window.close_title": "Close terminal",
+  "terminal.window.close_confirm": "{n} sessions are open in this window. Closing it ends all of them.",
+  "terminal.window.close_yes": "End sessions"
 }

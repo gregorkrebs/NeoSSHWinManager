@@ -1113,5 +1113,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Shift",
   "settings.terminal_font_size": "Lettergrootte van de geïntegreerde terminal",
-  "settings.terminal_font_size.hint": "Ook in de terminal: Ctrl+Plus, Ctrl+Min of Ctrl+muiswiel; Ctrl+0 zet terug. Ctrl+Shift+F doorzoekt de uitvoer, rechtsklikken opent kopiëren en plakken."
+  "settings.terminal_font_size.hint": "Ook in de terminal: Ctrl+Plus, Ctrl+Min of Ctrl+muiswiel; Ctrl+0 zet terug. Ctrl+Shift+F doorzoekt de uitvoer, rechtsklikken opent kopiëren en plakken.",
+  "settings.terminal_display": "Weergave van de geïntegreerde terminal",
+  "settings.terminal_display.panel": "Zijpaneel",
+  "settings.terminal_display.window": "Eigen venster",
+  "settings.terminal_display.hint": "Geldt voor terminals die u vanaf nu opent. In een eigen venster krijgt elke host één venster met zijn sessies als tabbladen; sluiten beëindigt ze.",
+  "terminal.window.title": "{name} · Terminal",
+  "terminal.window.close_title": "Terminal sluiten",
+  "terminal.window.close_confirm": "In dit venster zijn {n} sessies open. Bij het sluiten worden ze allemaal beëindigd.",
+  "terminal.window.close_yes": "Sessies beëindigen"
 }

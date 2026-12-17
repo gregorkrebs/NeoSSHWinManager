@@ -1100,5 +1100,13 @@
   "terminal.key.ctrl": "Ctrl",
   "terminal.key.shift": "Shift",
   "settings.terminal_font_size": "内蔵ターミナルのフォントサイズ",
-  "settings.terminal_font_size.hint": "ターミナル内でも変更できます: Ctrl+プラス、Ctrl+マイナス、Ctrl+マウスホイール。Ctrl+0 で元に戻ります。Ctrl+Shift+F で出力を検索し、右クリックでコピーと貼り付けを開きます。"
+  "settings.terminal_font_size.hint": "ターミナル内でも変更できます: Ctrl+プラス、Ctrl+マイナス、Ctrl+マウスホイール。Ctrl+0 で元に戻ります。Ctrl+Shift+F で出力を検索し、右クリックでコピーと貼り付けを開きます。",
+  "settings.terminal_display": "内蔵ターミナルの表示",
+  "settings.terminal_display.panel": "サイドパネル",
+  "settings.terminal_display.window": "専用ウィンドウ",
+  "settings.terminal_display.hint": "これから開くターミナルに適用されます。専用ウィンドウでは、ホストごとに 1 つのウィンドウが開き、セッションはタブで表示されます。ウィンドウを閉じるとセッションも終了します。",
+  "terminal.window.title": "{name} · ターミナル",
+  "terminal.window.close_title": "ターミナルを閉じる",
+  "terminal.window.close_confirm": "このウィンドウでは {n} 個のセッションが開いています。閉じるとすべて終了します。",
+  "terminal.window.close_yes": "セッションを終了"
 }
