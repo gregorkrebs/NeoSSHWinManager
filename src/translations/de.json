@@ -1101,5 +1101,19 @@
   "tip.fun_pills": "Rote oder blaue Pille? Die blaue gibt es in den Einstellungen als Design „Blau (classic)“. Die rote mischst du dir mit der Akzentfarbe.",
   "tip.fun_pills.title": "Folge dem weißen Kaninchen",
   "tip.fun_binary": "Es gibt 10 Arten von Menschen: die, die Binärzahlen verstehen, und die anderen.",
-  "tip.fun_binary.title": "Zählen für Fortgeschrittene"
+  "tip.fun_binary.title": "Zählen für Fortgeschrittene",
+  "terminal.search.placeholder": "Ausgabe durchsuchen",
+  "terminal.search.older": "Vorheriger Treffer, weiter oben (Enter)",
+  "terminal.search.newer": "Nächster Treffer, weiter unten (Umschalt+Enter)",
+  "terminal.search.close": "Schließen (Esc)",
+  "terminal.search.none": "Keine Treffer",
+  "terminal.search.count": "{n} Treffer",
+  "terminal.menu.copy": "Kopieren",
+  "terminal.menu.paste": "Einfügen",
+  "terminal.menu.select_all": "Alles auswählen",
+  "terminal.menu.search": "Suchen…",
+  "terminal.key.ctrl": "Strg",
+  "terminal.key.shift": "Umschalt",
+  "settings.terminal_font_size": "Schriftgröße des integrierten Terminals",
+  "settings.terminal_font_size.hint": "Auch im Terminal: Strg+Plus, Strg+Minus oder Strg+Mausrad; Strg+0 setzt zurück. Strg+Umschalt+F durchsucht die Ausgabe, ein Rechtsklick öffnet Kopieren und Einfügen."
 }

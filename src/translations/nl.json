@@ -1099,5 +1099,19 @@
   "tip.fun_pills": "Rode of blauwe pil? De blauwe vindt u in de instellingen, als thema \"Blauw (klassiek)\". De rode mengt u zelf met de accentkleur.",
   "tip.fun_pills.title": "Volg het witte konijn",
   "tip.fun_binary": "Er zijn 10 soorten mensen: zij die binair begrijpen, en de rest.",
-  "tip.fun_binary.title": "Tellen voor gevorderden"
+  "tip.fun_binary.title": "Tellen voor gevorderden",
+  "terminal.search.placeholder": "Uitvoer doorzoeken",
+  "terminal.search.older": "Vorige overeenkomst, hoger (Enter)",
+  "terminal.search.newer": "Volgende overeenkomst, lager (Shift+Enter)",
+  "terminal.search.close": "Sluiten (Esc)",
+  "terminal.search.none": "Geen overeenkomsten",
+  "terminal.search.count": "{n} overeenkomsten",
+  "terminal.menu.copy": "Kopiëren",
+  "terminal.menu.paste": "Plakken",
+  "terminal.menu.select_all": "Alles selecteren",
+  "terminal.menu.search": "Zoeken…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Shift",
+  "settings.terminal_font_size": "Lettergrootte van de geïntegreerde terminal",
+  "settings.terminal_font_size.hint": "Ook in de terminal: Ctrl+Plus, Ctrl+Min of Ctrl+muiswiel; Ctrl+0 zet terug. Ctrl+Shift+F doorzoekt de uitvoer, rechtsklikken opent kopiëren en plakken."
 }

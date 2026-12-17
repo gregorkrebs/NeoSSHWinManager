@@ -1100,5 +1100,19 @@
   "tip.fun_pills": "紅色藥丸還是藍色藥丸？藍色的在設定裡，就是「藍色（經典）」佈景主題。紅色的請用強調色自己調。",
   "tip.fun_pills.title": "跟著白兔走",
   "tip.fun_binary": "世上有 10 種人：懂二進位的，和不懂二進位的。",
-  "tip.fun_binary.title": "進階數數法"
+  "tip.fun_binary.title": "進階數數法",
+  "terminal.search.placeholder": "搜尋輸出",
+  "terminal.search.older": "上一個相符項目，向上 (Enter)",
+  "terminal.search.newer": "下一個相符項目，向下 (Shift+Enter)",
+  "terminal.search.close": "關閉 (Esc)",
+  "terminal.search.none": "沒有相符項目",
+  "terminal.search.count": "{n} 個相符項目",
+  "terminal.menu.copy": "複製",
+  "terminal.menu.paste": "貼上",
+  "terminal.menu.select_all": "全選",
+  "terminal.menu.search": "搜尋…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Shift",
+  "settings.terminal_font_size": "內建終端機的字型大小",
+  "settings.terminal_font_size.hint": "也可在終端機中調整：Ctrl+加號、Ctrl+減號或 Ctrl+滑鼠滾輪；Ctrl+0 恢復預設。Ctrl+Shift+F 搜尋輸出，按右鍵可開啟複製與貼上。"
 }

@@ -1086,5 +1086,19 @@
   "tip.fun_pills": "Pílula vermelha ou azul? A azul está nas configurações, como o tema “Azul (clássico)”. A vermelha você mesmo prepara com a cor de destaque.",
   "tip.fun_pills.title": "Siga o coelho branco",
   "tip.fun_binary": "Existem 10 tipos de pessoas: as que entendem binário e as que não entendem.",
-  "tip.fun_binary.title": "Contagem avançada"
+  "tip.fun_binary.title": "Contagem avançada",
+  "terminal.search.placeholder": "Pesquisar na saída",
+  "terminal.search.older": "Ocorrência anterior, mais acima (Enter)",
+  "terminal.search.newer": "Próxima ocorrência, mais abaixo (Shift+Enter)",
+  "terminal.search.close": "Fechar (Esc)",
+  "terminal.search.none": "Nenhuma ocorrência",
+  "terminal.search.count": "{n} ocorrências",
+  "terminal.menu.copy": "Copiar",
+  "terminal.menu.paste": "Colar",
+  "terminal.menu.select_all": "Selecionar tudo",
+  "terminal.menu.search": "Pesquisar…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Shift",
+  "settings.terminal_font_size": "Tamanho da fonte do terminal integrado",
+  "settings.terminal_font_size.hint": "Também no terminal: Ctrl+Mais, Ctrl+Menos ou Ctrl+roda do mouse; Ctrl+0 restaura. Ctrl+Shift+F pesquisa na saída e o clique direito abre copiar e colar."
 }

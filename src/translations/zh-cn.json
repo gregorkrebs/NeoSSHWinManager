@@ -1086,5 +1086,19 @@
   "tip.fun_pills": "红色药丸还是蓝色药丸？蓝色的在设置里，就是“蓝色（经典）”主题。红色的可以用强调色自己调。",
   "tip.fun_pills.title": "跟着白兔走",
   "tip.fun_binary": "世界上有 10 种人：懂二进制的，和不懂二进制的。",
-  "tip.fun_binary.title": "进阶计数"
+  "tip.fun_binary.title": "进阶计数",
+  "terminal.search.placeholder": "搜索输出",
+  "terminal.search.older": "上一个匹配项，向上 (Enter)",
+  "terminal.search.newer": "下一个匹配项，向下 (Shift+Enter)",
+  "terminal.search.close": "关闭 (Esc)",
+  "terminal.search.none": "无匹配项",
+  "terminal.search.count": "{n} 个匹配项",
+  "terminal.menu.copy": "复制",
+  "terminal.menu.paste": "粘贴",
+  "terminal.menu.select_all": "全选",
+  "terminal.menu.search": "搜索…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Shift",
+  "settings.terminal_font_size": "内置终端的字号",
+  "settings.terminal_font_size.hint": "也可在终端中调整：Ctrl+加号、Ctrl+减号或 Ctrl+鼠标滚轮；Ctrl+0 恢复默认。Ctrl+Shift+F 搜索输出，右键打开复制和粘贴。"
 }

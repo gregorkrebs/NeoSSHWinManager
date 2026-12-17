@@ -11,11 +11,14 @@ class TerminalWebBridge(QObject):
     Exposed to JavaScript via QWebChannel as 'bridge'.
 
     xterm.js calls bridge.resize(cols, rows) when the terminal dimensions
-    change, bridge.reconnect() when the user presses "Reconnect" and
-    bridge.openUrl(uri) when a link in the output is clicked.
+    change, bridge.reconnect() when the user presses "Reconnect",
+    bridge.openUrl(uri) when a link in the output is clicked, copyText() and
+    clipboardText() for copy and paste (the page has no clipboard rights of
+    its own) and fontSizeChanged() after Ctrl +/-/0 or Ctrl+wheel.
     """
 
     reconnect_requested = pyqtSignal()
+    font_size_changed = pyqtSignal(int)
 
     def __init__(self, bridge_server, conn_id: str, parent=None):
         super().__init__(parent)
@@ -35,6 +38,22 @@ class TerminalWebBridge(QObject):
         url = QUrl(uri, QUrl.ParsingMode.StrictMode)
         if url.isValid() and url.scheme().lower() in ("http", "https") and url.host():
             QDesktopServices.openUrl(url)
+
+    @pyqtSlot(str)
+    def copyText(self, text: str):
+        if text:
+            from PyQt6.QtGui import QGuiApplication
+            QGuiApplication.clipboard().setText(text)
+
+    @pyqtSlot(result=str)
+    def clipboardText(self) -> str:
+        from PyQt6.QtGui import QGuiApplication
+        return QGuiApplication.clipboard().text() or ""
+
+    @pyqtSlot(int)
+    def fontSizeChanged(self, size: int):
+        from src.auth_manager import clamp_font_size
+        self.font_size_changed.emit(clamp_font_size(size))
 
     @pyqtSlot()
     def reconnect(self):

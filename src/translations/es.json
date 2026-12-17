@@ -1099,5 +1099,19 @@
   "tip.fun_pills": "¿Pastilla roja o pastilla azul? La azul está en los ajustes, como el tema «Azul (clásico)». La roja te la preparas tú con el color de acento.",
   "tip.fun_pills.title": "Sigue al conejo blanco",
   "tip.fun_binary": "Hay 10 tipos de personas: las que entienden el binario y las que no.",
-  "tip.fun_binary.title": "Contar, nivel avanzado"
+  "tip.fun_binary.title": "Contar, nivel avanzado",
+  "terminal.search.placeholder": "Buscar en la salida",
+  "terminal.search.older": "Coincidencia anterior, más arriba (Intro)",
+  "terminal.search.newer": "Coincidencia siguiente, más abajo (Mayús+Intro)",
+  "terminal.search.close": "Cerrar (Esc)",
+  "terminal.search.none": "Sin coincidencias",
+  "terminal.search.count": "{n} coincidencias",
+  "terminal.menu.copy": "Copiar",
+  "terminal.menu.paste": "Pegar",
+  "terminal.menu.select_all": "Seleccionar todo",
+  "terminal.menu.search": "Buscar…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Mayús",
+  "settings.terminal_font_size": "Tamaño de letra del terminal integrado",
+  "settings.terminal_font_size.hint": "También en el terminal: Ctrl+Más, Ctrl+Menos o Ctrl+rueda del ratón; Ctrl+0 lo restablece. Ctrl+Mayús+F busca en la salida y el clic derecho abre copiar y pegar."
 }

@@ -3714,6 +3714,21 @@ class MainWindow(FramelessMainWindow):
 
         term_vl.addWidget(_inner_sep())
         term_vl.addWidget(_row_check(self._sf_term_xterm))
+        # Options of the integrated terminal, shown only while it is chosen.
+        self._sf_xterm_widget = QWidget()
+        xo = QVBoxLayout(self._sf_xterm_widget)
+        xo.setContentsMargins(0, 0, 0, 0)
+        xo.setSpacing(0)
+        self._sf_font_size = Stepper(8, 32, getattr(s, "terminal_font_size", 13),
+                                     theme=s.theme or "dark")
+        xo.addWidget(_row_combo(tr("settings.terminal_font_size"), self._sf_font_size))
+        _font_hint = PlainLabel(tr("settings.terminal_font_size.hint"))
+        _font_hint.setObjectName("hintLabel")
+        _font_hint.setWordWrap(True)
+        _font_hint.setContentsMargins(16, 0, 16, 10)
+        xo.addWidget(_font_hint)
+        self._sf_xterm_widget.setVisible(_tc == 'xterm')
+        term_vl.addWidget(self._sf_xterm_widget)
         v.addWidget(term_card)
         v.addSpacing(14)
 
@@ -3854,6 +3869,8 @@ class MainWindow(FramelessMainWindow):
         if hasattr(self, "_sf_putty_download_lbl"):
             self._sf_putty_download_lbl.setVisible(is_putty)
         _show_sec = not self._sf_term_xterm.isChecked()
+        if hasattr(self, "_sf_xterm_widget"):
+            self._sf_xterm_widget.setVisible(not _show_sec)
         self._sf_sec_header.setVisible(_show_sec)
         self._sf_sec_spacing.setVisible(_show_sec)
         self._sf_sec_card.setVisible(_show_sec)
@@ -4152,6 +4169,7 @@ class MainWindow(FramelessMainWindow):
             "term_putty": self._safe_bool_checked("_sf_term_putty", False),
             "term_xterm": self._safe_bool_checked("_sf_term_xterm", True),
             "putty_path": self._safe_lineedit_text("_sf_putty_path"),
+            "font_size": self._safe_spin_value("_sf_font_size", 13),
             "security_level": self._safe_current_data("_sf_security_level", 0),
             "debug": self._safe_bool_checked("_sf_debug", False),
         }
@@ -4553,6 +4571,8 @@ class MainWindow(FramelessMainWindow):
             allow_shared_drive_letters=self._sf_shared_letters.isChecked(),
             auto_pick_free_drive_letter=(self._sf_shared_letters.isChecked()
                                          and self._sf_auto_pick_letter.isChecked()),
+            terminal_display=getattr(self._mgr.get_settings(), "terminal_display", "panel"),
+            terminal_font_size=self._sf_font_size.value(),
         )
         self._mgr.save_settings(new_settings)
         # "Start with Windows" was only stored before and never reached the
@@ -5583,6 +5603,8 @@ class MainWindow(FramelessMainWindow):
         self.set_app_theme(theme)          # update custom titlebar palette
         self._apply_titlebar_color(theme)  # kept for any residual DWM calls
         self._update_header_btn_icons(theme)
+        for panel in list(self._terminal_panels.values()):
+            panel.set_font_size(getattr(s, "terminal_font_size", 13))
         self._mount_all_btn.setIcon(svg_icon("cloud", current_accent(), 16))
         self._update_filter_ui()
         # Connection cards paint their icons in the theme/accent they were
@@ -6319,8 +6341,10 @@ class MainWindow(FramelessMainWindow):
 
         theme = self._mgr.get_settings().theme or "dark"
         from src.terminal.terminal_panel import TerminalPanel
-        panel = TerminalPanel(self._bridge_server, session_key, conn_auth, theme, self)
+        panel = TerminalPanel(self._bridge_server, session_key, conn_auth, theme, self,
+                              font_size=getattr(self._mgr.get_settings(), "terminal_font_size", 13))
         panel.reconnect_requested.connect(lambda sk: self._on_terminal_reconnect(sk))
+        panel.font_size_changed.connect(self._on_terminal_font_size)
         self._terminal_panels[session_key] = panel
         self._terminal_stack.addWidget(panel)
         panel.load_session(token)
@@ -6336,6 +6360,27 @@ class MainWindow(FramelessMainWindow):
         self._rebuild_tab_bar(conn_id)
         self._switch_terminal_tab(conn_id, session_key)
         self._update_card_terminal_indicator(conn_id)
+
+    def _on_terminal_font_size(self, size: int):
+        """Ctrl +/-/0 in one terminal: every terminal, and the stored setting."""
+        from src.auth_manager import clamp_font_size
+        size = clamp_font_size(size)
+        settings = self._mgr.get_settings()
+        if getattr(settings, "terminal_font_size", 13) != size:
+            settings.terminal_font_size = size
+            self._mgr.save_settings(settings)
+        for panel in list(self._terminal_panels.values()):
+            panel.set_font_size(size)
+        # An open settings page shows the new size without counting as edited.
+        stepper = getattr(self, "_sf_font_size", None)
+        if self._panel_mode == _PANEL_SETTINGS and stepper is not None:
+            try:
+                clean = not self._settings_form_is_dirty()
+                stepper.setValue(size)
+                if clean:
+                    self._settings_initial_snapshot = self._snapshot_settings_form()
+            except RuntimeError:
+                pass                             # the page was closed meanwhile
 
     def _rebuild_tab_bar(self, conn_id: str):
         """Rebuild the tab bar for the given conn_id."""

@@ -1101,5 +1101,19 @@
   "tip.fun_pills": "Red pill or blue pill? The blue one is in the settings, as the theme \"Blue (classic)\". Mix the red one yourself with the accent color.",
   "tip.fun_pills.title": "Follow the white rabbit",
   "tip.fun_binary": "There are 10 kinds of people: those who understand binary, and those who don't.",
-  "tip.fun_binary.title": "Advanced counting"
+  "tip.fun_binary.title": "Advanced counting",
+  "terminal.search.placeholder": "Search the output",
+  "terminal.search.older": "Previous match, further up (Enter)",
+  "terminal.search.newer": "Next match, further down (Shift+Enter)",
+  "terminal.search.close": "Close (Esc)",
+  "terminal.search.none": "No matches",
+  "terminal.search.count": "{n} matches",
+  "terminal.menu.copy": "Copy",
+  "terminal.menu.paste": "Paste",
+  "terminal.menu.select_all": "Select all",
+  "terminal.menu.search": "Search…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Shift",
+  "settings.terminal_font_size": "Font size of the integrated terminal",
+  "settings.terminal_font_size.hint": "Also in the terminal: Ctrl+Plus, Ctrl+Minus or Ctrl+mouse wheel; Ctrl+0 resets it. Ctrl+Shift+F searches the output, right click opens copy and paste."
 }

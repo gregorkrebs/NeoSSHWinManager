@@ -1086,5 +1086,19 @@
   "tip.fun_pills": "Pilule rouge ou pilule bleue ? La bleue se trouve dans les paramètres, c'est le thème « Bleu (classique) ». La rouge, composez-la vous-même avec la couleur d'accentuation.",
   "tip.fun_pills.title": "Suivez le lapin blanc",
   "tip.fun_binary": "Il y a 10 sortes de personnes : celles qui comprennent le binaire et les autres.",
-  "tip.fun_binary.title": "Calcul avancé"
+  "tip.fun_binary.title": "Calcul avancé",
+  "terminal.search.placeholder": "Rechercher dans la sortie",
+  "terminal.search.older": "Occurrence précédente, plus haut (Entrée)",
+  "terminal.search.newer": "Occurrence suivante, plus bas (Maj+Entrée)",
+  "terminal.search.close": "Fermer (Échap)",
+  "terminal.search.none": "Aucun résultat",
+  "terminal.search.count": "{n} résultats",
+  "terminal.menu.copy": "Copier",
+  "terminal.menu.paste": "Coller",
+  "terminal.menu.select_all": "Tout sélectionner",
+  "terminal.menu.search": "Rechercher…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Maj",
+  "settings.terminal_font_size": "Taille de police du terminal intégré",
+  "settings.terminal_font_size.hint": "Aussi dans le terminal : Ctrl+Plus, Ctrl+Moins ou Ctrl+molette ; Ctrl+0 rétablit la taille. Ctrl+Maj+F recherche dans la sortie, le clic droit ouvre copier et coller."
 }

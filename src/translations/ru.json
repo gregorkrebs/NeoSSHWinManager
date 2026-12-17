@@ -1099,5 +1099,19 @@
   "tip.fun_pills": "Красная или синяя таблетка? Синяя есть в настройках — тема «Синяя (классическая)». Красную смешайте сами с помощью акцентного цвета.",
   "tip.fun_pills.title": "Следуй за белым кроликом",
   "tip.fun_binary": "Есть 10 типов людей: те, кто понимает двоичную систему, и те, кто нет.",
-  "tip.fun_binary.title": "Счёт для продвинутых"
+  "tip.fun_binary.title": "Счёт для продвинутых",
+  "terminal.search.placeholder": "Поиск в выводе",
+  "terminal.search.older": "Предыдущее совпадение, выше (Enter)",
+  "terminal.search.newer": "Следующее совпадение, ниже (Shift+Enter)",
+  "terminal.search.close": "Закрыть (Esc)",
+  "terminal.search.none": "Совпадений нет",
+  "terminal.search.count": "Совпадений: {n}",
+  "terminal.menu.copy": "Копировать",
+  "terminal.menu.paste": "Вставить",
+  "terminal.menu.select_all": "Выделить всё",
+  "terminal.menu.search": "Поиск…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Shift",
+  "settings.terminal_font_size": "Размер шрифта встроенного терминала",
+  "settings.terminal_font_size.hint": "Также в терминале: Ctrl+Плюс, Ctrl+Минус или Ctrl+колесо мыши; Ctrl+0 сбрасывает размер. Ctrl+Shift+F ищет в выводе, правый щелчок открывает копирование и вставку."
 }

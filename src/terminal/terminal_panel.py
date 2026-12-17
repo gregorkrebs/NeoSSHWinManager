@@ -7,6 +7,7 @@ even when the right panel switches to another mode (session persistence).
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
@@ -40,13 +41,16 @@ class TerminalPanel(QWidget):
     """
 
     reconnect_requested = pyqtSignal(str)
+    font_size_changed = pyqtSignal(int)
 
-    def __init__(self, bridge_server, conn_id: str, conn, theme: str = "dark", parent=None):
+    def __init__(self, bridge_server, conn_id: str, conn, theme: str = "dark", parent=None,
+                 font_size: int = 13):
         super().__init__(parent)
         self._bridge_server = bridge_server
         self._conn_id = conn_id
         self._conn = conn
         self._theme = theme
+        self._font_size = font_size
 
         self._view = QWebEngineView(self)
         self._page = QWebEnginePage(self._view)
@@ -64,6 +68,27 @@ class TerminalPanel(QWidget):
 
         self._bridge.reconnect_requested.connect(
             lambda: self.reconnect_requested.emit(self._conn_id))
+        self._bridge.font_size_changed.connect(self._on_font_size_changed)
+
+    @property
+    def session_key(self) -> str:
+        return self._conn_id
+
+    def _on_font_size_changed(self, size: int) -> None:
+        self._font_size = size
+        self.font_size_changed.emit(size)
+
+    def set_font_size(self, size: int) -> None:
+        """Font size from the app (another terminal or the settings)."""
+        if size != self._font_size:
+            self._font_size = size
+            self._page.runJavaScript(f"if (window.setFontSize) window.setFontSize({int(size)});")
+
+    def insert_text(self, text: str, enter: bool = False) -> None:
+        """Type *text* into the session like a paste (a command snippet)."""
+        self._page.runJavaScript(
+            f"if (window.insertText) window.insertText({json.dumps(text)}, {json.dumps(bool(enter))});")
+        self._view.setFocus()
 
     def load_session(self, token: str):
         """Load the xterm.js page for the given session token."""
@@ -77,7 +102,7 @@ class TerminalPanel(QWidget):
         accent = colors["accent"]
         surface = colors["surface"]
 
-        html = _build_html(ws_url, bg, fg, accent, surface)
+        html = _build_html(ws_url, bg, fg, accent, surface, self._font_size)
         base_url = QUrl.fromLocalFile(_assets_dir() + "/")
         self._page.setHtml(html, base_url)
         logger.debug("TerminalPanel: loaded for conn %s on port %d", self._conn_id, port)
@@ -94,11 +119,34 @@ class TerminalPanel(QWidget):
         self._bridge_server.close_session(self._conn_id)
 
 
-def _build_html(ws_url: str, bg: str, fg: str, accent: str, surface: str = "") -> str:
+def _labels() -> str:
+    """The texts of search bar and context menu as a JSON object for the page."""
+    from src.i18n import tr
+    labels = {
+        "placeholder": tr("terminal.search.placeholder"),
+        "older": tr("terminal.search.older"),
+        "newer": tr("terminal.search.newer"),
+        "close": tr("terminal.search.close"),
+        "none": tr("terminal.search.none"),
+        "count": tr("terminal.search.count"),
+        "copy": tr("terminal.menu.copy"),
+        "paste": tr("terminal.menu.paste"),
+        "selectAll": tr("terminal.menu.select_all"),
+        "search": tr("terminal.menu.search"),
+        "ctrl": tr("terminal.key.ctrl"),
+        "shift": tr("terminal.key.shift"),
+    }
+    # ASCII only and no "</": the object sits inside a <script> element.
+    return json.dumps(labels, ensure_ascii=True).replace("</", "<\\/")
+
+
+def _build_html(ws_url: str, bg: str, fg: str, accent: str, surface: str = "",
+                font_size: int = 13) -> str:
     template_path = os.path.join(_assets_dir(), "index.html")
     with open(template_path, "r", encoding="utf-8") as f:
         html = f.read()
 
+    from src.auth_manager import clamp_font_size
     from src.i18n import tr
     html = (
         html
@@ -111,5 +159,7 @@ def _build_html(ws_url: str, bg: str, fg: str, accent: str, surface: str = "") -
         .replace("{{MSG_CONNECTED}}", tr("terminal.connected"))
         .replace("{{MSG_DISCONNECTED}}", tr("terminal.disconnected"))
         .replace("{{MSG_RECONNECT}}", tr("terminal.reconnect"))
+        .replace("{{LABELS}}", _labels())
+        .replace("{{FONT_SIZE}}", str(clamp_font_size(font_size)))
     )
     return html

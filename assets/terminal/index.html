@@ -70,6 +70,66 @@
   }
   #reconnect-btn:hover { opacity: 0.85; }
   #reconnect-btn.visible { display: block; }
+
+  /* Search bar (Ctrl+Shift+F) and context menu (right click) */
+  #search-bar, #ctx-menu {
+    position: absolute;
+    background: {{SURFACE}};
+    color: {{FG}};
+    border: 1px solid {{ACCENT}}55;
+    border-radius: 6px;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  }
+  #search-bar {
+    display: none;
+    top: 8px; right: 16px;
+    z-index: 50;
+    padding: 3px 4px 3px 8px;
+    gap: 2px;
+    align-items: center;
+    font-size: 12px;
+  }
+  #search-bar.visible { display: flex; }
+  #search-input {
+    width: 210px;
+    background: transparent;
+    color: {{FG}};
+    border: none;
+    outline: none;
+    font-size: 13px;
+    padding: 4px 2px;
+  }
+  #search-count { opacity: 0.7; padding: 0 6px; white-space: nowrap; }
+  #search-bar.none #search-count { color: #e5534b; opacity: 1; }
+  .sb-btn {
+    background: transparent;
+    color: {{FG}};
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    width: 26px; height: 26px;
+    font-size: 13px;
+  }
+  .sb-btn:hover { background: {{ACCENT}}33; }
+  #ctx-menu {
+    display: none;
+    z-index: 60;
+    padding: 4px 0;
+    min-width: 200px;
+    font-size: 13px;
+  }
+  #ctx-menu.visible { display: block; }
+  .ctx-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 6px 14px;
+    cursor: pointer;
+  }
+  .ctx-item:hover { background: {{ACCENT}}33; }
+  .ctx-item.disabled { opacity: 0.4; pointer-events: none; }
+  .ctx-key { opacity: 0.55; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -83,11 +143,25 @@
   </div>
   <button id="reconnect-btn" onclick="reconnect()">{{MSG_RECONNECT}}</button>
 </div>
+<div id="search-bar">
+  <input id="search-input" type="text" spellcheck="false" autocomplete="off">
+  <span id="search-count"></span>
+  <button class="sb-btn" id="search-older">&#8593;</button>
+  <button class="sb-btn" id="search-newer">&#8595;</button>
+  <button class="sb-btn" id="search-close">&#10005;</button>
+</div>
+<div id="ctx-menu">
+  <div class="ctx-item" data-action="copy"><span></span><span class="ctx-key"></span></div>
+  <div class="ctx-item" data-action="paste"><span></span><span class="ctx-key"></span></div>
+  <div class="ctx-item" data-action="selectAll"><span></span><span class="ctx-key"></span></div>
+  <div class="ctx-item" data-action="search"><span></span><span class="ctx-key"></span></div>
+</div>
 
 <script src="xterm.js"></script>
 <script src="xterm-addon-fit.js"></script>
 <script src="xterm-addon-web-links.js"></script>
 <script src="qwebchannel.js"></script>
+<script src="term-tools.js"></script>
 <script>
 (function() {
   'use strict';
@@ -100,6 +174,9 @@
   const MSG_CONNECTED   = '{{MSG_CONNECTED}}';
   const MSG_DISCONNECTED = '{{MSG_DISCONNECTED}}';
   const MSG_RECONNECT    = '{{MSG_RECONNECT}}';
+  // Further texts as JSON: a translation may hold quotes or apostrophes.
+  const L = {{LABELS}};
+  const TT = window.TermTools;
 
   const overlay      = document.getElementById('overlay');
   const overlayMsg   = document.getElementById('overlay-msg');
@@ -128,7 +205,7 @@
       selectionBackground: CURSOR + '55',
     },
     fontFamily: "'Cascadia Code', 'Consolas', 'Courier New', monospace",
-    fontSize: 13,
+    fontSize: TT.clampFont({{FONT_SIZE}}),
     lineHeight: 1.2,
     cursorBlink: true,
     allowProposedApi: true,
@@ -220,6 +297,182 @@
   term.onBinary(function(data) {
     sendInput(Uint8Array.from(data, function(c) { return c.charCodeAt(0) & 0xff; }));
   });
+
+  // ── Clipboard: through the app, the page itself has no clipboard rights ──
+  function copySelection() {
+    const text = term.getSelection();
+    if (text && bridge) {
+      try { bridge.copyText(text); } catch (e) {}
+    }
+  }
+  function pasteClipboard() {
+    if (!bridge) return;
+    try {
+      bridge.clipboardText(function (text) {
+        if (text) term.paste(text);
+        term.focus();
+      });
+    } catch (e) {}
+  }
+
+  // ── Font size: Ctrl +/-/0 and Ctrl+wheel, the same for every terminal ──
+  function setFont(size, notify) {
+    const n = TT.clampFont(size);
+    if (n === term.options.fontSize) return;
+    term.options.fontSize = n;
+    fit();
+    if (notify && bridge) {
+      try { bridge.fontSizeChanged(n); } catch (e) {}
+    }
+  }
+  window.setFontSize = function (size) { setFont(size, false); };
+
+  // ── Search (Ctrl+Shift+F) ─────────────────────────────────────
+  const searchBar   = document.getElementById('search-bar');
+  const searchInput = document.getElementById('search-input');
+  const searchCount = document.getElementById('search-count');
+  let lastMatch = null;
+
+  function lineTexts() {
+    const buf = term.buffer.active;
+    const lines = new Array(buf.length);
+    for (let y = 0; y < buf.length; y++) {
+      const line = buf.getLine(y);
+      lines[y] = line ? line.translateToString(true) : '';
+    }
+    return lines;
+  }
+  function cellsOf(row) {
+    const line = term.buffer.active.getLine(row);
+    const cells = [];
+    if (!line) return cells;
+    for (let x = 0; x < line.length; x++) {
+      const cell = line.getCell(x);
+      cells.push(cell ? { chars: cell.getChars(), width: cell.getWidth() } : null);
+    }
+    return cells;
+  }
+  function search(backwards, restart) {
+    const query = searchInput.value;
+    searchBar.classList.remove('none');
+    if (!query) {
+      lastMatch = null;
+      searchCount.textContent = '';
+      term.clearSelection();
+      return;
+    }
+    const lines = lineTexts();
+    const match = TT.find(lines, query, restart ? null : lastMatch, backwards);
+    if (!match) {
+      lastMatch = null;
+      term.clearSelection();
+      searchCount.textContent = L.none;
+      searchBar.classList.add('none');
+      return;
+    }
+    lastMatch = match;
+    const range = TT.cellRange(TT.lineFromCells(cellsOf(match.row)), match.index, query.length);
+    term.select(range.col, match.row, range.length);
+    term.scrollToLine(Math.max(0, match.row - Math.floor(term.rows / 2)));
+    searchCount.textContent = L.count.replace('{n}', String(TT.count(lines, query)));
+  }
+  function openSearch() {
+    hideMenu();
+    searchBar.classList.add('visible');
+    const selected = term.getSelection();
+    if (selected && selected.indexOf('\n') === -1) searchInput.value = selected;
+    searchInput.focus();
+    searchInput.select();
+    if (searchInput.value) search(true, true);
+  }
+  function closeSearch() {
+    searchBar.classList.remove('visible', 'none');
+    lastMatch = null;
+    term.focus();
+  }
+  searchInput.placeholder = L.placeholder;
+  document.getElementById('search-older').title = L.older;
+  document.getElementById('search-newer').title = L.newer;
+  document.getElementById('search-close').title = L.close;
+  searchInput.addEventListener('input', function () { search(true, true); });
+  searchInput.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') { ev.preventDefault(); closeSearch(); }
+    else if (ev.key === 'Enter' || ev.key === 'F3') { ev.preventDefault(); search(!ev.shiftKey, false); }
+    else if (ev.ctrlKey && ev.shiftKey && ev.code === 'KeyF') { ev.preventDefault(); searchInput.select(); }
+  });
+  document.getElementById('search-older').addEventListener('click', function () { search(true, false); });
+  document.getElementById('search-newer').addEventListener('click', function () { search(false, false); });
+  document.getElementById('search-close').addEventListener('click', closeSearch);
+
+  // ── Context menu (right click) ────────────────────────────────
+  const menu = document.getElementById('ctx-menu');
+  const ctrl = L.ctrl + '+';
+  const keys = {
+    copy: ctrl + 'C', paste: ctrl + 'V', selectAll: '',
+    search: ctrl + L.shift + '+F',
+  };
+  Array.prototype.forEach.call(menu.querySelectorAll('.ctx-item'), function (item) {
+    const action = item.getAttribute('data-action');
+    item.children[0].textContent = L[action];
+    item.children[1].textContent = keys[action];
+    item.addEventListener('click', function () {
+      hideMenu();
+      run(action);
+    });
+  });
+  function hideMenu() { menu.classList.remove('visible'); }
+  function showMenu(x, y) {
+    menu.querySelector('[data-action="copy"]').classList.toggle('disabled', !term.hasSelection());
+    menu.classList.add('visible');
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(0, Math.min(x, window.innerWidth - w - 4)) + 'px';
+    menu.style.top = Math.max(0, Math.min(y, window.innerHeight - h - 4)) + 'px';
+  }
+  const container = document.getElementById('terminal-container');
+  container.addEventListener('contextmenu', function (ev) {
+    ev.preventDefault();
+    showMenu(ev.clientX, ev.clientY);
+  });
+  document.addEventListener('mousedown', function (ev) {
+    if (!menu.contains(ev.target)) hideMenu();
+  }, true);
+  window.addEventListener('blur', hideMenu);
+
+  function run(action) {
+    if (action === 'copy') { copySelection(); term.clearSelection(); term.focus(); }
+    else if (action === 'paste') pasteClipboard();
+    else if (action === 'selectAll') { term.selectAll(); term.focus(); }
+    else if (action === 'search') openSearch();
+    else if (action === 'zoomIn') setFont(term.options.fontSize + 1, true);
+    else if (action === 'zoomOut') setFont(term.options.fontSize - 1, true);
+    else if (action === 'zoomReset') setFont(TT.DEFAULT_FONT, true);
+  }
+
+  // Keys the app handles; everything else goes to the shell. xterm.js asks
+  // for keydown, keypress and keyup: all three are taken for such a key.
+  term.attachCustomKeyEventHandler(function (ev) {
+    const action = TT.keyAction({
+      type: 'keydown', ctrlKey: ev.ctrlKey, shiftKey: ev.shiftKey, altKey: ev.altKey,
+      metaKey: ev.metaKey, key: ev.key, code: ev.code,
+    }, term.hasSelection());
+    if (!action) return true;
+    ev.preventDefault();
+    if (ev.type === 'keydown') run(action);
+    return false;
+  });
+  container.addEventListener('wheel', function (ev) {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    setFont(term.options.fontSize + (ev.deltaY < 0 ? 1 : -1), true);
+  }, { passive: false, capture: true });
+
+  // A snippet from the app: pasted like typed text, Enter only when asked.
+  window.insertText = function (text, enter) {
+    term.paste(String(text));
+    if (enter) sendInput(encoder.encode('\r'));
+    term.focus();
+  };
 
   // Exposed globally so the onclick attribute on the button can reach it.
   window.reconnect = function reconnect() {

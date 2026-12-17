@@ -1099,5 +1099,19 @@
   "tip.fun_pills": "الحبة الحمراء أم الزرقاء؟ الزرقاء موجودة في الإعدادات باسم المظهر «أزرق (كلاسيكي)». أما الحمراء فاصنعها بنفسك بلون التمييز.",
   "tip.fun_pills.title": "اتبع الأرنب الأبيض",
   "tip.fun_binary": "هناك 10 أنواع من الناس: من يفهمون النظام الثنائي، ومن لا يفهمونه.",
-  "tip.fun_binary.title": "العدّ للمتقدمين"
+  "tip.fun_binary.title": "العدّ للمتقدمين",
+  "terminal.search.placeholder": "البحث في المخرجات",
+  "terminal.search.older": "التطابق السابق، إلى الأعلى (Enter)",
+  "terminal.search.newer": "التطابق التالي، إلى الأسفل (Shift+Enter)",
+  "terminal.search.close": "إغلاق (Esc)",
+  "terminal.search.none": "لا توجد نتائج",
+  "terminal.search.count": "عدد النتائج: {n}",
+  "terminal.menu.copy": "نسخ",
+  "terminal.menu.paste": "لصق",
+  "terminal.menu.select_all": "تحديد الكل",
+  "terminal.menu.search": "بحث…",
+  "terminal.key.ctrl": "Ctrl",
+  "terminal.key.shift": "Shift",
+  "settings.terminal_font_size": "حجم خط الطرفية المدمجة",
+  "settings.terminal_font_size.hint": "أيضًا في الطرفية: Ctrl+زائد أو Ctrl+ناقص أو Ctrl+عجلة الفأرة؛ ويعيد Ctrl+0 الحجم الأصلي. يبحث Ctrl+Shift+F في المخرجات، والنقر بزر الفأرة الأيمن يفتح النسخ واللصق."
 }
