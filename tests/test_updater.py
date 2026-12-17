@@ -59,6 +59,25 @@ def test_update_from_1_7_2_to_1_8_0_shows_only_what_is_new():
     assert "<details>" not in notes and "Technical details" not in notes
 
 
+def test_update_from_1_8_0_to_1_8_1_shows_only_the_fixes():
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = updater.notes_between(changelog, "1.8.0", "1.8.1")
+    assert notes.startswith("## Version 1.8.1\n")
+    assert notes.count("Fixes from four security reviews of 1.8.0") == 1
+    assert "Files from a server no longer run without a warning." in notes
+    assert "An outdated WinFsp is reported." in notes
+    assert "## Version 1.8.0" not in notes
+    assert "<details>" not in notes and "Technical details" not in notes
+
+
+def test_update_from_1_7_2_to_1_8_1_shows_both():
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = updater.notes_between(changelog, "1.7.2", "1.8.1")
+    assert notes.index("## Version 1.8.1\n") < notes.index("## Version 1.8.0\n")
+    for item in _NOTES_1_8_0:
+        assert notes.count(item) == 1
+
+
 @pytest.mark.parametrize("installed", ["1.6.1", "1.7.0", "1.7.1"])
 def test_update_to_1_8_0_also_shows_the_1_7_versions(installed):
     # 1.7.2 carries the brackets of the 1.7 series; 1.7.1 and 1.7.0 have none
