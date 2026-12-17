@@ -28,6 +28,44 @@ except Exception:
 MUTEX_NAME = f"SSHFSWinManager_SingleInstance_Mutex_v{APP_VERSION}{{A3F2B1C4-9E7D-4A8F-B3C2-1D5E6F7A8B9C}}"
 
 
+def _program_of_window(hwnd) -> str:
+    """File name of the program that owns the window ("" if unknown), lower case."""
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32")
+    kernel32 = ctypes.WinDLL("kernel32")
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(32768)
+        buf = ctypes.create_unicode_buffer(size.value)
+        if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+            return os.path.basename(buf.value).lower()
+        return ""
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def is_app_window(title: str, program: str) -> bool:
+    """
+    A window of this app: the title holds the app's name and the window
+    belongs to the same program as this process. Up to 1.8.1 the title was
+    enough, and a browser tab of the app's website ("NEO SSH-Win Manager")
+    came to the front instead of the app hidden in the tray.
+    """
+    own = os.path.basename(sys.executable).lower()
+    return APP_WINDOW_TITLE.lower() in title.lower() and program == own
+
+
 def _find_and_focus_existing_window() -> bool:
     """
     Enumerate all top-level windows, find the one belonging to the
@@ -53,7 +91,7 @@ def _find_and_focus_existing_window() -> bool:
         user32.GetWindowTextW(hwnd, buf, length + 1)
         title = buf.value
 
-        if APP_WINDOW_TITLE.lower() in title.lower():
+        if APP_WINDOW_TITLE.lower() in title.lower() and is_app_window(title, _program_of_window(hwnd)):
             if user32.IsWindowVisible(hwnd):
                 found_hwnd.value = hwnd
                 return False  # stop enumeration

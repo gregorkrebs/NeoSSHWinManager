@@ -2,8 +2,8 @@
 i18n.py – Simple translation system for NEO SSH-Win Manager.
 
 Supported languages: English (default), German, Spanish, French, Brazilian
-Portuguese, Russian, Dutch, Arabic, Japanese, Simplified Chinese and Traditional
-Chinese.
+Portuguese, Russian, Ukrainian, Dutch, Arabic, Japanese, Simplified Chinese and
+Traditional Chinese.
 Language is stored per user in the app_settings table.
 Translations loaded from src/translations/<lang>.json.
 
@@ -19,7 +19,7 @@ import sys
 from typing import Dict
 
 _DEFAULT_LANG = "en"
-_SUPPORTED = ("en", "de", "es", "fr", "pt-br", "ru", "nl", "ar", "ja", "zh-cn", "zh-tw")
+_SUPPORTED = ("en", "de", "es", "fr", "pt-br", "ru", "uk", "nl", "ar", "ja", "zh-cn", "zh-tw")
 # Languages written right-to-left – the UI mirrors its layout for these.
 _RTL = ("ar",)
 
@@ -34,6 +34,7 @@ _ALIASES = {
     "pt": "pt-br", "portuguese": "pt-br", "português": "pt-br", "portugues": "pt-br",
     "brazilian portuguese": "pt-br", "português (brasil)": "pt-br",
     "russian": "ru", "русский": "ru", "russkij": "ru",
+    "ukrainian": "uk", "українська": "uk", "ua": "uk",
     "nederlands": "nl", "dutch": "nl", "vls": "nl", "be-nl": "nl",
     "arabic": "ar", "عربي": "ar", "العربية": "ar",
     "japanese": "ja", "日本語": "ja", "jp": "ja",
@@ -131,6 +132,7 @@ LANGUAGE_NAMES = {
     "fr": "Français",
     "pt-br": "Português (Brasil)",
     "ru": "Русский",
+    "uk": "Українська",
     "nl": "Nederlands",
     "ar": "العربية",
     "ja": "日本語",

@@ -6,6 +6,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 import unittest
 
+from src.utils.system_programs import system_program
+
 
 class ExplorerLaunchTests(unittest.TestCase):
     @classmethod
@@ -22,7 +24,8 @@ class ExplorerLaunchTests(unittest.TestCase):
     def _handler(self, letter="X:", mounted=True, error=None):
         popen = Mock(side_effect=error)
         subprocess = SimpleNamespace(Popen=popen)
-        namespace = {"subprocess": subprocess, "tr": lambda key, **kwargs: key}
+        namespace = {"subprocess": subprocess, "tr": lambda key, **kwargs: key,
+                     "system_program": system_program}
         exec(self.code, namespace)
         fake = SimpleNamespace(
             _mgr=SimpleNamespace(get_by_id=Mock(return_value=SimpleNamespace(name="主机"))),
@@ -37,7 +40,7 @@ class ExplorerLaunchTests(unittest.TestCase):
         for letter in ("X:", "x:\\", "X:/"):
             with self.subTest(letter=letter):
                 fake, popen = self._handler(letter)
-                popen.assert_called_once_with(["explorer.exe", "X:\\"], close_fds=True)
+                popen.assert_called_once_with([system_program("explorer.exe"), "X:\\"], close_fds=True)
                 fake._set_status.assert_called_once()
                 fake._err_popup.assert_not_called()
 

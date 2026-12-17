@@ -350,6 +350,29 @@ def main():
             else:
                 logger.debug(f"Auto-Login deaktiviert für '{windows_user}'")
 
+    # ── 3.8 Language choice after an installation or update ─────
+    # Once per version the user picks the language actively, with nothing
+    # preselected (src/language_choice.py): in-app updates run the setup
+    # silently and the portable version has none, so the app asks itself.
+    chosen_language = None
+    try:
+        from src.language_choice import needs_choice, record_choice
+        if needs_choice(APP_VERSION):
+            from PyQt6.QtCore import QLocale
+            from src.i18n import set_language
+            from src.ui.dialogs.language_choice_dialog import LanguageChoiceDialog
+            # Until something is picked, the dialog speaks the Windows language.
+            ui_langs = QLocale.system().uiLanguages()
+            set_language(ui_langs[0] if ui_langs else "en")
+            choice_dlg = LanguageChoiceDialog()
+            if choice_dlg.exec() != LanguageChoiceDialog.DialogCode.Accepted:
+                sys.exit(0)
+            chosen_language = record_choice(APP_VERSION, choice_dlg.selected_language())
+    except SystemExit:
+        raise
+    except Exception as e:
+        logger.warning(f"Language choice skipped: {e}")
+
     # ── 4. Login / Registration ──────────────────────────────────
     # AuthManager loads the persisted login attempts on import, so it is
     # imported only now, after the permission repair and init_db().
@@ -365,7 +388,7 @@ def main():
         look = AuthManager.login_screen_appearance()
         from src.i18n import set_language, is_rtl
         from src.ui.theme import set_current_accent
-        set_language(look["language"])
+        set_language(chosen_language or look["language"])
         app.setLayoutDirection(
             Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight
         )
@@ -413,6 +436,13 @@ def main():
         from src.i18n import set_language, is_rtl
         ucm = UserConnectionManager(Session.current())
         user_settings = ucm.get_settings()
+        # A language picked after an installation or update applies to
+        # whoever signs in first afterwards.
+        from src.language_choice import take_pending_language
+        pending_language = take_pending_language()
+        if pending_language and pending_language != user_settings.language:
+            user_settings.language = pending_language
+            ucm.update_settings(user_settings)
         set_language(user_settings.language)
         # Mirror the whole UI for right-to-left languages (Arabic).
         app.setLayoutDirection(
@@ -457,45 +487,16 @@ def main():
     except Exception as e:
         logger.warning(f"Language/theme/telemetry init failed: {e}")
 
-    # ── Prerequisite check: WinFSP + SSHFS-Win required ─────────────────
+    # ── Prerequisite check: WinFsp + SSHFS-Win are needed for drives ────
+    # Without them the dialog offers the official setups and winget in
+    # PowerShell; the app starts once both are there, or quits.
     from src.sshfs_controller import SSHFSController
-    import webbrowser as _webbrowser
     _prereq = SSHFSController.get_install_status()
     if not _prereq["winfsp"] or not _prereq["sshfs_win"]:
-        from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
-        from PyQt6.QtCore import Qt as _Qt
-        _dlg = QDialog()
-        _dlg.setWindowTitle(tr("prereq.dialog.title"))
-        _dlg.setMinimumWidth(440)
-        _dlg.setWindowFlag(_Qt.WindowType.WindowCloseButtonHint, False)
-        _vl = QVBoxLayout(_dlg)
-        _vl.setSpacing(16)
-        _vl.setContentsMargins(24, 24, 24, 24)
-        if not _prereq["winfsp"] and not _prereq["sshfs_win"]:
-            _msg = tr("prereq.dialog.text_both")
-        elif not _prereq["winfsp"]:
-            _msg = tr("prereq.dialog.text_winfsp")
-        else:
-            _msg = tr("prereq.dialog.text_sshfs")
-        _lbl = QLabel(_msg)
-        _lbl.setWordWrap(True)
-        _vl.addWidget(_lbl)
-        _btn_row = QHBoxLayout()
-        _btn_row.setSpacing(8)
-        if not _prereq["winfsp"]:
-            _b1 = QPushButton(tr("prereq.dialog.download_winfsp"))
-            _b1.clicked.connect(lambda: _webbrowser.open("https://winfsp.dev/rel/"))
-            _btn_row.addWidget(_b1)
-        if not _prereq["sshfs_win"]:
-            _b2 = QPushButton(tr("prereq.dialog.download_sshfs"))
-            _b2.clicked.connect(lambda: _webbrowser.open("https://github.com/winfsp/sshfs-win/releases/latest"))
-            _btn_row.addWidget(_b2)
-        _vl.addLayout(_btn_row)
-        _exit_btn = QPushButton(tr("prereq.dialog.exit"))
-        _exit_btn.clicked.connect(_dlg.accept)
-        _vl.addWidget(_exit_btn)
-        _dlg.exec()
-        sys.exit(0)
+        from src.ui.dialogs.prereq_dialog import PrereqDialog
+        _dlg = PrereqDialog(theme=getattr(user_settings, "theme", None) or "dark")
+        if _dlg.exec() != PrereqDialog.DialogCode.Accepted:
+            sys.exit(0)
 
     # Don't quit when the last window is hidden (tray support)
     app.setQuitOnLastWindowClosed(False)

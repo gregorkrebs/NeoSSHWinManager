@@ -10,7 +10,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
-New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host and an encrypted backup of your connections.
+New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host and an encrypted backup of your connections. Also Ukrainian as the twelfth language, a language choice after every update, and fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.
 
 ### What changes for you
 
@@ -25,6 +25,19 @@ New features for everyday work: the terminal in a window of its own, search, cop
 - **Import from the OpenSSH configuration (`~/.ssh/config`) and from PuTTY's saved sessions**, next to the FileZilla import.
 - **A tray menu per host**: connect or disconnect its drive, open it in Explorer, open the terminal or the file browser. FTP hosts offer the file browser.
 - **Encrypted backup**: Settings → Backup exports your connections, templates (with passwords, groups and notes) and snippets into a file protected by a password of your choice, and imports them again, for example on another PC. The file is always encrypted.
+- **Ukrainian** is the twelfth language.
+- **You choose the language after every installation and update.** The setup no longer preselects one, and on the first start of a new version the app asks itself, also after an update from within the app and in the portable version. It does not ask again when the setup of this version already did. The choice applies to the sign-in screen at once.
+- **Help opens in the language of the app** where the website has it, otherwise in English.
+- **`.pyc` and `.pyo` files from a server ask before they run.** Windows opens them with the Python launcher, which also runs plain source code saved under these names. The app now checks the program Windows assigns to every file type, not only to known ones: a file that opens in Python, Perl, Ruby, PHP, Lua, Tcl, AutoHotkey or AutoIt counts as a program, whatever its extension.
+- **The terminal of a host no longer shows the session of another host.** Opening the terminal of a host without a session left the shell of the host opened before on screen, under the new host's name, and what you typed ran on that other server. The terminal now stays empty until the new session is up. A session that comes up while you look at another host stays in the background, and cancelling the login question goes back to the host's details.
+- **Terminal: a session that ended is shown at once.** After `exit`, a server restart or a lost network, "Session closed" and "Reconnect" appeared only after the next key press; until then the terminal looked frozen.
+- **Terminal: dropping a file onto it no longer ends the session.** The file replaced the terminal page, and the session could not be reached any more.
+- **Terminal: hyperlinks work** (`ls --hyperlink`, gcc, systemd). They asked and then opened nothing. As their text can differ from where they lead, the app shows the address first, with host names spelled in plain letters (Punycode) so that a look-alike name stands out, and opens it in your browser if you agree. Only http and https addresses.
+- **FTP: names that begin with a space are taken as they are.** Deleting the folder ` backup` emptied and deleted `backup`. A link whose name contains ` -> ` is left out of the listing, as the line does not show where its name ends: deleting `a -> b -> c` deleted the file `a`.
+- **A lockout no longer blocks other accounts.** After too many wrong passwords for one name, the name field was locked too, so nobody could sign in on the PC until the lockout ran out (up to 7 days). Only the password of that name is locked now. A new account does not take over the lockout of a deleted account with the same name, and wrong guesses for a name before its account existed do not count.
+- **Starting the app a second time brings the app to the front**, not a browser window that shows the app's website.
+- **CLI: vim, less and htop fit the console window** and follow when you resize it. The session always told the server 220 × 50 characters.
+- **"Restart Explorer" only restarts your own Explorer.** Run with administrator rights, the app could also end the Explorer of other users signed in to the PC, for example over Remote Desktop. The same happened after "Fix ghost drives".
 
 <details>
 <summary>Technical details</summary>
@@ -34,6 +47,10 @@ New features for everyday work: the terminal in a window of its own, search, cop
 - `assets/terminal/term-tools.js` (search over the buffer with cell columns for wide characters, key mapping, font limits) runs without the DOM and is tested with node (`tests/test_terminal_tools.py`). The page gets its new texts as JSON; Ctrl+F stays with the shell (bash, less, vim), AltGr is never taken. Clipboard access goes through `TerminalWebBridge.copyText/clipboardText`. Checked in headless Edge with the real xterm.js.
 - `terminal_font_size` (8–32) and `terminal_display` ("panel"/"window") are new per-user settings with database columns. `TerminalWindow` (new) shows the panels of one host; MainWindow keeps the sessions and decides the place with `_terminal_location()`: where the host's sessions are, else the setting.
 - Snippets (`src/snippets.py`) are one encrypted JSON document per user (`snippets_enc`); the page types them with `term.paste()`, Enter only when asked.
+- The terminal stack got an empty page (`terminalBlank`). `_show_terminal_of()` shows the active tab of the host or that page; `_open_terminal_panel()` calls it before a new session starts and opens the host's details when no session was started. `_on_terminal_connected()` only shows the new session when its host is the one in the panel; in a host's own window it becomes the active tab.
+- `TerminalBridgeServer._ssh_to_ws()` closes the WebSocket (1000, "Session ended") after the last output of an ended channel.
+- New `TerminalPage` (a `QWebEnginePage`): `NavigateOnDropEnabled` is off, and `acceptNavigationRequest()` accepts only the first main-frame navigation, the `data:` URL of `setHtml()`. The page also cancels `dragover` and `drop`.
+- xterm.js gets a `linkHandler` (http and https only) that calls the new slot `TerminalWebBridge.openLink()`. It shows the encoded address (`QUrl.toEncoded()`, hosts in Punycode, a break allowed every 60 characters) in a `StyledMessageBox` and opens it with `QDesktopServices` on "Open in browser". The default handler used `confirm()` and `window.open()`, which do nothing in the embedded page. New keys `terminal.open_link.*` in all languages.
 
 #### Connections
 
@@ -46,9 +63,39 @@ New features for everyday work: the terminal in a window of its own, search, cop
 
 - `SystemTray.update_connections_menu()` builds a submenu per connection; `_open_terminal_from_tray()` and `_open_file_browser_from_tray()` bring the main window to the front where needed.
 
+#### Languages
+
+- `src/translations/uk.json` and the aliases `ukrainian`, `українська` and `ua`.
+- `src/language_choice.py` asks once per app version with `LanguageChoiceDialog` (nothing selected), unless the setup of this version wrote its version into `install_prefs.json`. The choice seeds the first account of a new installation and is applied to the user who signs in next.
+- `help_links.help_url()` picks the page in the UI language, English where the site has none (Arabic).
+
+#### Opening files from the server
+
+- `runs_on_open()` asks Windows for the program of every type. A type outside `_RUNS_ON_OPEN` and `PATHEXT` counts as running when that program is an interpreter (`_INTERPRETERS`: Python, Perl, Ruby, PHP, Lua, Tcl, AutoIt, AutoHotkey, the Windows script hosts, ...); for listed types `_SCRIPT_HOSTS` also counts Explorer, rundll32, mmc, control and hh, which open archives and pictures too. `_is_one_of()` ignores version numbers (`python3.12.exe`). `.pyc` and `.pyo` are listed: `py.exe` runs plain source saved under these names on any Python version.
+
+#### FTP, accounts, start and CLI
+
+- `_UNIX_LIST_RE` expects exactly one space between the date and the name; `\s+` dropped the leading spaces of the name. `_parse_list_line()` leaves out link lines with more than one ` -> `.
+- `LoginDialog` locks only the password field; changing the name ends the countdown when the lockout was for another name (`_on_login_user_changed()`). New `_forget_login_attempts()` in `auth_manager`, called by `admin_reset_password()`, `delete_user()` and `register()`.
+- `single_instance.is_app_window()` requires the title and the program of the window's process (`QueryFullProcessImageNameW`) to be this app's.
+- The CLI opens its PTY with the console size (`shutil.get_terminal_size()`) and passes changes on with `resize_pty()`, checked at most every 0.25 s (`_ConsoleSizeWatch`).
+- `restart_explorer()` ends only the Explorer of the own session (`taskkill /FI "SESSION eq <id>"`, id from `ProcessIdToSessionId`) and does nothing when the session cannot be read.
+
+#### Hardening
+
+- The IPC listener creates every pipe instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`, not only the first, and closes each instance in a `finally`. A name taken by another process between two requests is not joined. Clients connect with `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`, so a server can identify them but not act under their account.
+- New `src/utils/system_programs.py`: `explorer.exe`, `taskkill.exe`, `net.exe` and `label.exe` are started from the Windows folder (`%SystemRoot%`) by full path. Windows searches the folder of the app and the current folder first for a bare program name.
+- The release workflow checks out with `persist-credentials: false`, so the token is not stored in `.git/config` for later steps.
+- `cryptography` 48.0.1: its wheels bring a fixed OpenSSL (GHSA-537c-gmf6-5ccf).
+- Removed modules nothing used: `settings_dialog.py`, `add_edit_dialog.py`, `system_info_dialog.py`, `loading_overlay.py` and `UserManagementDialog`. `tests/test_ui_translations.py` checks every module for fixed texts now and fails if a removed one comes back.
+- New `tests/test_fifth_review.py`; tests that expected bare program names now expect full paths.
+
 New tests: `test_terminal_tools.py`, `test_terminal_window.py`, `test_notes_and_order.py`, `test_tray_menu.py`, `test_connection_import.py`, `test_snippets.py`, `test_key_setup.py`, `test_backup.py`.
 
 </details>
+
+---
+
 
 ## [1.8.1]
 
@@ -132,6 +179,9 @@ Fixes from four security reviews of 1.8.0: protection against manipulated server
 - **An outdated WinFsp is reported.** WinFsp up to 2.2.26112 has security holes through which a program under an ordinary Windows account could gain full control of the PC (CVE-2026-3006, CVE-2026-7162). The app says so once per version and links to the download; it keeps working.
 - **Terminal:** what the server writes just before it ends a session (for example "This account is currently not available.") is shown. "Reconnect" keeps the tab when you cancel the login question or the server does not answer. A tab closed while it was loading can no longer end a later session.
 - **A crash at startup** is written to `%APPDATA%\SSHWinManager\crash_report.txt`, not into the current folder.
+
+- **WinFsp and SSHFS-Win can be installed from the app.** When one is missing, the app used to show two download buttons and quit. The window now offers two ways side by side. "Install now" downloads the official setups from GitHub, checks that they are signed by the makers of WinFsp and opens them one after the other. "Open in PowerShell" opens PowerShell with the winget command already typed in, so you only press Enter. A third line links to the download pages. As soon as both are installed, the app starts, without a restart.
+- **Connecting a drive without WinFsp or SSHFS-Win says which one is missing** and shows the winget command to install it, in your language. The message used to be German only and did not notice a missing WinFsp.
 
 <details>
 <summary>Technical details</summary>
@@ -285,6 +335,15 @@ Fixes from four security reviews of 1.8.0: protection against manipulated server
 - `main.py` writes every crash report through `_write_crash_report()` (data folder, owner only).
 - README: "How mounting works" described `net use \\sshfs.r\…`, which the app does not use; SSHFS-Win connects those paths without checking the host key.
 - New `tests/test_fourth_review.py`.
+
+#### Installing WinFsp and SSHFS-Win
+
+- New `src/prereq_installer.py` without Qt; `src/ui/dialogs/prereq_dialog.py` replaces the plain dialog in `main.py`. The dialog checks every 2 s, so an installation made elsewhere is noticed as well; closing is ignored while a setup runs.
+- Setups: the MSI of `releases/latest` of `winfsp/winfsp` and `winfsp/sshfs-win` (x64; pre-releases are never "latest"). The download URL must be an https asset of the project's own releases, redirects away from https are refused, 64 MB at most, and the SHA-256 must match GitHub's asset digest where there is one (WinFsp; the SSHFS-Win release of 2020 has none). `WinVerifyTrust` must accept the signature and the signer must be Navimatics LLC. From that check until msiexec ends, the app holds the file open for reading only, so nobody can swap it. Both setups are checked before the first one starts; `msiexec /i` runs each with its normal windows. 1602 = cancelled, 3010/1641 = Windows wants a restart.
+- PowerShell: Windows PowerShell 5.1 with `-NoExit -NoProfile -EncodedCommand`, started in the user folder (a short prompt keeps the line from wrapping; a wrapped line typed in while Windows Terminal resized the new window was drawn twice). PSReadLine types the command in from its `PowerShell.OnIdle` event; without PSReadLine the command is printed. Control characters are refused (a line break would run the command), and single quotes, also the typographic ones, are doubled. `_PYI_*` variables are not passed on.
+- `_mount_direct()` also checks WinFsp and returns the code `prereq_missing`; the main window shows it like `sftp_unavailable`, without the troubleshooting steps for the server.
+- The translation keys `prereq.dialog.text_both`, `prereq.dialog.text_winfsp` and `prereq.dialog.text_sshfs` are gone (they asked for a restart).
+- New `tests/test_prereq_install.py`: quoting checked with PowerShell's own parser for every language, signature against `Get-AuthenticodeSignature`, release and URL checks, the order of the setups, the dialog. `tests/conftest.py` treats WinFsp as installed, because the GitHub runners have none.
 
 </details>
 

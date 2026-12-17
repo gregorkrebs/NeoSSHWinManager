@@ -42,6 +42,11 @@ SERVER_PIPE_MODE = PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
 _OPEN_EXISTING = 3
+# The server may learn who we are, never act as us: a pipe taken over by a
+# process with SeImpersonatePrivilege (a service account) could otherwise
+# use the client's token.
+_SECURITY_SQOS_PRESENT = 0x00100000
+_SECURITY_IDENTIFICATION = 0x00010000
 _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -240,7 +245,7 @@ def _connect(timeout_ms: int):
     if not k.WaitNamedPipeW(name, timeout_ms):
         raise IpcNotRunning(name)
     handle = k.CreateFileW(name, _GENERIC_READ | _GENERIC_WRITE, 0, None,
-                           _OPEN_EXISTING, 0, None)
+                           _OPEN_EXISTING, _SECURITY_SQOS_PRESENT | _SECURITY_IDENTIFICATION, None)
     if _invalid(handle):
         raise IpcError(f"CreateFile failed ({ctypes.get_last_error()})")
     pid = wintypes.ULONG()

@@ -2027,7 +2027,7 @@ QComboBox QAbstractItemView::item:selected {
     font-size: 12px;
 }
 
-#mountErrorDetails {
+#mountErrorDetails, #prereqCommand {
     background-color: #111822;
     border: 1px solid #1f2b3a;
     border-radius: 12px;
@@ -2035,6 +2035,21 @@ QComboBox QAbstractItemView::item:selected {
     font-family: "Consolas";
     font-size: 11px;
     padding: 12px;
+}
+
+/* ---- Missing WinFsp / SSHFS-Win (prereq_dialog.py) ------- */
+#prereqCommand {
+    font-size: 12px;
+}
+#prereqStateOk {
+    color: #00d464;
+    font-size: 13px;
+    font-weight: 600;
+}
+#prereqStateMissing {
+    color: #f59e0b;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 /* ---- Progress Bars ---------------------------------------- */
@@ -3740,7 +3755,7 @@ QComboBox QAbstractItemView::item:selected {
     font-size: 12px;
 }
 
-#mountErrorDetails {
+#mountErrorDetails, #prereqCommand {
     background-color: #ffffff;
     border: 1px solid #d5dde7;
     border-radius: 12px;
@@ -3748,6 +3763,21 @@ QComboBox QAbstractItemView::item:selected {
     font-family: "Consolas";
     font-size: 11px;
     padding: 12px;
+}
+
+/* ---- Missing WinFsp / SSHFS-Win (prereq_dialog.py) ------- */
+#prereqCommand {
+    font-size: 12px;
+}
+#prereqStateOk {
+    color: #15803d;
+    font-size: 13px;
+    font-weight: 600;
+}
+#prereqStateMissing {
+    color: #b45309;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 QProgressBar {

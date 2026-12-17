@@ -139,6 +139,7 @@ def test_new_session_and_tabs_in_the_window(host):
     host.connect("c#2")
     assert host._terminal_conn_tabs["c"] == ["c#1", "c#2"] and window.session_count() == 2
     assert not window._tab_bar.isHidden()
+    assert window._stack.currentWidget() is host._terminal_panels["c#2"]   # the new one
     window.tab_requested.emit("c", "c#1")
     assert host._terminal_active_tab["c"] == "c#1"
     assert window._stack.currentWidget() is host._terminal_panels["c#1"]

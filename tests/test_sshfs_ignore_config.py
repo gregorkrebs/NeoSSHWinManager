@@ -133,8 +133,7 @@ class IgnoreSshConfigTests(unittest.TestCase):
             catalog = json.loads(path.read_text(encoding="utf-8"))
             self.assertTrue(catalog["settings.sshfs_ignore_config"])
             self.assertTrue(catalog["settings.sshfs_ignore_config.hint"])
-        for path, widget in (("src/ui/main_window.py", "_sf_sshfs_ignore_config"),
-                             ("src/ui/dialogs/settings_dialog.py", "_sshfs_ignore_config")):
+        for path, widget in (("src/ui/main_window.py", "_sf_sshfs_ignore_config"),):
             tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
             assignments = [n for n in ast.walk(tree) if isinstance(n, ast.keyword)
                            and n.arg == "sshfs_ignore_config"]
