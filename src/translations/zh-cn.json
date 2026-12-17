@@ -1099,7 +1099,7 @@
   "tip.themes": "提供四种主题：黑色、蓝色（经典）、灰色和浅色。可在设置的界面主题中切换。",
   "tip.accent": "打造您喜欢的界面：在设置中选择自己的强调色，也可以自定义强调色上的文字颜色。",
   "tip.background_network": "喜欢简洁背景？可在设置中关闭背景的节点网络。",
-  "tip.languages": "应用支持英语、德语、西班牙语、法语、巴西葡萄牙语、俄语、荷兰语、阿拉伯语、日语、简体中文和繁体中文，阿拉伯语还支持从右到左显示。",
+  "tip.languages": "应用支持英语、德语、西班牙语、法语、巴西葡萄牙语、俄语、乌克兰语、荷兰语、阿拉伯语、日语、简体中文和繁体中文，阿拉伯语还支持从右到左显示。",
   "tip.github": "发现问题或有新想法？欢迎在 GitHub 的 gregorkrebs/neosshwinmanager 提交议题，无论是问题报告还是功能建议。",
   "tip.copy_version": "报告问题时，可在“关于”中点击“复制版本信息”，将应用版本和 Windows 内部版本复制到剪贴板。",
   "tip.help_buttons": "连接表单中的小问号可打开在线帮助，并直接跳转到对应位置。",
@@ -1119,5 +1119,9 @@
   "tip.fun_pills": "红色药丸还是蓝色药丸？蓝色的在设置里，就是“蓝色（经典）”主题。红色的可以用强调色自己调。",
   "tip.fun_pills.title": "跟着白兔走",
   "tip.fun_binary": "世界上有 10 种人：懂二进制的，和不懂二进制的。",
-  "tip.fun_binary.title": "进阶计数"
+  "tip.fun_binary.title": "进阶计数",
+  "langchoice.window_title": "语言",
+  "langchoice.title": "选择你的语言",
+  "langchoice.body": "请选择 NEO SSH-Win Manager 使用的语言。之后可以随时在设置中更改。",
+  "langchoice.ok": "继续"
 }

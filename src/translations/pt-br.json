@@ -1099,7 +1099,7 @@
   "tip.themes": "Há quatro temas prontos: Preto, Azul (clássico), Cinza e Claro. Troque-os nas configurações, em Tema da interface.",
   "tip.accent": "Deixe o aplicativo com a sua cara: nas configurações, escolha uma cor de destaque própria e, se quiser, também a cor do texto sobre ela.",
   "tip.background_network": "A rede de pontos ao fundo pode ser desativada nas configurações, se você preferir um visual mais simples.",
-  "tip.languages": "O aplicativo fala inglês, alemão, espanhol, francês, português do Brasil, russo, holandês, árabe, japonês e chinês (simplificado e tradicional), e o árabe até da direita para a esquerda.",
+  "tip.languages": "O aplicativo fala inglês, alemão, espanhol, francês, português do Brasil, russo, ucraniano, holandês, árabe, japonês e chinês (simplificado e tradicional), e o árabe até da direita para a esquerda.",
   "tip.github": "Encontrou um erro ou tem uma ideia? No GitHub, em gregorkrebs/neosshwinmanager, toda issue é bem-vinda, tanto relatos de erros quanto sugestões.",
   "tip.copy_version": "Para relatar um erro: em “Sobre”, “Copiar informações da versão” coloca a versão do aplicativo e o build do Windows na área de transferência.",
   "tip.help_buttons": "Os pequenos pontos de interrogação no formulário da conexão abrem a ajuda online exatamente no trecho certo.",
@@ -1119,5 +1119,9 @@
   "tip.fun_pills": "Pílula vermelha ou azul? A azul está nas configurações, como o tema “Azul (clássico)”. A vermelha você mesmo prepara com a cor de destaque.",
   "tip.fun_pills.title": "Siga o coelho branco",
   "tip.fun_binary": "Existem 10 tipos de pessoas: as que entendem binário e as que não entendem.",
-  "tip.fun_binary.title": "Contagem avançada"
+  "tip.fun_binary.title": "Contagem avançada",
+  "langchoice.window_title": "Idioma",
+  "langchoice.title": "Escolha seu idioma",
+  "langchoice.body": "Escolha o idioma que o NEO SSH-Win Manager deve usar. Você pode alterá-lo a qualquer momento nas configurações.",
+  "langchoice.ok": "Continuar"
 }

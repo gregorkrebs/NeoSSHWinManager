@@ -1114,7 +1114,7 @@
   "tip.themes": "Four themes are ready: Black, Blue (classic), Gray and Light. Switch them in the settings under Interface theme.",
   "tip.accent": "Make the app your own: in the settings, choose an accent color of your own, and the text color on it too, if you like.",
   "tip.background_network": "The network of dots in the background can be switched off in the settings, if you prefer it plain.",
-  "tip.languages": "The app speaks English, German, Spanish, French, Brazilian Portuguese, Russian, Dutch, Arabic, Japanese and Chinese (simplified and traditional), Arabic even from right to left.",
+  "tip.languages": "The app speaks English, German, Spanish, French, Brazilian Portuguese, Russian, Ukrainian, Dutch, Arabic, Japanese and Chinese (simplified and traditional), Arabic even from right to left.",
   "tip.github": "Found a bug or have an idea? On GitHub at gregorkrebs/neosshwinmanager every issue is welcome, bug reports and wishes alike.",
   "tip.copy_version": "For a bug report: under \"About\", \"Copy version info\" puts the app version and Windows build on the clipboard.",
   "tip.help_buttons": "The small question marks in the connection form open the online help right at the matching spot.",
@@ -1134,5 +1134,9 @@
   "tip.fun_pills": "Red pill or blue pill? The blue one is in the settings, as the theme \"Blue (classic)\". Mix the red one yourself with the accent color.",
   "tip.fun_pills.title": "Follow the white rabbit",
   "tip.fun_binary": "There are 10 kinds of people: those who understand binary, and those who don't.",
-  "tip.fun_binary.title": "Advanced counting"
+  "tip.fun_binary.title": "Advanced counting",
+  "langchoice.window_title": "Language",
+  "langchoice.title": "Choose your language",
+  "langchoice.body": "Pick the language NEO SSH-Win Manager should use. You can change it at any time later in the settings.",
+  "langchoice.ok": "Continue"
 }

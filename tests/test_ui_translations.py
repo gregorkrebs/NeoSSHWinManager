@@ -17,7 +17,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LANGS = ("en", "de", "es", "fr", "pt-br", "nl", "ru", "ar", "ja", "zh-cn", "zh-tw")
+LANGS = ("en", "de", "es", "fr", "pt-br", "nl", "ru", "uk", "ar", "ja", "zh-cn", "zh-tw")
 
 # Modules nothing imported any more, with old German texts and, in
 # settings_dialog.py, the old shortcut code. Removed in the fifth review.
@@ -141,7 +141,7 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-@pytest.fixture(params=["en", "es", "fr", "pt-br", "ru", "ja", "zh-cn", "zh-tw"])
+@pytest.fixture(params=["en", "es", "fr", "pt-br", "ru", "uk", "ja", "zh-cn", "zh-tw"])
 def lang(request):
     from src.i18n import set_language
     set_language(request.param)
