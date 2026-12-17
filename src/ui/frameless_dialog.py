@@ -389,6 +389,9 @@ class FramelessDialog(QDialog):
         if not self._fdlg_dwm_done:
             self._fdlg_dwm_done = True
             self._fdlg_apply_dwm()
+            # A theme set between construction and here (dialogs without a
+            # main window) did not reach the title: it kept the dark colour.
+            self._fdlg_titlebar.set_theme(self._fdlg_theme)
 
     def _fdlg_apply_dwm(self) -> None:
         try:
