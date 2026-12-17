@@ -613,6 +613,42 @@ class TestPermissionRepair:
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    def test_repair_gives_back_the_privileges_it_enabled(self, monkeypatch):
+        """Elevated, SeBackupPrivilege stayed on: listing skipped every folder's ACL."""
+        import src.permission_repair as pr
+        ws = pr.win32security
+        calls = []
+        earlier = ((ws.LookupPrivilegeValue(None, "SeBackupPrivilege"), 0),)
+
+        def adjust(token, disable_all, state):
+            calls.append(state)
+            return earlier if len(calls) == 1 else ()
+        monkeypatch.setattr(ws, "AdjustTokenPrivileges", adjust)
+        assert pr.repair_owner([]) is True
+        assert len(calls) == 2
+        assert {n for _luid, n in calls[0]} == {ws.SE_PRIVILEGE_ENABLED}
+        assert len(calls[0]) == 3                     # take ownership, restore, backup
+        assert calls[1] == earlier                    # the state from before, unchanged
+
+        calls.clear()
+        monkeypatch.setattr(ws, "AdjustTokenPrivileges", lambda t, d, s: calls.append(s) or ())
+        pr.repair_owner([])                           # none held: nothing to give back
+        assert len(calls) == 1
+
+    def test_the_process_token_is_the_same_after_a_repair(self):
+        """Elevated (the release workflow runs so), this checks the real token."""
+        import src.permission_repair as pr
+        import win32api
+        ws = pr.win32security
+
+        def state():
+            token = ws.OpenProcessToken(win32api.GetCurrentProcess(), ws.TOKEN_QUERY)
+            return sorted((ws.LookupPrivilegeName(None, luid), attrs & ws.SE_PRIVILEGE_ENABLED)
+                          for luid, attrs in ws.GetTokenInformation(token, ws.TokenPrivileges))
+        before = state()
+        pr.repair_owner([])
+        assert state() == before
+
 
 class TestBruteForceProtection:
     """CWE-307: Tier-based brute-force rate limiting on app login."""
