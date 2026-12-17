@@ -25,6 +25,8 @@ New features for everyday work: the terminal in a window of its own, search, cop
 - **Import from the OpenSSH configuration (`~/.ssh/config`) and from PuTTY's saved sessions**, next to the FileZilla import.
 - **A tray menu per host**: connect or disconnect its drive, open it in Explorer, open the terminal or the file browser. FTP hosts offer the file browser.
 - **Encrypted backup**: Settings → Backup exports your connections, templates (with passwords, groups and notes) and snippets into a file protected by a password of your choice, and imports them again, for example on another PC. The file is always encrypted.
+- **Up-to-date libraries**: Qt 6.12 and Qt WebEngine 6.140, paramiko 5, cryptography 51 with OpenSSL 4.1, websockets 17 and others. With servers from OpenSSH 9.9 on, the terminal and the file browser use a key exchange that is also meant to resist future quantum computers (`mlkem768x25519-sha256`).
+- **Very old SSH servers no longer open in the terminal and the file browser.** They only sign or exchange keys with SHA-1 (`ssh-rsa`, `diffie-hellman-group14-sha1`), which paramiko 5 removed as unsafe: for example OpenSSH before 7.2 (2016) with only an RSA host key, or old NAS and routers. Drives still connect to them, as they use the OpenSSH of SSHFS-Win.
 - **Ukrainian** is the twelfth language.
 - **You choose the language after every installation and update.** The setup no longer preselects one, and on the first start of a new version the app asks itself, also after an update from within the app and in the portable version. It does not ask again when the setup of this version already did. The choice applies to the sign-in screen at once.
 - **Help opens in the language of the app** where the website has it, otherwise in English.
@@ -90,6 +92,11 @@ New features for everyday work: the terminal in a window of its own, search, cop
 - `cryptography` 48.0.1: its wheels bring a fixed OpenSSL (GHSA-537c-gmf6-5ccf).
 - Removed modules nothing used: `settings_dialog.py`, `add_edit_dialog.py`, `system_info_dialog.py`, `loading_overlay.py` and `UserManagementDialog`. `tests/test_ui_translations.py` checks every module for fixed texts now and fails if a removed one comes back.
 - New `tests/test_fifth_review.py`; tests that expected bare program names now expect full paths.
+
+#### Dependencies
+
+- PyQt6 6.12.1, PyQt6-WebEngine 6.140.1 (Riverbank now numbers Qt WebEngine apart from Qt), pywin32 312, PyInstaller 6.22.3, pytest 9.2.0, Pillow 13.0.0, cryptography 51.0.1, paramiko 5.1.0, psutil 7.2.2 and websockets 17.4; keyring 25.7.0 and pwinput 1.0.3 were current. Checked with the full test suite and a PyInstaller build of the GUI (WebEngine process, resources and the terminal page are in the exe).
+- paramiko 5 offers no SHA-1 (`ssh-rsa` signatures, `diffie-hellman-group1/14-sha1`, `diffie-hellman-group-exchange-sha1`) and negotiates `mlkem768x25519-sha256` first. `_ALGORITHMS_FOR_KEY_TYPE` keeps `ssh-rsa`: it only orders what paramiko offers. `test_sftp_hostkey.py` expects the RSA algorithms paramiko offers; `test_node_network.py` gives `pytest.approx()` flat lists (pytest 9.2 refuses nested ones).
 
 New tests: `test_terminal_tools.py`, `test_terminal_window.py`, `test_notes_and_order.py`, `test_tray_menu.py`, `test_connection_import.py`, `test_snippets.py`, `test_key_setup.py`, `test_backup.py`.
 
