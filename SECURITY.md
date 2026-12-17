@@ -40,14 +40,14 @@ Please give us a reasonable amount of time to fix the issue before disclosing it
 
 Details for each version are in the [changelog](CHANGELOG.md).
 
-- **Next release** (in the `[Unreleased]` section of the changelog)
+- **1.9.0**
   - `.pyc` and `.pyo` files from a server ran in the Python launcher without a
     warning, and so did other types that Windows opens with an interpreter.
   - Opening the terminal of a host without a session showed the shell of the host
     opened before, so commands typed for one server ran on another.
   - Run with administrator rights, "Restart Explorer" could end the Explorer of
     other users signed in to the PC.
-- **1.8.1**
+- **1.8.1** (not released on its own, part of 1.9.0)
   - A file or folder name on a Windows SSH server could run PowerShell commands
     when the file browser packed, extracted, duplicated, downloaded as an archive
     or checksummed it (a typographic apostrophe ended the quoting).

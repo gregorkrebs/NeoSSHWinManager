@@ -78,6 +78,30 @@ def test_update_from_1_7_2_to_1_8_1_shows_both():
         assert notes.count(item) == 1
 
 
+def test_update_from_1_8_0_to_1_9_0_shows_both():
+    # 1.8.1 was not released on its own: everybody on 1.8.0 gets its fixes with 1.9.0.
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = updater.notes_between(changelog, "1.8.0", "1.9.0")
+    assert notes.startswith("## Version 1.9.0\n")
+    assert notes.index("## Version 1.9.0\n") < notes.index("## Version 1.8.1\n")
+    for item in ("The integrated terminal can open in a window of its own.", "Encrypted backup",
+                 "Update an outdated WinFsp from the app.", "**Ukrainian** is",
+                 "Very old SSH servers no longer open in the terminal and the file browser.",
+                 "Files from a server no longer run without a warning."):
+        assert notes.count(item) == 1, item
+    assert "## Version 1.8.0" not in notes and "Unreleased" not in notes
+    assert "<details>" not in notes and "Technical details" not in notes
+
+
+def test_version_is_the_same_everywhere():
+    version = (ROOT / "src" / "version.txt").read_text(encoding="utf-8").strip()
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    info = (ROOT / "file_version_info.txt").read_text(encoding="utf-8")
+    assert updater.notes_between(changelog, "0.0.1", version).startswith(f"## Version {version}\n")
+    assert info.count(f"u'{version}'") == 2
+    assert info.count("(" + ", ".join(version.split("-")[0].split(".")) + ", 0)") == 2
+
+
 @pytest.mark.parametrize("installed", ["1.6.1", "1.7.0", "1.7.1"])
 def test_update_to_1_8_0_also_shows_the_1_7_versions(installed):
     # 1.7.2 carries the brackets of the 1.7 series; 1.7.1 and 1.7.0 have none

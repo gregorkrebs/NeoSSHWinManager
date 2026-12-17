@@ -8,9 +8,9 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
-## [Unreleased]
+## [1.9.0]
 
-New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host and an encrypted backup of your connections. Also Ukrainian as the twelfth language, a language choice after every update, and fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.
+New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host, an encrypted backup of your connections and WinFsp updates from within the app. Also Ukrainian as the twelfth language, a language choice after every update, and fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.
 
 ### What changes for you
 
@@ -120,7 +120,7 @@ New tests: `test_terminal_tools.py`, `test_terminal_window.py`, `test_notes_and_
 
 ## [1.8.1]
 
-Fixes from four security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
+Not released on its own, part of 1.9.0. Fixes from four security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
 
 ### What changes for you
 
