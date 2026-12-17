@@ -1125,5 +1125,9 @@
   "addedit.section.notes": "ملاحظات",
   "addedit.label.notes": "ملاحظات",
   "addedit.placeholder.notes": "مثل جهة الاتصال، ونافذة الصيانة، ومكان السجلات",
-  "addedit.notes.hint": "تُحفظ مشفرة. يعثر البحث أعلى القائمة على الملاحظات أيضًا."
+  "addedit.notes.hint": "تُحفظ مشفرة. يعثر البحث أعلى القائمة على الملاحظات أيضًا.",
+  "tray.mount": "الاتصال كـ {drive}",
+  "tray.unmount": "فصل {drive}",
+  "tray.terminal": "فتح الطرفية",
+  "tray.file_browser": "فتح في مستعرض الملفات"
 }

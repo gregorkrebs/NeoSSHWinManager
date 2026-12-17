@@ -1126,5 +1126,9 @@
   "addedit.section.notes": "備註",
   "addedit.label.notes": "備註",
   "addedit.placeholder.notes": "例如：聯絡人、維護時段、日誌位置",
-  "addedit.notes.hint": "加密儲存。清單上方的搜尋也會尋找備註。"
+  "addedit.notes.hint": "加密儲存。清單上方的搜尋也會尋找備註。",
+  "tray.mount": "連線為 {drive}",
+  "tray.unmount": "中斷 {drive}",
+  "tray.terminal": "開啟終端機",
+  "tray.file_browser": "在檔案瀏覽器中開啟"
 }

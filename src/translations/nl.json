@@ -1125,5 +1125,9 @@
   "addedit.section.notes": "Notities",
   "addedit.label.notes": "Notities",
   "addedit.placeholder.notes": "bijv. contactpersoon, onderhoudsvenster, waar de logs staan",
-  "addedit.notes.hint": "Versleuteld opgeslagen. De zoekfunctie boven de lijst vindt ook notities."
+  "addedit.notes.hint": "Versleuteld opgeslagen. De zoekfunctie boven de lijst vindt ook notities.",
+  "tray.mount": "Verbinden als {drive}",
+  "tray.unmount": "{drive} loskoppelen",
+  "tray.terminal": "Terminal openen",
+  "tray.file_browser": "Openen in de bestandsbrowser"
 }

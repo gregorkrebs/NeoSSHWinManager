@@ -80,7 +80,7 @@ class SystemTray(QSystemTrayIcon):
             self._toggle_window()
 
     def update_connections_menu(self, connections, mounted: dict):
-        """Rebuild the tray menu to include quick-toggle for each connection.
+        """Rebuild the tray menu: one submenu per connection, in list order.
 
         mounted: {conn_id: drive letter it is mounted on} – hosts may share a
         letter, so the state is per host, not per letter."""
@@ -94,29 +94,42 @@ class SystemTray(QSystemTrayIcon):
         if connections:
             menu.addSeparator()
             for conn in connections:
-                if conn.is_ftp:
-                    # FTP/FTPS cannot be mounted — the entry opens the browser.
-                    act = QAction(f"○ {conn.name} ({conn.protocol_label})", self)
-                    act.setData(conn.id)
-                    act.triggered.connect(
-                        lambda _, cid=conn.id: self._main_window._open_sftp_browser(
-                            cid, mounted_only=False
-                        )
-                    )
-                    menu.addAction(act)
-                    continue
-                is_m = conn.id in mounted
-                state = "✓ " if is_m else "○ "
-                act = QAction(f"{state}{conn.name} ({mounted.get(conn.id) or conn.drive_letter})", self)
-                act.setData(conn.id)
-                # Slot verbinden (Toggle-Logik)
-                act.triggered.connect(lambda _, cid=conn.id, m=is_m: self._on_tray_toggle(cid, m))
-                menu.addAction(act)
+                menu.addMenu(self._host_menu(menu, conn, mounted.get(conn.id)))
 
         menu.addSeparator()
         quit_act = QAction("✕  " + tr("tray.quit"), self)
         quit_act.triggered.connect(self._main_window.quit_app)
         menu.addAction(quit_act)
+
+    def _host_menu(self, parent: QMenu, conn, letter) -> QMenu:
+        """
+        SSH hosts: connect or disconnect the drive, open it in Explorer,
+        terminal and file browser. FTP/FTPS has neither drive nor terminal:
+        only the file browser.
+        """
+        if conn.is_ftp:
+            title = f"○ {conn.name} ({conn.protocol_label})"
+        else:
+            title = f"{'✓' if letter else '○'} {conn.name} ({letter or conn.drive_letter})"
+        sub = QMenu(title.replace("&", "&&"), parent)
+        sub.setObjectName("trayMenu")
+        win, cid = self._main_window, conn.id
+
+        def add(text, slot):
+            act = QAction(text.replace("&", "&&"), sub)
+            act.setData(cid)
+            act.triggered.connect(lambda _checked=False: slot(cid))
+            sub.addAction(act)
+
+        if not conn.is_ftp:
+            if letter:
+                add(tr("tray.unmount", drive=letter), win._on_unmount)
+                add(tr("card.menu.open_explorer"), win._on_open_explorer)
+            else:
+                add(tr("tray.mount", drive=conn.drive_letter), win._on_mount)
+            add(tr("tray.terminal"), win._open_terminal_from_tray)
+        add(tr("tray.file_browser"), win._open_file_browser_from_tray)
+        return sub
 
     def _on_tray_toggle(self, conn_id: str, is_mounted: bool):
         if is_mounted:

@@ -1112,5 +1112,9 @@
   "addedit.section.notes": "Notes",
   "addedit.label.notes": "Notes",
   "addedit.placeholder.notes": "par ex. interlocuteur, fenêtre de maintenance, emplacement des journaux",
-  "addedit.notes.hint": "Enregistrées chiffrées. La recherche au-dessus de la liste trouve aussi les notes."
+  "addedit.notes.hint": "Enregistrées chiffrées. La recherche au-dessus de la liste trouve aussi les notes.",
+  "tray.mount": "Connecter en tant que {drive}",
+  "tray.unmount": "Déconnecter {drive}",
+  "tray.terminal": "Ouvrir le terminal",
+  "tray.file_browser": "Ouvrir dans le navigateur de fichiers"
 }

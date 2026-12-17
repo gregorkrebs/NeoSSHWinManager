@@ -5520,6 +5520,30 @@ class MainWindow(FramelessMainWindow):
             self._file_browser.shutdown()
             self._file_browser = None
 
+    def _show_main_window(self) -> None:
+        if self.isMinimized() or not self.isVisible():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _open_terminal_from_tray(self, conn_id: str) -> None:
+        """Tray menu: the terminal of the host, as its SSH button opens it."""
+        xterm = getattr(self._mgr.get_settings(), "terminal_client", "ssh") == "xterm"
+        if xterm and self._terminal_location(conn_id) == "panel":
+            # The side panel is on the connections page of this window.
+            self._show_main_window()
+            if self._panel_mode == _PANEL_FILES:
+                self._leave_file_browser_page()
+            elif self._main_stack.currentIndex() != 0:
+                self._nav_home()
+                if self._main_stack.currentIndex() != 0:   # an unsaved form kept the user
+                    return
+        self._on_ssh_requested(conn_id)
+
+    def _open_file_browser_from_tray(self, conn_id: str) -> None:
+        self._show_main_window()
+        self._open_sftp_browser(conn_id, mounted_only=False)
+
     def _open_terminal_at(self, conn_id: str, initial_input: str) -> None:
         """Integrated terminal for conn_id, started in a folder (file browser)."""
         if self._terminal_location(conn_id) == "window":

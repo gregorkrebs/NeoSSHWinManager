@@ -1112,5 +1112,9 @@
   "addedit.section.notes": "Notas",
   "addedit.label.notes": "Notas",
   "addedit.placeholder.notes": "por ex., contato, janela de manutenção, onde ficam os logs",
-  "addedit.notes.hint": "Salvas criptografadas. A pesquisa acima da lista também encontra notas."
+  "addedit.notes.hint": "Salvas criptografadas. A pesquisa acima da lista também encontra notas.",
+  "tray.mount": "Conectar como {drive}",
+  "tray.unmount": "Desconectar {drive}",
+  "tray.terminal": "Abrir terminal",
+  "tray.file_browser": "Abrir no navegador de arquivos"
 }

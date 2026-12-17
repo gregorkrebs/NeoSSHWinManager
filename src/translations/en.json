@@ -1127,5 +1127,9 @@
   "addedit.section.notes": "Notes",
   "addedit.label.notes": "Notes",
   "addedit.placeholder.notes": "e.g. contact person, maintenance window, where the logs are",
-  "addedit.notes.hint": "Stored encrypted. The search above the list also finds notes."
+  "addedit.notes.hint": "Stored encrypted. The search above the list also finds notes.",
+  "tray.mount": "Connect as {drive}",
+  "tray.unmount": "Disconnect {drive}",
+  "tray.terminal": "Open terminal",
+  "tray.file_browser": "Open in the file browser"
 }

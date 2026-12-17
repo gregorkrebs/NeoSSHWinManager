@@ -1125,5 +1125,9 @@
   "addedit.section.notes": "Заметки",
   "addedit.label.notes": "Заметки",
   "addedit.placeholder.notes": "например, контактное лицо, окно обслуживания, где лежат логи",
-  "addedit.notes.hint": "Хранятся в зашифрованном виде. Поиск над списком находит и заметки."
+  "addedit.notes.hint": "Хранятся в зашифрованном виде. Поиск над списком находит и заметки.",
+  "tray.mount": "Подключить как {drive}",
+  "tray.unmount": "Отключить {drive}",
+  "tray.terminal": "Открыть терминал",
+  "tray.file_browser": "Открыть в файловом браузере"
 }

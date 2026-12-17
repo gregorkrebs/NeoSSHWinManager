@@ -1125,5 +1125,9 @@
   "addedit.section.notes": "Notas",
   "addedit.label.notes": "Notas",
   "addedit.placeholder.notes": "p. ej., persona de contacto, ventana de mantenimiento, dónde están los registros",
-  "addedit.notes.hint": "Se guardan cifradas. La búsqueda sobre la lista también encuentra notas."
+  "addedit.notes.hint": "Se guardan cifradas. La búsqueda sobre la lista también encuentra notas.",
+  "tray.mount": "Conectar como {drive}",
+  "tray.unmount": "Desconectar {drive}",
+  "tray.terminal": "Abrir terminal",
+  "tray.file_browser": "Abrir en el explorador de archivos"
 }

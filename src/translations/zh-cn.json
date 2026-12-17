@@ -1112,5 +1112,9 @@
   "addedit.section.notes": "备注",
   "addedit.label.notes": "备注",
   "addedit.placeholder.notes": "例如：联系人、维护时间窗口、日志位置",
-  "addedit.notes.hint": "加密保存。列表上方的搜索也会查找备注。"
+  "addedit.notes.hint": "加密保存。列表上方的搜索也会查找备注。",
+  "tray.mount": "连接为 {drive}",
+  "tray.unmount": "断开 {drive}",
+  "tray.terminal": "打开终端",
+  "tray.file_browser": "在文件浏览器中打开"
 }
