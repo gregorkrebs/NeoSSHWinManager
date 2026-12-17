@@ -3684,6 +3684,25 @@ class MainWindow(FramelessMainWindow):
 
         upd_card, upd_vl = _group_card()
         upd_vl.addWidget(_row_action(self._sf_update_btn, tr("settings.updates.hint")))
+        # The notice at the start comes only once per WinFsp version.
+        from src.sshfs_controller import outdated_winfsp
+        _old_winfsp = outdated_winfsp()
+        if _old_winfsp:
+            _wf_btn = QPushButton(tr("prereq.update.button"))
+            _wf_btn.setObjectName("settingsActionBtn")
+            _wf_btn.setProperty("btn_type", "primary")
+            _wf_btn.setMinimumWidth(170)
+            _wf_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            _wf_btn.setMinimumHeight(32)
+            _wf_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            _wf_btn.clicked.connect(lambda: self._open_winfsp_update())
+            self._sf_winfsp_row = QWidget()
+            _wf_vl = QVBoxLayout(self._sf_winfsp_row)
+            _wf_vl.setContentsMargins(0, 0, 0, 0)
+            _wf_vl.setSpacing(0)
+            _wf_vl.addWidget(_inner_sep())
+            _wf_vl.addWidget(_row_action(_wf_btn, tr("prereq.outdated", version=_old_winfsp)))
+            upd_vl.addWidget(self._sf_winfsp_row)
         v.addWidget(upd_card)
         v.addSpacing(14)
 
@@ -6205,15 +6224,39 @@ class MainWindow(FramelessMainWindow):
 
     def _show_winfsp_notice(self, version: str):
         """Once per installed version: this WinFsp has known security holes."""
-        from PyQt6.QtCore import QUrl
-        from PyQt6.QtGui import QDesktopServices
         from src.config import take_winfsp_notice
-        if not self.isVisible() or not take_winfsp_notice(version):
+        if self.isVisible() and take_winfsp_notice(version):
+            self._open_winfsp_update(notice=True)
+
+    def _open_winfsp_update(self, notice: bool = False):
+        """Offer the WinFsp update: the notice at the start, later the settings."""
+        from src.sshfs_controller import outdated_winfsp
+        from src.ui.dialogs.winfsp_update_dialog import WinfspUpdateDialog
+        version = outdated_winfsp()
+        if not version:
             return
-        if StyledMessageBox.question(
-                self, tr("prereq.outdated.title"), tr("prereq.outdated.text", version=version),
-                yes_text=tr("prereq.dialog.download_winfsp"), no_text=tr("prereq.outdated.later")):
-            QDesktopServices.openUrl(QUrl("https://winfsp.dev/rel/"))
+        dlg = WinfspUpdateDialog(
+            version, self, self._mgr.get_settings().theme or "dark",
+            drives=lambda: (dict(self._compute_mounted()), bool(self._workers)),
+            disconnect=self._controller.unmount, notice=notice)
+        dlg.reconnect.connect(self._reconnect_after_winfsp_update)
+        dlg.exec()
+        if outdated_winfsp() != version:
+            self._check_prerequisites()
+            try:
+                self._sf_winfsp_row.setVisible(False)
+            except (AttributeError, RuntimeError):
+                pass                             # the settings are not open
+
+    def _reconnect_after_winfsp_update(self, conn_ids: list):
+        """
+        The drives disconnected for the setup. Their mount records were kept,
+        so a host that does not come back now is still one of those "connect
+        at start" brings back.
+        """
+        self._poll_mount_states()
+        for conn_id in conn_ids:
+            self._mount(conn_id)
 
     def _load_active_mounts(self):
         try:
