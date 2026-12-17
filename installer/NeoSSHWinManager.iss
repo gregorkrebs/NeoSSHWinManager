@@ -352,6 +352,14 @@ begin
     WizardForm.NextButton.Enabled := LangCombo.ItemIndex >= 0;
 end;
 
+// A silent run (in-app update, winget) shows no pages, but Setup still goes
+// through them: the question for the language had no answer, and Setup stopped
+// without a message. The app asks for the language at its first start instead.
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := WizardSilent and (PageID = AppPrefsPage.ID);
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
