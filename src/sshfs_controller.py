@@ -48,7 +48,8 @@ class MountResult:
     # "drive_in_use" = the drive letter is already taken;
     # "auth_failed" = the server refused the login, or the key is missing;
     # "sftp_unavailable" = logged in, but the server did not start SFTP
-    # (message then explains it, with the server's own notice).
+    # (message then explains it, with the server's own notice);
+    # "prereq_missing" = WinFsp or SSHFS-Win is not installed.
     code: str = ""
 
 
@@ -452,8 +453,14 @@ class SSHFSController:
         from src.app_logger import logger
 
         sshfs_exe = _find_sshfs_exe()
-        if not sshfs_exe:
-            return MountResult(False, "sshfs.exe nicht gefunden. Bitte SSHFS-Win installieren.")
+        has_winfsp = _has_winfsp()
+        if not sshfs_exe or not has_winfsp:
+            from src.i18n import tr
+            from src.prereq_installer import missing_components, winget_command
+            missing = missing_components({"winfsp": has_winfsp, "sshfs_win": bool(sshfs_exe)})
+            return MountResult(False, tr("prereq.mount_missing",
+                                         names=" + ".join(c.name for c in missing),
+                                         command=winget_command(missing)), "prereq_missing")
 
         letter = self._drive_char(conn.drive_letter)
         if letter is None:

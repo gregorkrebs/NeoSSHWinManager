@@ -5112,8 +5112,9 @@ class MainWindow(FramelessMainWindow):
             password_retry = conn_id in self._password_retry
             self._password_retry.discard(conn_id)
             code = getattr(result, "code", "")
-            if code == "sftp_unavailable":
-                # Logged in, so neither the password nor a retry helps.
+            if code in ("sftp_unavailable", "prereq_missing"):
+                # Neither the password nor a retry helps: the server did not
+                # start SFTP, or WinFsp/SSHFS-Win is missing on this PC.
                 StyledMessageBox.critical(self, tr("mount.failed.title"), f"{name}\n\n{result.message}")
                 self._set_status(tr("status.connect_failed", name=name))
                 self._update_status()

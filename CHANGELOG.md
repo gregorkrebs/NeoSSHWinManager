@@ -91,6 +91,9 @@ Fixes from four security reviews of 1.8.0: protection against manipulated server
 - **Terminal:** what the server writes just before it ends a session (for example "This account is currently not available.") is shown. "Reconnect" keeps the tab when you cancel the login question or the server does not answer. A tab closed while it was loading can no longer end a later session.
 - **A crash at startup** is written to `%APPDATA%\SSHWinManager\crash_report.txt`, not into the current folder.
 
+- **WinFsp and SSHFS-Win can be installed from the app.** When one is missing, the app used to show two download buttons and quit. The window now offers two ways side by side. "Install now" downloads the official setups from GitHub, checks that they are signed by the makers of WinFsp and opens them one after the other. "Open in PowerShell" opens PowerShell with the winget command already typed in, so you only press Enter. A third line links to the download pages. As soon as both are installed, the app starts, without a restart.
+- **Connecting a drive without WinFsp or SSHFS-Win says which one is missing** and shows the winget command to install it, in your language. The message used to be German only and did not notice a missing WinFsp.
+
 <details>
 <summary>Technical details</summary>
 
@@ -243,6 +246,15 @@ Fixes from four security reviews of 1.8.0: protection against manipulated server
 - `main.py` writes every crash report through `_write_crash_report()` (data folder, owner only).
 - README: "How mounting works" described `net use \\sshfs.r\…`, which the app does not use; SSHFS-Win connects those paths without checking the host key.
 - New `tests/test_fourth_review.py`.
+
+#### Installing WinFsp and SSHFS-Win
+
+- New `src/prereq_installer.py` without Qt; `src/ui/dialogs/prereq_dialog.py` replaces the plain dialog in `main.py`. The dialog checks every 2 s, so an installation made elsewhere is noticed as well; closing is ignored while a setup runs.
+- Setups: the MSI of `releases/latest` of `winfsp/winfsp` and `winfsp/sshfs-win` (x64; pre-releases are never "latest"). The download URL must be an https asset of the project's own releases, redirects away from https are refused, 64 MB at most, and the SHA-256 must match GitHub's asset digest where there is one (WinFsp; the SSHFS-Win release of 2020 has none). `WinVerifyTrust` must accept the signature and the signer must be Navimatics LLC. From that check until msiexec ends, the app holds the file open for reading only, so nobody can swap it. Both setups are checked before the first one starts; `msiexec /i` runs each with its normal windows. 1602 = cancelled, 3010/1641 = Windows wants a restart.
+- PowerShell: Windows PowerShell 5.1 with `-NoExit -NoProfile -EncodedCommand`, started in the user folder (a short prompt keeps the line from wrapping; a wrapped line typed in while Windows Terminal resized the new window was drawn twice). PSReadLine types the command in from its `PowerShell.OnIdle` event; without PSReadLine the command is printed. Control characters are refused (a line break would run the command), and single quotes, also the typographic ones, are doubled. `_PYI_*` variables are not passed on.
+- `_mount_direct()` also checks WinFsp and returns the code `prereq_missing`; the main window shows it like `sftp_unavailable`, without the troubleshooting steps for the server.
+- The translation keys `prereq.dialog.text_both`, `prereq.dialog.text_winfsp` and `prereq.dialog.text_sshfs` are gone (they asked for a restart).
+- New `tests/test_prereq_install.py`: quoting checked with PowerShell's own parser for every language, signature against `Get-AuthenticodeSignature`, release and URL checks, the order of the setups, the dialog. `tests/conftest.py` treats WinFsp as installed, because the GitHub runners have none.
 
 </details>
 
