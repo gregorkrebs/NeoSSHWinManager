@@ -1,10 +1,11 @@
 from PyQt6.QtWidgets import (
-    QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
+    QApplication, QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QFrame,
     QWidget, QListWidget, QListWidgetItem, QAbstractItemView,
 )
 from PyQt6.QtCore import Qt
 
 from src.i18n import tr, set_language, available_languages, LANGUAGE_NAMES, is_rtl
+from src.ui.plain_label import PlainLabel
 
 
 class LanguageChoiceDialog(QDialog):
@@ -39,12 +40,12 @@ class LanguageChoiceDialog(QDialog):
         hero_l.setContentsMargins(22, 20, 22, 20)
         hero_l.setSpacing(8)
 
-        self._title = QLabel()
+        self._title = PlainLabel()
         self._title.setObjectName("dialogTitle")
         self._title.setWordWrap(True)
         hero_l.addWidget(self._title)
 
-        self._lead = QLabel()
+        self._lead = PlainLabel()
         self._lead.setObjectName("dialogLead")
         self._lead.setWordWrap(True)
         hero_l.addWidget(self._lead)

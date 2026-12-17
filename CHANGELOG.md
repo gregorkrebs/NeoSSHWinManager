@@ -68,6 +68,7 @@ New features for everyday work: the terminal in a window of its own, search, cop
 - `src/translations/uk.json` and the aliases `ukrainian`, `українська` and `ua`.
 - `src/language_choice.py` asks once per app version with `LanguageChoiceDialog` (nothing selected), unless the setup of this version wrote its version into `install_prefs.json`. The choice seeds the first account of a new installation and is applied to the user who signs in next.
 - `help_links.help_url()` picks the page in the UI language, English where the site has none (Arabic).
+- `uk.json` also has the 71 texts added to the other languages while it was written (reviews, prerequisite installer, FileZilla import), and no longer the three `prereq.dialog.text_*` that #61 removed. `LanguageChoiceDialog` shows its texts with `PlainLabel`.
 
 #### Opening files from the server
 
