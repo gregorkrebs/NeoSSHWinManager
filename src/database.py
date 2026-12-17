@@ -469,6 +469,8 @@ def init_db() -> None:
                 ("ftp_implicit_tls", "INTEGER NOT NULL DEFAULT 0"),
                 ("ftp_passive", "INTEGER NOT NULL DEFAULT 1"),
                 ("ftp_verify_cert", "INTEGER NOT NULL DEFAULT 1"),
+                # Notes of the user, encrypted like the other metadata
+                ("notes_enc", "TEXT DEFAULT ''"), ("notes_iv", "TEXT DEFAULT ''"),
             ]
             for column, ddl in migrations:
                 _add_column("connections", column, ddl, cols)
@@ -526,6 +528,15 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE app_settings ADD COLUMN accent_text_color TEXT DEFAULT ''")
             if "background_network" not in cols:
                 conn.execute("ALTER TABLE app_settings ADD COLUMN background_network INTEGER DEFAULT 1")
+            if "terminal_display" not in cols:
+                conn.execute("ALTER TABLE app_settings ADD COLUMN terminal_display TEXT DEFAULT 'panel'")
+            if "terminal_font_size" not in cols:
+                conn.execute("ALTER TABLE app_settings ADD COLUMN terminal_font_size INTEGER DEFAULT 13")
+            # Command snippets of the terminal: one encrypted JSON document.
+            if "snippets_enc" not in cols:
+                conn.execute("ALTER TABLE app_settings ADD COLUMN snippets_enc TEXT DEFAULT ''")
+            if "snippets_iv" not in cols:
+                conn.execute("ALTER TABLE app_settings ADD COLUMN snippets_iv TEXT DEFAULT ''")
             # File browser settings: one encrypted JSON document (bookmarks
             # hold remote paths, which are encrypted like connection metadata).
             if "sftp_browser_enc" not in cols:

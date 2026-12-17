@@ -72,6 +72,7 @@ def _fake_main(conns: dict, manager):
         _nav_home=Mock(),
         _set_status=Mock(),
         _terminal_conn_tabs={},
+        _terminal_windows={},
         _open_terminal_panel=Mock(),
         _add_terminal_session=Mock(),
     )
@@ -84,7 +85,8 @@ def _fake_main(conns: dict, manager):
     fake._prepare_auth = prepare
     for name in ("_open_sftp_browser", "_file_browser_settings", "_ensure_file_browser",
                  "_on_file_browser", "_show_file_browser_page", "_leave_file_browser_page",
-                 "_confirm_quit_with_transfers", "_close_file_browser", "_open_terminal_at"):
+                 "_confirm_quit_with_transfers", "_close_file_browser", "_open_terminal_at",
+                 "_terminal_location"):
         setattr(fake, name, types.MethodType(getattr(mw.MainWindow, name), fake))
     return fake
 

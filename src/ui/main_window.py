@@ -305,6 +305,8 @@ class MainWindow(FramelessMainWindow):
         self._terminal_pending_conn: dict[str, object] = {}
         self._terminal_connecting: set[str] = set()  # conn_ids with a connect in flight
         self._terminal_replaces: dict[str, str] = {}  # new session key → tab it takes over (reconnect)
+        self._terminal_targets: dict[str, str] = {}   # connecting session key → "panel" | "window"
+        self._terminal_windows: dict[str, object] = {}  # conn_id → TerminalWindow
         self._file_browser = None               # the file browser page (all hosts), built on first use
         self._fb_settings = None                # its settings (see _file_browser_settings())
         self._panel_mode: str = _PANEL_NONE
@@ -854,6 +856,11 @@ class MainWindow(FramelessMainWindow):
         self._list_layout.setContentsMargins(12, 12, 12, 12)
         self._list_layout.setSpacing(10)
         self._list_layout.addStretch()
+        # Cards can be moved by drag and drop (src/ui/card_order.py).
+        from src.ui.card_order import CardDragController
+        self._card_drag = CardDragController(
+            self._list_container, lambda: list(self._containers.items()),
+            self._on_card_dropped, current_accent())
 
         scroll.setWidget(self._list_container)
         v.addWidget(scroll)
@@ -1070,6 +1077,13 @@ class MainWindow(FramelessMainWindow):
         eb = QHBoxLayout(self._terminal_end_bar)
         eb.setContentsMargins(12, 6, 12, 6)
         eb.setSpacing(8)
+        self._terminal_snippets_btn = QPushButton(tr("snippets.button"))
+        self._terminal_snippets_btn.setObjectName("secondaryBtn")
+        self._terminal_snippets_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._terminal_snippets_btn.clicked.connect(
+            lambda: self._panel_conn_id and self._show_snippets_menu(
+                self._panel_conn_id, self._terminal_snippets_btn))
+        eb.addWidget(self._terminal_snippets_btn)
         eb.addStretch()
         self._terminal_end_btn = QPushButton(tr("terminal.end_session"))
         self._terminal_end_btn.setObjectName("dangerBtn")
@@ -1316,6 +1330,15 @@ class MainWindow(FramelessMainWindow):
         for conn_id in list(self._terminal_conn_tabs.keys()):
             self._update_card_terminal_indicator(conn_id)
 
+    def _on_card_dropped(self, moved: str, before: str | None, after: str | None):
+        """A card was dropped in the list: store the new order."""
+        from src.ui.card_order import reordered
+        order = [c.id for c in self._mgr.get_connections()]
+        new = reordered(order, moved, before, after)
+        if new != order:
+            self._mgr.set_order(new)
+            self._refresh_list()
+
     def _create_connection_container(self, conn, mounted):
         container = QWidget()
         container.setObjectName("connectionContainer")
@@ -1337,6 +1360,7 @@ class MainWindow(FramelessMainWindow):
         card.edit_requested.connect(self._open_edit_panel)
         card.context_menu_requested.connect(self._on_card_context_menu)
         card.mousePressEvent = lambda ev, cid=conn.id: self._select_card(cid)
+        self._card_drag.attach(card, conn.id)
 
         layout.addWidget(card)
         container._card = card
@@ -1365,12 +1389,12 @@ class MainWindow(FramelessMainWindow):
             "_ef_conn", "_ef_name", "_ef_host", "_ef_user", "_ef_path", "_ef_port",
             "_ef_drive", "_ef_auth", "_ef_pw", "_ef_key", "_ef_cli_cb",
             "_ef_cli_widget", "_ef_cli_key", "_ef_cli_copy_btn", "_ef_cli_gen_btn",
-            "_ef_putty_key", "_ef_groups", "_ef_template_cb",
+            "_ef_putty_key", "_ef_groups", "_ef_notes", "_ef_template_cb",
             "_ef_protocol", "_ef_ftp_widget", "_ef_ftp_implicit",
             "_ef_ftp_implicit_hint", "_ef_ftp_passive", "_ef_ftp_verify",
             "_ef_ftp_verify_hint", "_ef_ftp_plain_warning", "_ef_key_field",
             "_ef_drive_field", "_ef_cli_section", "_ef_putty_widget",
-            "_ef_key_browse_btn", "_ef_lock_banner",
+            "_ef_key_browse_btn", "_ef_lock_banner", "_ef_keysetup_btn",
         ):
             setattr(self, attr, None)
         self._ef_mount_locked = False
@@ -1715,6 +1739,21 @@ class MainWindow(FramelessMainWindow):
             history_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             history_btn.clicked.connect(lambda _checked, cid=conn.id: self._open_cli_history_panel(cid))
             v.addWidget(history_btn)
+
+        if conn.notes:
+            v.addSpacing(4)
+            v.addWidget(_section(tr("addedit.section.notes")))
+            notes_box = QFrame()
+            notes_box.setObjectName("rpInfoField")
+            nv = QVBoxLayout(notes_box)
+            nv.setContentsMargins(16, 10, 16, 10)
+            notes_val = PlainLabel(conn.notes)
+            notes_val.setObjectName("rpValue")
+            notes_val.setWordWrap(True)
+            notes_val.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            notes_val.setStyleSheet(f"color: {_val_color}; font-size: 14px; background: transparent; border: none;")
+            nv.addWidget(notes_val)
+            v.addWidget(notes_box)
 
         v.addStretch()
         self._rp_layout.addWidget(body)
@@ -2757,12 +2796,29 @@ class MainWindow(FramelessMainWindow):
             fz_btn = QPushButton(tr("import.fz.button"))
             fz_btn.setObjectName("secondaryBtn")
             fz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            fz_btn.clicked.connect(self._import_from_filezilla)
+            fz_btn.clicked.connect(lambda: self._import_from_filezilla())
             v.addWidget(fz_btn)
             _fz_hint = PlainLabel(tr("import.fz.hint"))
             _fz_hint.setObjectName("hintLabel")
             _fz_hint.setWordWrap(True)
             v.addWidget(_fz_hint)
+            from src.ui.dialogs.filezilla_import_dialog import (
+                PuttyImportDialog, SshConfigImportDialog,
+            )
+            _other = QHBoxLayout()
+            _other.setSpacing(8)
+            for _text, _cls in ((tr("import.ssh.button"), SshConfigImportDialog),
+                                (tr("import.putty.button"), PuttyImportDialog)):
+                _btn = QPushButton(_text)
+                _btn.setObjectName("secondaryBtn")
+                _btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                _btn.clicked.connect(lambda _checked=False, c=_cls: self._import_from_filezilla(c))
+                _other.addWidget(_btn)
+            v.addLayout(_other)
+            _other_hint = PlainLabel(tr("import.other.hint"))
+            _other_hint.setObjectName("hintLabel")
+            _other_hint.setWordWrap(True)
+            v.addWidget(_other_hint)
             v.addSpacing(4)
 
         # General
@@ -2829,6 +2885,15 @@ class MainWindow(FramelessMainWindow):
         key_hl.addWidget(self._ef_key_browse_btn)
         self._ef_key_field = _ef_field(tr("addedit.label.key"), key_container, "field-key")
         v.addWidget(self._ef_key_field)
+        # A key made here and put on the server (saved connections only)
+        self._ef_keysetup_btn = None
+        if is_edit and not conn.is_template:
+            self._ef_keysetup_btn = QPushButton(tr("keysetup.button"))
+            self._ef_keysetup_btn.setObjectName("secondaryBtn")
+            self._ef_keysetup_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self._ef_keysetup_btn.setToolTip(tr("keysetup.tooltip"))
+            self._ef_keysetup_btn.clicked.connect(self._ef_setup_key)
+            v.addWidget(self._ef_keysetup_btn, 0, Qt.AlignmentFlag.AlignLeft)
 
         # FTP options — only meaningful for FTP/FTPS, hidden for SFTP
         self._ef_ftp_widget = QWidget()
@@ -2993,6 +3058,26 @@ class MainWindow(FramelessMainWindow):
         v.addWidget(_ef_field(tr("addedit.label.groups"), self._ef_groups, "field-groups"))
         v.addWidget(self._field_label(tr("addedit.groups.hint")))
 
+        # Notes: free text, stored encrypted like the connection itself
+        v.addSpacing(4)
+        v.addWidget(self._section_label(tr("addedit.section.notes")))
+        from PyQt6.QtWidgets import QPlainTextEdit
+        self._ef_notes = QPlainTextEdit(conn.notes if is_edit else "")
+        self._ef_notes.setPlaceholderText(tr("addedit.placeholder.notes"))
+        self._ef_notes.setTabChangesFocus(True)
+        self._ef_notes.setFixedHeight(88)
+        _notes_box = QFrame()
+        _notes_box.setObjectName("rpInfoField")
+        _nv = QVBoxLayout(_notes_box)
+        _nv.setContentsMargins(16, 8, 16, 8)
+        _nv.setSpacing(4)
+        _notes_lbl = PlainLabel(tr("addedit.label.notes").upper())
+        _notes_lbl.setObjectName("rpFieldLabelCaps")
+        _nv.addWidget(_notes_lbl)
+        _nv.addWidget(self._ef_notes)
+        v.addWidget(_notes_box)
+        v.addWidget(self._field_label(tr("addedit.notes.hint")))
+
         # Template Option (nur im Add-Modus oder bei Bearbeitung sichtbar)
         v.addSpacing(4)
         v.addWidget(self._section_with_help(tr("addedit.section.template_options"), "field-save-as-template"))
@@ -3113,6 +3198,7 @@ class MainWindow(FramelessMainWindow):
             ("_ef_ftp_verify_hint", is_tls),
             # SSH-only fields
             ("_ef_key_field", not is_ftp),
+            ("_ef_keysetup_btn", not is_ftp),
             ("_ef_drive_field", not is_ftp),
             ("_ef_cli_section", not is_ftp),
             ("_ef_cli_cb", not is_ftp),
@@ -3155,7 +3241,7 @@ class MainWindow(FramelessMainWindow):
             self._ef_auth, self._ef_pw, self._ef_key,
             self._ef_path, self._ef_drive,
             self._ef_cli_cb, self._ef_cli_key,
-            self._ef_groups, self._ef_template_cb
+            self._ef_groups, self._ef_notes, self._ef_template_cb
         ]
         if getattr(self, "_ef_putty_key", None) is not None:
             chain.insert(-2, self._ef_putty_key)
@@ -3724,6 +3810,34 @@ class MainWindow(FramelessMainWindow):
 
         term_vl.addWidget(_inner_sep())
         term_vl.addWidget(_row_check(self._sf_term_xterm))
+        # Options of the integrated terminal, shown only while it is chosen.
+        self._sf_xterm_widget = QWidget()
+        xo = QVBoxLayout(self._sf_xterm_widget)
+        xo.setContentsMargins(0, 0, 0, 0)
+        xo.setSpacing(0)
+        self._sf_term_display = NoWheelComboBox()
+        self._sf_term_display.setFixedWidth(180)
+        self._sf_term_display.addItem(tr("settings.terminal_display.panel"), "panel")
+        self._sf_term_display.addItem(tr("settings.terminal_display.window"), "window")
+        self._sf_term_display.setCurrentIndex(
+            1 if getattr(s, "terminal_display", "panel") == "window" else 0)
+        xo.addWidget(_row_combo(tr("settings.terminal_display"), self._sf_term_display))
+        _display_hint = PlainLabel(tr("settings.terminal_display.hint"))
+        _display_hint.setObjectName("hintLabel")
+        _display_hint.setWordWrap(True)
+        _display_hint.setContentsMargins(16, 0, 16, 10)
+        xo.addWidget(_display_hint)
+        xo.addWidget(_inner_sep())
+        self._sf_font_size = Stepper(8, 32, getattr(s, "terminal_font_size", 13),
+                                     theme=s.theme or "dark")
+        xo.addWidget(_row_combo(tr("settings.terminal_font_size"), self._sf_font_size))
+        _font_hint = PlainLabel(tr("settings.terminal_font_size.hint"))
+        _font_hint.setObjectName("hintLabel")
+        _font_hint.setWordWrap(True)
+        _font_hint.setContentsMargins(16, 0, 16, 10)
+        xo.addWidget(_font_hint)
+        self._sf_xterm_widget.setVisible(_tc == 'xterm')
+        term_vl.addWidget(self._sf_xterm_widget)
         v.addWidget(term_card)
         v.addSpacing(14)
 
@@ -3758,6 +3872,34 @@ class MainWindow(FramelessMainWindow):
         v.addWidget(sec_card)
         self._sf_security_level.currentIndexChanged.connect(self._on_sf_security_changed)
         self._on_sf_security_changed(_cur_level)
+        v.addSpacing(14)
+
+        # ── BACKUP (always encrypted, src/backup.py) ──────────────────────
+        v.addWidget(_section_hdr(tr("settings.section.backup")))
+        v.addSpacing(4)
+        backup_card, backup_vl = _group_card()
+        _backup_row = QWidget()
+        _backup_row.setObjectName("settingsRow")
+        _brl = QVBoxLayout(_backup_row)
+        _brl.setContentsMargins(16, 11, 16, 11)
+        _brl.setSpacing(8)
+        _backup_hint = PlainLabel(tr("settings.backup.hint"))
+        _backup_hint.setObjectName("hintLabel")
+        _backup_hint.setWordWrap(True)
+        _brl.addWidget(_backup_hint)
+        _bbtns = QHBoxLayout()
+        _bbtns.setSpacing(8)
+        for _text, _slot in ((tr("settings.backup.export"), self._export_backup),
+                             (tr("settings.backup.import"), self._import_backup)):
+            _b = QPushButton(_text)
+            _b.setObjectName("secondaryBtn")
+            _b.setCursor(Qt.CursorShape.PointingHandCursor)
+            _b.clicked.connect(_slot)
+            _bbtns.addWidget(_b)
+        _bbtns.addStretch()
+        _brl.addLayout(_bbtns)
+        backup_vl.addWidget(_backup_row)
+        v.addWidget(backup_card)
         v.addSpacing(14)
 
         # ── DEVELOPER ─────────────────────────────────────────────────────
@@ -3864,6 +4006,8 @@ class MainWindow(FramelessMainWindow):
         if hasattr(self, "_sf_putty_download_lbl"):
             self._sf_putty_download_lbl.setVisible(is_putty)
         _show_sec = not self._sf_term_xterm.isChecked()
+        if hasattr(self, "_sf_xterm_widget"):
+            self._sf_xterm_widget.setVisible(not _show_sec)
         self._sf_sec_header.setVisible(_show_sec)
         self._sf_sec_spacing.setVisible(_show_sec)
         self._sf_sec_card.setVisible(_show_sec)
@@ -4002,7 +4146,7 @@ class MainWindow(FramelessMainWindow):
             return
         settings = self._mgr.get_settings()
         if getattr(settings, "terminal_client", "ssh") == "xterm":
-            self._open_terminal_panel(conn_id)
+            self._open_integrated_terminal(conn_id)
         else:
             self._on_ssh_terminal(conn_id)
 
@@ -4084,6 +4228,15 @@ class MainWindow(FramelessMainWindow):
         except RuntimeError:
             return default
 
+    def _safe_plain_text(self, attr_name: str) -> str:
+        widget = getattr(self, attr_name, None)
+        if widget is None:
+            return ""
+        try:
+            return widget.toPlainText().strip()
+        except RuntimeError:
+            return ""
+
     def _safe_spin_value(self, attr_name: str, default: int = 22) -> int:
         widget = getattr(self, attr_name, None)
         if widget is None:
@@ -4128,8 +4281,161 @@ class MainWindow(FramelessMainWindow):
             "cli_enabled": self._safe_bool_checked("_ef_cli_cb", False),
             "cli_key": self._safe_lineedit_text("_ef_cli_key"),
             "groups": self._safe_lineedit_text("_ef_groups"),
+            "notes": self._safe_plain_text("_ef_notes"),
             "is_template": self._safe_bool_checked("_ef_template_cb", False),
         }
+
+    # ── encrypted backup ──────────────────────────────────────────────────────
+
+    def _export_backup(self):
+        """Settings → Backup → Export: every connection and snippet, encrypted."""
+        from PyQt6.QtWidgets import QFileDialog
+        from src.backup import (
+            FILE_SUFFIX, MIN_PASSWORD, default_file_name, encrypt_backup, payload_for, write_backup,
+        )
+        from src.ui.dialogs.backup_dialogs import BackupPasswordDialog
+        title = tr("backup.export.title")
+        dlg = BackupPasswordDialog(self, title, tr("backup.export.lead", min=MIN_PASSWORD),
+                                   confirm=True, min_length=MIN_PASSWORD)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        docs = os.path.join(os.path.expanduser("~"), "Documents")
+        start = os.path.join(docs if os.path.isdir(docs) else os.path.expanduser("~"),
+                             default_file_name())
+        path, _ = QFileDialog.getSaveFileName(self, title, start, tr("backup.file_filter"))
+        if not path:
+            return
+        if not path.lower().endswith(FILE_SUFFIX):
+            path += FILE_SUFFIX
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            payload = payload_for(self._mgr)
+            write_backup(path, encrypt_backup(payload, dlg.password()))
+        except OSError as e:
+            QApplication.restoreOverrideCursor()
+            self._err_popup(title, tr("backup.error.write", err=str(e)))
+            return
+        QApplication.restoreOverrideCursor()
+        self._set_status(tr("status.backup_exported"))
+        StyledMessageBox.information(self, title, tr(
+            "backup.exported", n=len(payload["connections"]), m=len(payload["snippets"]),
+            path=path))
+
+    def _import_backup(self):
+        """Settings → Backup → Import: pick the connections of a backup to add."""
+        from PyQt6.QtWidgets import QFileDialog
+        from src.backup import (
+            BackupFormatError, BackupPasswordError, backup_sites, connections_in,
+            decrypt_backup, import_backup, read_backup,
+        )
+        from src.ui.dialogs.backup_dialogs import BackupPasswordDialog
+        from src.ui.dialogs.filezilla_import_dialog import BackupImportDialog
+        title = tr("backup.import.title")
+        docs = os.path.join(os.path.expanduser("~"), "Documents")
+        path, _ = QFileDialog.getOpenFileName(self, title, docs if os.path.isdir(docs) else "",
+                                              tr("backup.file_filter"))
+        if not path:
+            return
+        try:
+            blob = read_backup(path)
+        except BackupFormatError:
+            self._err_popup(title, tr("backup.error.format"))
+            return
+        except OSError as e:
+            self._err_popup(title, tr("backup.error.read", err=str(e)))
+            return
+        while True:
+            dlg = BackupPasswordDialog(self, tr("backup.import.password_title"),
+                                       tr("backup.import.password_lead",
+                                          file=os.path.basename(path)), confirm=False)
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                payload = decrypt_backup(blob, dlg.password())
+                break
+            except BackupPasswordError:
+                QApplication.restoreOverrideCursor()
+                self._err_popup(title, tr("backup.error.password"))
+            except BackupFormatError:
+                QApplication.restoreOverrideCursor()
+                self._err_popup(title, tr("backup.error.format"))
+                return
+        QApplication.restoreOverrideCursor()
+        rows = backup_sites(connections_in(payload))
+        pick = BackupImportDialog(self._mgr.get_all(include_templates=True), rows, path, self)
+        if pick.exec() != QDialog.DialogCode.Accepted:
+            return
+        chosen = {site.conn.id for site in pick.selected()}
+        added, snippets = import_backup(self._mgr, payload, chosen, self._drives_in_use())
+        self._refresh_list()
+        self._set_status(tr("backup.imported", n=added, m=snippets))
+        StyledMessageBox.information(self, title, tr("backup.imported", n=added, m=snippets))
+
+    def _ef_setup_key(self):
+        """Edit form: create an SSH key, put it on the server, switch to it."""
+        conn = getattr(self, "_ef_conn", None)
+        conn = self._mgr.get_by_id(conn.id) if conn else None
+        if conn is None or conn.is_ftp:
+            return
+        if self._form_is_dirty():
+            self._err_popup(tr("keysetup.title"), tr("keysetup.save_first"))
+            return
+        if not StyledMessageBox.question(
+                self, tr("keysetup.title"), tr("keysetup.confirm", name=conn.name),
+                yes_text=tr("keysetup.start"), no_text=tr("dialog.cancel")):
+            return
+        auth = self._prepare_auth(conn)
+        if auth is None:
+            return
+        from src.key_setup import setup_key
+        from src.ui.worker import CallWorker
+        btn = self._ef_keysetup_btn
+        if btn is not None:
+            btn.setEnabled(False)
+        self._set_status(tr("keysetup.running", name=conn.name))
+        worker = CallWorker(lambda: setup_key(auth, self._terminal_tofu_callback), self)
+        worker.done.connect(lambda path, error, cid=conn.id: self._on_key_setup_done(cid, path, error))
+        worker.finished.connect(worker.deleteLater)
+        self._keysetup_worker = worker
+        worker.start()
+
+    def _on_key_setup_done(self, conn_id: str, path, error) -> None:
+        self._keysetup_worker = None
+        btn = getattr(self, "_ef_keysetup_btn", None)
+        try:
+            if btn is not None:
+                btn.setEnabled(True)
+        except RuntimeError:
+            pass
+        conn = self._mgr.get_by_id(conn_id)
+        if error is not None or conn is None:
+            from src.key_setup import KeyLoginFailed
+            from src.sftp_client import AuthenticationFailed, HostKeyChanged, HostKeyRejected
+            if isinstance(error, KeyLoginFailed):
+                text = tr("keysetup.error.windows" if error.windows else "keysetup.error.refused")
+            elif isinstance(error, AuthenticationFailed):
+                text = tr("keysetup.error.login")
+            elif isinstance(error, HostKeyChanged):
+                text = tr("fb.hostkey.changed", host=error.host, fingerprint=error.fingerprint,
+                          path=error.known_hosts)
+            elif isinstance(error, HostKeyRejected):
+                text = tr("fb.hostkey.rejected", host=error.host, fingerprint=error.fingerprint)
+            else:
+                text = tr("keysetup.error.other", err=str(error) or type(error).__name__)
+            self._set_status(tr("keysetup.failed"))
+            self._err_popup(tr("keysetup.title"), text)
+            return
+        conn.auth_method, conn.key_path = "key", path
+        self._mgr.update(conn)
+        self._refresh_list()
+        self._set_status(tr("keysetup.done_status", name=conn.name))
+        if self._panel_mode == _PANEL_EDIT and getattr(self, "_ef_conn", None) is not None \
+                and self._ef_conn.id == conn_id and not self._form_is_dirty():
+            self._ef_initial_snapshot = None
+            self._open_edit_panel(conn_id)
+        StyledMessageBox.information(self, tr("keysetup.title"),
+                                     tr("keysetup.done", name=conn.name, path=path))
 
     def _form_is_dirty(self) -> bool:
         if self._panel_mode not in (_PANEL_EDIT, _PANEL_ADD):
@@ -4162,6 +4468,8 @@ class MainWindow(FramelessMainWindow):
             "term_putty": self._safe_bool_checked("_sf_term_putty", False),
             "term_xterm": self._safe_bool_checked("_sf_term_xterm", True),
             "putty_path": self._safe_lineedit_text("_sf_putty_path"),
+            "font_size": self._safe_spin_value("_sf_font_size", 13),
+            "term_display": self._safe_current_data("_sf_term_display", "panel"),
             "security_level": self._safe_current_data("_sf_security_level", 0),
             "debug": self._safe_bool_checked("_sf_debug", False),
         }
@@ -4422,6 +4730,7 @@ class MainWindow(FramelessMainWindow):
             auth_method=self._safe_current_data("_ef_auth", "password"),
             password=self._safe_lineedit_raw("_ef_pw"),
             groups=self._safe_lineedit_text("_ef_groups"),
+            notes=self._safe_plain_text("_ef_notes"),
             is_template=is_template and not make_copy,
             **fields,
         )
@@ -4503,6 +4812,7 @@ class MainWindow(FramelessMainWindow):
             auth_method=self._safe_current_data("_ef_auth", "password"),
             password="" if is_tpl else self._safe_lineedit_raw("_ef_pw"),
             groups=self._safe_lineedit_text("_ef_groups"),
+            notes=self._safe_plain_text("_ef_notes"),
             is_template=is_tpl,
             **fields,
         )
@@ -4563,6 +4873,8 @@ class MainWindow(FramelessMainWindow):
             allow_shared_drive_letters=self._sf_shared_letters.isChecked(),
             auto_pick_free_drive_letter=(self._sf_shared_letters.isChecked()
                                          and self._sf_auto_pick_letter.isChecked()),
+            terminal_display=self._sf_term_display.currentData() or "panel",
+            terminal_font_size=self._sf_font_size.value(),
         )
         self._mgr.save_settings(new_settings)
         # "Start with Windows" was only stored before and never reached the
@@ -4799,8 +5111,9 @@ class MainWindow(FramelessMainWindow):
     def _on_add(self):
         self._open_add_panel()
 
-    def _import_from_filezilla(self):
-        """Add the sites the user picks from FileZilla's Site Manager as connections.
+    def _import_from_filezilla(self, dialog_cls=None):
+        """Add the sites the user picks from FileZilla's Site Manager (or, with
+        *dialog_cls*, the OpenSSH configuration or PuTTY) as connections.
 
         Names stay unique, and every SFTP site gets a drive letter that is free
         on the system and not yet given to another host (if there is one).
@@ -4809,7 +5122,7 @@ class MainWindow(FramelessMainWindow):
         from src.filezilla_import import import_name, to_connection, unique_name
         from src.ui.dialogs.filezilla_import_dialog import FileZillaImportDialog
 
-        dlg = FileZillaImportDialog(self._mgr.get_connections(), self)
+        dlg = (dialog_cls or FileZillaImportDialog)(self._mgr.get_connections(), self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         sites = dlg.selected()
@@ -5237,9 +5550,28 @@ class MainWindow(FramelessMainWindow):
             return
         settings = self._mgr.get_settings()
         if getattr(settings, "terminal_client", "ssh") == "xterm":
-            self._open_terminal_panel(conn_id)
+            self._open_integrated_terminal(conn_id)
         else:
             self._on_ssh_terminal(conn_id)
+
+    def _terminal_location(self, conn_id: str) -> str:
+        """
+        Where the integrated terminal of conn_id opens: where its sessions
+        are, else as the setting says. Changing the setting leaves open
+        sessions where they are.
+        """
+        if conn_id in self._terminal_windows:
+            return "window"
+        if self._terminal_conn_tabs.get(conn_id):
+            return "panel"
+        display = getattr(self._mgr.get_settings(), "terminal_display", "panel")
+        return "window" if display == "window" else "panel"
+
+    def _open_integrated_terminal(self, conn_id: str, initial_input: str | None = None):
+        if self._terminal_location(conn_id) == "window":
+            self._open_terminal_window(conn_id, initial_input)
+        else:
+            self._open_terminal_panel(conn_id, initial_input=initial_input)
 
     @pyqtSlot(str)
     def _on_ssh_terminal(self, conn_id: str):
@@ -5414,8 +5746,35 @@ class MainWindow(FramelessMainWindow):
             self._file_browser.shutdown()
             self._file_browser = None
 
+    def _show_main_window(self) -> None:
+        if self.isMinimized() or not self.isVisible():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _open_terminal_from_tray(self, conn_id: str) -> None:
+        """Tray menu: the terminal of the host, as its SSH button opens it."""
+        xterm = getattr(self._mgr.get_settings(), "terminal_client", "ssh") == "xterm"
+        if xterm and self._terminal_location(conn_id) == "panel":
+            # The side panel is on the connections page of this window.
+            self._show_main_window()
+            if self._panel_mode == _PANEL_FILES:
+                self._leave_file_browser_page()
+            elif self._main_stack.currentIndex() != 0:
+                self._nav_home()
+                if self._main_stack.currentIndex() != 0:   # an unsaved form kept the user
+                    return
+        self._on_ssh_requested(conn_id)
+
+    def _open_file_browser_from_tray(self, conn_id: str) -> None:
+        self._show_main_window()
+        self._open_sftp_browser(conn_id, mounted_only=False)
+
     def _open_terminal_at(self, conn_id: str, initial_input: str) -> None:
         """Integrated terminal for conn_id, started in a folder (file browser)."""
+        if self._terminal_location(conn_id) == "window":
+            self._open_terminal_window(conn_id, initial_input)
+            return
         if self.isMinimized() or not self.isVisible():
             self.showNormal()
         self.raise_()
@@ -5594,6 +5953,11 @@ class MainWindow(FramelessMainWindow):
         self.set_app_theme(theme)          # update custom titlebar palette
         self._apply_titlebar_color(theme)  # kept for any residual DWM calls
         self._update_header_btn_icons(theme)
+        self._card_drag.set_accent(current_accent())
+        for panel in list(self._terminal_panels.values()):
+            panel.set_font_size(getattr(s, "terminal_font_size", 13))
+        for window in list(self._terminal_windows.values()):
+            window.set_app_theme(theme)
         self._mount_all_btn.setIcon(svg_icon("cloud", current_accent(), 16))
         self._update_filter_ui()
         # Connection cards paint their icons in the theme/accent they were
@@ -5781,6 +6145,8 @@ class MainWindow(FramelessMainWindow):
         self._close_file_browser()
         if unmount:
             self._shutdown_disconnect_all()
+        for window in list(self._terminal_windows.values()):
+            window.force_close()
         if self._bridge_server:
             try:
                 self._bridge_server.stop()
@@ -6230,6 +6596,9 @@ class MainWindow(FramelessMainWindow):
             return
         if self._reject_ftp_action(conn, "ftp.ssh_unsupported"):
             return
+        if conn_id in self._terminal_windows:   # its sessions are in a window
+            self._open_terminal_window(conn_id, initial_input)
+            return
 
         # If already showing terminal for same conn → just bring to front
         if self._panel_mode == _PANEL_TERMINAL and self._panel_conn_id == conn_id:
@@ -6286,7 +6655,8 @@ class MainWindow(FramelessMainWindow):
         else:
             self._terminal_stack.setCurrentWidget(self._terminal_blank)
 
-    def _create_terminal_session(self, conn_id: str, initial_input: str | None = None) -> bool:
+    def _create_terminal_session(self, conn_id: str, initial_input: str | None = None,
+                                 target: str = "panel") -> bool:
         """
         Start a new SSH session for conn_id in the background and add its tab
         once connected. The actual SSH handshake (bridge_server.create_session_token)
@@ -6314,8 +6684,96 @@ class MainWindow(FramelessMainWindow):
         self._terminal_session_counter[conn_id] = idx
         session_key = f"{conn_id}#{idx}"
 
+        self._terminal_targets[session_key] = target
         self._start_terminal_connect(session_key, conn_auth, initial_input)
         return True
+
+    # ── terminal in a window of its own ───────────────────────────────────────
+
+    def _open_terminal_window(self, conn_id: str, initial_input: str | None = None):
+        """The window of conn_id to the front; its first session, or a new one
+        that starts in a folder (initial_input, "Terminal here")."""
+        conn = self._mgr.get_by_id(conn_id)
+        if not conn or self._reject_ftp_action(conn, "ftp.ssh_unsupported"):
+            return
+        window = self._terminal_windows.get(conn_id)
+        if window is not None:
+            self._raise_window(window)
+            if not initial_input:
+                return
+        self._create_terminal_session(conn_id, initial_input=initial_input, target="window")
+
+    @staticmethod
+    def _raise_window(window) -> None:
+        if window.isMinimized():
+            window.showNormal()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+
+    def _new_terminal_window(self, conn_id: str):
+        from src.terminal.terminal_window import TerminalWindow
+        conn = self._mgr.get_by_id(conn_id)
+        name = conn.name if conn else conn_id
+        window = TerminalWindow(conn_id, tr("terminal.window.title", name=name),
+                                self._mgr.get_settings().theme or "dark")
+        window.new_session_requested.connect(
+            lambda cid: self._create_terminal_session(cid, target="window"))
+        window.end_session_requested.connect(self._end_terminal_session)
+        window.tab_requested.connect(self._switch_terminal_tab)
+        window.close_requested.connect(self._on_terminal_window_close)
+        window.snippets_requested.connect(self._show_snippets_menu)
+        self._terminal_windows[conn_id] = window
+        return window
+
+    # ── command snippets ──────────────────────────────────────────────────────
+
+    def _show_snippets_menu(self, conn_id: str, button) -> None:
+        """The snippets for this host under *button*; a click types one into
+        the active session."""
+        from PyQt6.QtCore import QPoint
+        from src.snippets import display_name, snippets_for
+        menu = QMenu(button)
+        shown = snippets_for(self._mgr.get_snippets(), conn_id)
+        for snippet in shown:
+            act = menu.addAction(display_name(snippet).replace("&", "&&"))
+            act.setToolTip(snippet["command"])
+            act.triggered.connect(lambda _checked=False, s=snippet: self._insert_snippet(conn_id, s))
+        if not shown:
+            empty = menu.addAction(tr("snippets.none"))
+            empty.setEnabled(False)
+        menu.setToolTipsVisible(True)
+        menu.addSeparator()
+        manage = menu.addAction(tr("snippets.manage"))
+        manage.triggered.connect(lambda: self._manage_snippets(conn_id, button.window()))
+        menu.exec(button.mapToGlobal(button.rect().topLeft()) - QPoint(0, menu.sizeHint().height()))
+
+    def _insert_snippet(self, conn_id: str, snippet: dict) -> None:
+        panel = self._terminal_panels.get(self._terminal_active_tab.get(conn_id))
+        if panel is not None:
+            panel.insert_text(snippet["command"], bool(snippet.get("enter")))
+
+    def _manage_snippets(self, conn_id: str, parent=None) -> None:
+        from src.ui.dialogs.snippets_dialog import SnippetsDialog
+        conn = self._mgr.get_by_id(conn_id)
+        dlg = SnippetsDialog(self._mgr.get_snippets(), conn_id, conn.name if conn else "",
+                             parent or self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._mgr.save_snippets(dlg.result_snippets())
+
+    def _on_terminal_window_close(self, conn_id: str):
+        """The user closes a terminal window: it ends the sessions in it."""
+        window = self._terminal_windows.get(conn_id)
+        if window is None:
+            return
+        count = len(self._terminal_conn_tabs.get(conn_id, []))
+        if count > 1 and not StyledMessageBox.question(
+                window, tr("terminal.window.close_title"),
+                tr("terminal.window.close_confirm", n=count),
+                yes_text=tr("terminal.window.close_yes"), no_text=tr("dialog.cancel"),
+                destructive=True):
+            return
+        self._teardown_all_terminal_sessions(conn_id)
 
     def _start_terminal_connect(self, session_key: str, conn_auth,
                                 initial_input: str | None = None) -> None:
@@ -6323,6 +6781,7 @@ class MainWindow(FramelessMainWindow):
         self._terminal_connecting.add(conn_id)
         self._set_status(tr("terminal.connecting"))
         self._terminal_pending_conn[session_key] = conn_auth
+        self._terminal_targets.setdefault(session_key, "panel")
         worker = TerminalConnectWorker(self._bridge_server, session_key, conn_auth, initial_input)
         worker.finished.connect(self._on_terminal_connected)
         self._terminal_connect_workers[session_key] = worker
@@ -6338,6 +6797,7 @@ class MainWindow(FramelessMainWindow):
             worker.deleteLater()
         conn_auth = self._terminal_pending_conn.pop(session_key, None)
         replaces = self._terminal_replaces.pop(session_key, None)
+        target = self._terminal_targets.pop(session_key, "panel")
 
         if token is None:
             reason = self._bridge_server.take_connect_error(session_key) if self._bridge_server else ""
@@ -6345,11 +6805,19 @@ class MainWindow(FramelessMainWindow):
             return
 
         theme = self._mgr.get_settings().theme or "dark"
+        window = None
+        if target == "window":
+            window = self._terminal_windows.get(conn_id) or self._new_terminal_window(conn_id)
         from src.terminal.terminal_panel import TerminalPanel
-        panel = TerminalPanel(self._bridge_server, session_key, conn_auth, theme, self)
+        panel = TerminalPanel(self._bridge_server, session_key, conn_auth, theme, window or self,
+                              font_size=getattr(self._mgr.get_settings(), "terminal_font_size", 13))
         panel.reconnect_requested.connect(lambda sk: self._on_terminal_reconnect(sk))
+        panel.font_size_changed.connect(self._on_terminal_font_size)
         self._terminal_panels[session_key] = panel
-        self._terminal_stack.addWidget(panel)
+        if window is not None:
+            window.add_panel(panel)
+        else:
+            self._terminal_stack.addWidget(panel)
         panel.load_session(token)
 
         tabs = self._terminal_conn_tabs.setdefault(conn_id, [])
@@ -6360,14 +6828,47 @@ class MainWindow(FramelessMainWindow):
             tabs.append(session_key)
         self._terminal_active_tab[conn_id] = session_key
 
-        # Only on screen when this host is the one shown: a session that
-        # comes up while another host is open must not take its place.
-        if self._panel_mode == _PANEL_TERMINAL and self._panel_conn_id == conn_id:
+        if window is not None:
+            # The window belongs to this host alone: the new session is its
+            # active tab.
+            self._rebuild_tab_bar(conn_id)
+            self._switch_terminal_tab(conn_id, session_key)
+        elif self._panel_mode == _PANEL_TERMINAL and self._panel_conn_id == conn_id:
+            # Only on screen when this host is the one shown: a session that
+            # comes up while another host is open must not take its place.
             self._show_terminal_of(conn_id)
         self._update_card_terminal_indicator(conn_id)
+        if window is not None:
+            self._raise_window(window)
+
+    def _on_terminal_font_size(self, size: int):
+        """Ctrl +/-/0 in one terminal: every terminal, and the stored setting."""
+        from src.auth_manager import clamp_font_size
+        size = clamp_font_size(size)
+        settings = self._mgr.get_settings()
+        if getattr(settings, "terminal_font_size", 13) != size:
+            settings.terminal_font_size = size
+            self._mgr.save_settings(settings)
+        for panel in list(self._terminal_panels.values()):
+            panel.set_font_size(size)
+        # An open settings page shows the new size without counting as edited.
+        stepper = getattr(self, "_sf_font_size", None)
+        if self._panel_mode == _PANEL_SETTINGS and stepper is not None:
+            try:
+                clean = not self._settings_form_is_dirty()
+                stepper.setValue(size)
+                if clean:
+                    self._settings_initial_snapshot = self._snapshot_settings_form()
+            except RuntimeError:
+                pass                             # the page was closed meanwhile
 
     def _rebuild_tab_bar(self, conn_id: str):
         """Rebuild the tab bar for the given conn_id."""
+        window = self._terminal_windows.get(conn_id)
+        if window is not None:
+            window.set_tabs(self._terminal_conn_tabs.get(conn_id, []),
+                            self._terminal_active_tab.get(conn_id))
+            return
         layout = self._terminal_tab_bar_layout
         # Remove all tab buttons (keep the trailing stretch)
         while layout.count() > 1:
@@ -6396,6 +6897,12 @@ class MainWindow(FramelessMainWindow):
         """Activate the tab for session_key."""
         self._terminal_active_tab[conn_id] = session_key
         panel = self._terminal_panels.get(session_key)
+        window = self._terminal_windows.get(conn_id)
+        if window is not None:
+            if panel:
+                window.show_panel(panel)
+            window.set_tabs(self._terminal_conn_tabs.get(conn_id, []), session_key)
+            return
         if panel:
             self._terminal_stack.setCurrentWidget(panel)
 
@@ -6419,7 +6926,9 @@ class MainWindow(FramelessMainWindow):
         panel = self._terminal_panels.pop(session_key, None)
         if panel is not None:
             panel.close_session()
-            self._terminal_stack.removeWidget(panel)
+            window = self._terminal_windows.get(session_key.rsplit("#", 1)[0])
+            if window is None or not window.remove_panel(panel):
+                self._terminal_stack.removeWidget(panel)
             panel.setParent(None)
             panel.deleteLater()
         elif self._bridge_server:
@@ -6433,6 +6942,10 @@ class MainWindow(FramelessMainWindow):
         self._terminal_active_tab.pop(conn_id, None)
         # _terminal_session_counter keeps counting: a session key is never
         # used twice, so nothing left of an old session can meet a new one.
+        window = self._terminal_windows.pop(conn_id, None)
+        if window is not None:
+            window.force_close()
+            window.deleteLater()
         self._update_card_terminal_indicator(conn_id)
 
     def _on_new_terminal_session(self):
@@ -6449,7 +6962,12 @@ class MainWindow(FramelessMainWindow):
         """'Session beenden' button: terminate active tab; if last → close terminal panel."""
         if self._panel_mode != _PANEL_TERMINAL or not self._panel_conn_id:
             return
-        conn_id = self._panel_conn_id
+        self._end_terminal_session(self._panel_conn_id)
+
+    def _end_terminal_session(self, conn_id: str):
+        """End the active session of conn_id (panel or window); the last one
+        closes the panel or the window."""
+        in_window = conn_id in self._terminal_windows
         active_key = self._terminal_active_tab.get(conn_id)
         if not active_key:
             return
@@ -6460,9 +6978,10 @@ class MainWindow(FramelessMainWindow):
         self._terminal_conn_tabs[conn_id] = tabs
 
         if not tabs:
-            # No more sessions → close terminal panel
+            # No more sessions → close terminal panel (or the window)
             self._teardown_all_terminal_sessions(conn_id)
-            self._close_right_panel_force()
+            if not in_window:
+                self._close_right_panel_force()
         else:
             # Switch to last remaining tab
             self._terminal_active_tab[conn_id] = tabs[-1]
@@ -6495,6 +7014,7 @@ class MainWindow(FramelessMainWindow):
         new_key = f"{conn_id}#{idx}"
 
         self._terminal_replaces[new_key] = session_key
+        self._terminal_targets[new_key] = "window" if conn_id in self._terminal_windows else "panel"
         self._start_terminal_connect(new_key, conn_auth)
 
     def _update_card_terminal_indicator(self, conn_id: str):

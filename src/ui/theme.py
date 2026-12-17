@@ -259,6 +259,20 @@ def build_stylesheet(theme: str = "dark", accent: str = DEFAULT_ACCENT, text_col
         sheet += _ON_ACCENT_RULE % chosen
     elif accent_text_color(accent) != "#ffffff":
         sheet += _ON_ACCENT_RULE % accent_text_color(accent)
+    # Multi-line fields in the form (notes) look like the single-line ones;
+    # lists and text boxes of dialogs (snippets, backup) use the theme colours.
+    colors = THEME_COLORS[theme]
+    frame = "rgba(0, 0, 0, 0.18)" if is_light(theme) else "rgba(255, 255, 255, 0.12)"
+    sheet += (
+        "\nQFrame#rpInfoField QPlainTextEdit { background: transparent; border: none;"
+        f" padding: 0; font-size: 14px; color: {colors['text']}; }}\n"
+        "QListWidget#dialogList, QPlainTextEdit#dialogText {"
+        f" background: {colors['surface']}; color: {colors['text']};"
+        f" border: 1px solid {frame}; border-radius: 8px; padding: 6px; font-size: 13px; }}\n"
+        f"QListWidget#dialogList::item {{ padding: 5px 6px; border-radius: 5px; }}\n"
+        f"QListWidget#dialogList::item:selected {{ background: {accent}; color: #ffffff; }}\n"
+        f"QPlainTextEdit#dialogText {{ font-family: 'Cascadia Code', 'Consolas', monospace; }}\n"
+    )
     return (
         sheet.replace("__CHECKMARK_URL__", _CHECKMARK_URL)
         .replace("__CHEVRON_URL__", _CHEVRON_URL)

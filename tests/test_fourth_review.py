@@ -710,6 +710,7 @@ class _Tabs:
         self._terminal_active_tab = {"c": "c#1"}
         self._terminal_session_counter = {"c": 2}
         self._terminal_connecting, self._terminal_replaces = set(), {}
+        self._terminal_windows, self._terminal_targets = {}, {}
         self._bridge_server = object()
         self._mgr = SimpleNamespace(get_by_id=lambda i: object())
         self._prepare_auth = lambda conn: login
@@ -734,6 +735,9 @@ class _Tabs:
     def _update_card_terminal_indicator(self, conn_id):
         pass
 
+    def _on_terminal_font_size(self, size):
+        pass
+
 
 def test_cancelled_reconnect_keeps_the_tab():
     tabs = _Tabs(login=None)
@@ -744,8 +748,9 @@ def test_cancelled_reconnect_keeps_the_tab():
 
 def test_new_session_takes_over_the_tab_when_it_is_connected(qapp, monkeypatch):
     class Panel:
-        def __init__(self, *args):
+        def __init__(self, *args, **kwargs):
             self.reconnect_requested = SimpleNamespace(connect=lambda slot: None)
+            self.font_size_changed = SimpleNamespace(connect=lambda slot: None)
 
         def load_session(self, token):
             pass

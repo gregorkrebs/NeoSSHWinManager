@@ -113,7 +113,12 @@ def test_known_rsa_key_prefers_all_rsa_signature_algorithms(home):
     try:
         transport = verifier.transport_factory(a)
         order = transport.get_security_options().key_types
-        assert set(order[:3]) == {"rsa-sha2-512", "rsa-sha2-256", "ssh-rsa"}
+        # Every RSA algorithm paramiko offers comes first. Since paramiko 5
+        # that is rsa-sha2-512 and rsa-sha2-256: SHA-1 "ssh-rsa" is gone.
+        offered = [k for k in ("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa")
+                   if k in paramiko.Transport._preferred_keys]
+        assert {"rsa-sha2-512", "rsa-sha2-256"} <= set(offered)
+        assert set(order[:len(offered)]) == set(offered)
         transport.close()
     finally:
         a.close()

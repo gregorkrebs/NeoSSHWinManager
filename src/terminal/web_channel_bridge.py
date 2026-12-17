@@ -30,11 +30,14 @@ class TerminalWebBridge(QObject):
 
     xterm.js calls bridge.resize(cols, rows) when the terminal dimensions
     change, bridge.reconnect() when the user presses "Reconnect",
-    bridge.openUrl(uri) when an address in the output is clicked and
-    bridge.openLink(uri) for a hyperlink (OSC 8).
+    bridge.openUrl(uri) when an address in the output is clicked,
+    bridge.openLink(uri) for a hyperlink (OSC 8), copyText() and
+    clipboardText() for copy and paste (the page has no clipboard rights of
+    its own) and fontSizeChanged() after Ctrl +/-/0 or Ctrl+wheel.
     """
 
     reconnect_requested = pyqtSignal()
+    font_size_changed = pyqtSignal(int)
 
     def __init__(self, bridge_server, conn_id: str, parent=None):
         super().__init__(parent)
@@ -73,6 +76,22 @@ class TerminalWebBridge(QObject):
                 tr("terminal.open_link.body").format(url=shown_address(url)),
                 yes_text=tr("terminal.open_link.open"), no_text=tr("dialog.cancel")):
             QDesktopServices.openUrl(url)
+
+    @pyqtSlot(str)
+    def copyText(self, text: str):
+        if text:
+            from PyQt6.QtGui import QGuiApplication
+            QGuiApplication.clipboard().setText(text)
+
+    @pyqtSlot(result=str)
+    def clipboardText(self) -> str:
+        from PyQt6.QtGui import QGuiApplication
+        return QGuiApplication.clipboard().text() or ""
+
+    @pyqtSlot(int)
+    def fontSizeChanged(self, size: int):
+        from src.auth_manager import clamp_font_size
+        self.font_size_changed.emit(clamp_font_size(size))
 
     @pyqtSlot()
     def reconnect(self):

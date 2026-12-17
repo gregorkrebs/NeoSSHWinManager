@@ -1107,6 +1107,10 @@ class UserConnectionManager:
             ftp_verify_cert = bool(row["ftp_verify_cert"])
         except (KeyError, IndexError):
             ftp_verify_cert = True
+        try:
+            notes = self._decrypt_pw(row["notes_enc"] or "", row["notes_iv"] or "")
+        except (KeyError, IndexError):
+            notes = ""
 
         return Connection(
             id=row["id"],
@@ -1124,6 +1128,7 @@ class UserConnectionManager:
             ftp_implicit_tls=ftp_implicit_tls,
             ftp_passive=ftp_passive,
             ftp_verify_cert=ftp_verify_cert,
+            notes=notes,
             cli_access_enabled=bool(row["cli_access_enabled"]),
             cli_access_key=cli_key,
             groups=groups,
@@ -1206,6 +1211,7 @@ class UserConnectionManager:
         host_enc, host_iv = self._encrypt_pw(c.host)
         user_enc, user_iv = self._encrypt_pw(c.user)
         path_enc, path_iv = self._encrypt_pw(c.remote_path or "/")
+        notes_enc, notes_iv = self._encrypt_pw(c.notes or "")
         with get_connection() as conn:
             max_order = conn.execute(
                 "SELECT COALESCE(MAX(sort_order), 0) FROM connections WHERE user_id = ?",
@@ -1220,8 +1226,8 @@ class UserConnectionManager:
                     sort_order, cli_access_enabled, cli_access_key, cli_access_key_iv, cli_access_key_hash,
                     name_enc, name_iv, host_enc, host_iv,
                     ssh_user_enc, ssh_user_iv, remote_path_enc, remote_path_iv,
-                    groups, is_template, template_id)
-                   VALUES (?, ?, '', '', '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    groups, is_template, template_id, notes_enc, notes_iv)
+                   VALUES (?, ?, '', '', '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     c.id, self._user.id, c.port, c.auth_method,
                     pw_enc, pw_iv, c.key_path, c.putty_key_path, c.drive_letter,
@@ -1230,7 +1236,7 @@ class UserConnectionManager:
                     c.sort_order, int(c.cli_access_enabled), cli_key_enc, cli_key_iv, cli_key_hash,
                     name_enc, name_iv, host_enc, host_iv,
                     user_enc, user_iv, path_enc, path_iv,
-                    c.groups, int(c.is_template), c.template_id,
+                    c.groups, int(c.is_template), c.template_id, notes_enc, notes_iv,
                 )
             )
         return c
@@ -1245,6 +1251,7 @@ class UserConnectionManager:
         host_enc, host_iv = self._encrypt_pw(c.host)
         user_enc, user_iv = self._encrypt_pw(c.user)
         path_enc, path_iv = self._encrypt_pw(c.remote_path or "/")
+        notes_enc, notes_iv = self._encrypt_pw(c.notes or "")
         with get_connection() as conn:
             result = conn.execute(
                 """UPDATE connections SET
@@ -1254,7 +1261,7 @@ class UserConnectionManager:
                    cli_access_enabled=?, cli_access_key=?, cli_access_key_iv=?, cli_access_key_hash=?,
                    name_enc=?, name_iv=?, host_enc=?, host_iv=?,
                    ssh_user_enc=?, ssh_user_iv=?, remote_path_enc=?, remote_path_iv=?,
-                   groups=?, is_template=?, template_id=?
+                   groups=?, is_template=?, template_id=?, notes_enc=?, notes_iv=?
                    WHERE id=? AND user_id=?""",
                 (c.port, c.auth_method, pw_enc, pw_iv,
                  c.key_path, c.putty_key_path, c.drive_letter,
@@ -1263,10 +1270,18 @@ class UserConnectionManager:
                  int(c.cli_access_enabled), cli_key_enc, cli_key_iv, cli_key_hash,
                  name_enc, name_iv, host_enc, host_iv,
                  user_enc, user_iv, path_enc, path_iv,
-                 c.groups, int(c.is_template), c.template_id,
+                 c.groups, int(c.is_template), c.template_id, notes_enc, notes_iv,
                  c.id, self._user.id)
             )
         return result.rowcount > 0
+
+    def set_order(self, conn_ids: list[str]) -> None:
+        """Store the order of the list: conn_ids from top to bottom."""
+        with get_connection() as conn:
+            conn.executemany(
+                "UPDATE connections SET sort_order=? WHERE id=? AND user_id=?",
+                [(i + 1, cid, self._user.id) for i, cid in enumerate(conn_ids)],
+            )
 
     def delete(self, conn_id: str) -> bool:
         with get_connection() as conn:
@@ -1400,6 +1415,8 @@ class UserConnectionManager:
             allow_shared_drive_letters=bool(row["allow_shared_drive_letters"]) if "allow_shared_drive_letters" in row.keys() else False,
             auto_pick_free_drive_letter=bool(row["auto_pick_free_drive_letter"]) if "auto_pick_free_drive_letter" in row.keys() else False,
             background_network=bool(row["background_network"]) if "background_network" in row.keys() else True,
+            terminal_display=_terminal_display(row["terminal_display"] if "terminal_display" in row.keys() else ""),
+            terminal_font_size=clamp_font_size(row["terminal_font_size"] if "terminal_font_size" in row.keys() else None),
         )
 
     def save_settings(self, s: AppSettings) -> None:
@@ -1418,8 +1435,8 @@ class UserConnectionManager:
                     auto_remount_on_lost, telemetry_enabled, telemetry_prompt_shown,
                     sshfs_disable_cache, sshfs_ignore_config, accent_color, accent_text_color,
                     allow_shared_drive_letters, auto_pick_free_drive_letter,
-                    background_network, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+                    background_network, terminal_display, terminal_font_size, updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
                    ON CONFLICT(user_id) DO UPDATE SET
                      start_with_windows=excluded.start_with_windows,
                      minimize_to_tray=excluded.minimize_to_tray,
@@ -1446,6 +1463,8 @@ class UserConnectionManager:
                      allow_shared_drive_letters=excluded.allow_shared_drive_letters,
                      auto_pick_free_drive_letter=excluded.auto_pick_free_drive_letter,
                      background_network=excluded.background_network,
+                     terminal_display=excluded.terminal_display,
+                     terminal_font_size=excluded.terminal_font_size,
                      updated_at=excluded.updated_at""",
                 (self._user.id,
                  int(s.start_with_windows), int(s.minimize_to_tray),
@@ -1464,7 +1483,9 @@ class UserConnectionManager:
                  getattr(s, "accent_text_color", "") or "",
                  int(bool(getattr(s, "allow_shared_drive_letters", False))),
                  int(bool(getattr(s, "auto_pick_free_drive_letter", False))),
-                 int(bool(getattr(s, "background_network", True))))
+                 int(bool(getattr(s, "background_network", True))),
+                 _terminal_display(getattr(s, "terminal_display", "panel")),
+                 clamp_font_size(getattr(s, "terminal_font_size", 13)))
             )
 
     # Backwards-compatible alias used by main.py
@@ -1511,6 +1532,33 @@ class UserConnectionManager:
                    ON CONFLICT(user_id) DO UPDATE SET
                      connection_filter_enc=excluded.connection_filter_enc,
                      connection_filter_iv=excluded.connection_filter_iv""",
+                (self._user.id, enc, iv),
+            )
+
+    def get_snippets(self) -> list[dict]:
+        """The terminal's command snippets (see src/snippets.py)."""
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT snippets_enc, snippets_iv FROM app_settings WHERE user_id = ?",
+                (self._user.id,),
+            ).fetchone()
+        if not row or not row["snippets_iv"]:
+            return []
+        try:
+            data = json.loads(self._decrypt_pw(row["snippets_enc"] or "", row["snippets_iv"]))
+        except ValueError:
+            return []
+        return [s for s in data if isinstance(s, dict)] if isinstance(data, list) else []
+
+    def save_snippets(self, snippets: list[dict]) -> None:
+        enc, iv = self._encrypt_pw(json.dumps(snippets, separators=(",", ":")))
+        with get_connection() as conn:
+            conn.execute(
+                """INSERT INTO app_settings (user_id, snippets_enc, snippets_iv)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(user_id) DO UPDATE SET
+                     snippets_enc=excluded.snippets_enc,
+                     snippets_iv=excluded.snippets_iv""",
                 (self._user.id, enc, iv),
             )
 
@@ -1568,3 +1616,16 @@ class UserConnectionManager:
                 "DELETE FROM active_mounts WHERE user_id = ?",
                 (self._user.id,)
             )
+
+
+def _terminal_display(value) -> str:
+    """"window" or "panel" (the default, also for anything unknown)."""
+    return "window" if value == "window" else "panel"
+
+
+def clamp_font_size(value) -> int:
+    """The terminal font size within 8..32; 13 when it cannot be read."""
+    try:
+        return max(8, min(32, int(value)))
+    except (TypeError, ValueError):
+        return 13

@@ -10,10 +10,26 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
-Fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.
+New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host and an encrypted backup of your connections. Also Ukrainian as the twelfth language, a language choice after every update, and fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.
 
 ### What changes for you
 
+- **The integrated terminal can open in a window of its own.** Settings → Terminal → "Show the integrated terminal": side panel (as before) or own window. Every host gets one window with its sessions as tabs; closing it ends them. The window keeps its size and position.
+- **Search the terminal output** with Ctrl+Shift+F, including what has scrolled out of view.
+- **Copy and paste in the terminal**: Ctrl+C copies selected text (without a selection the server still gets Ctrl+C), Ctrl+V pastes, and the right mouse button opens copy, paste, select all and search.
+- **Change the terminal's font size** with Ctrl+Plus and Ctrl+Minus or Ctrl+mouse wheel (Ctrl+0 resets it), or in the settings. It applies to every open terminal.
+- **Command snippets**: save commands you use often, for every connection or just one, and type them into the session with a click on "Snippets". Optionally they run right away.
+- **Set up an SSH key in one step.** "Set up SSH key…" in the connection form creates a key on this PC, puts it on the server and switches the connection to it, once logging in with it works. Nothing changes if it does not.
+- **Notes per connection**, shown in the details and found by the search above the list.
+- **Sort the connection list by drag and drop.** The order is kept, also in the tray menu.
+- **Import from the OpenSSH configuration (`~/.ssh/config`) and from PuTTY's saved sessions**, next to the FileZilla import.
+- **A tray menu per host**: connect or disconnect its drive, open it in Explorer, open the terminal or the file browser. FTP hosts offer the file browser.
+- **Encrypted backup**: Settings → Backup exports your connections, templates (with passwords, groups and notes) and snippets into a file protected by a password of your choice, and imports them again, for example on another PC. The file is always encrypted.
+- **Up-to-date libraries**: Qt 6.12 and Qt WebEngine 6.140, paramiko 5, cryptography 51 with OpenSSL 4.1, websockets 17 and others. With servers from OpenSSH 9.9 on, the terminal and the file browser use a key exchange that is also meant to resist future quantum computers (`mlkem768x25519-sha256`).
+- **Very old SSH servers no longer open in the terminal and the file browser.** They only sign or exchange keys with SHA-1 (`ssh-rsa`, `diffie-hellman-group14-sha1`), which paramiko 5 removed as unsafe: for example OpenSSH before 7.2 (2016) with only an RSA host key, or old NAS and routers. Drives still connect to them, as they use the OpenSSH of SSHFS-Win.
+- **Ukrainian** is the twelfth language.
+- **You choose the language after every installation and update.** The setup no longer preselects one, and on the first start of a new version the app asks itself, also after an update from within the app and in the portable version. It does not ask again when the setup of this version already did. The choice applies to the sign-in screen at once.
+- **Help opens in the language of the app** where the website has it, otherwise in English.
 - **`.pyc` and `.pyo` files from a server ask before they run.** Windows opens them with the Python launcher, which also runs plain source code saved under these names. The app now checks the program Windows assigns to every file type, not only to known ones: a file that opens in Python, Perl, Ruby, PHP, Lua, Tcl, AutoHotkey or AutoIt counts as a program, whatever its extension.
 - **The terminal of a host no longer shows the session of another host.** Opening the terminal of a host without a session left the shell of the host opened before on screen, under the new host's name, and what you typed ran on that other server. The terminal now stays empty until the new session is up. A session that comes up while you look at another host stays in the background, and cancelling the login question goes back to the host's details.
 - **Terminal: a session that ended is shown at once.** After `exit`, a server restart or a lost network, "Session closed" and "Reconnect" appeared only after the next key press; until then the terminal looked frozen.
@@ -28,16 +44,37 @@ Fixes from a fifth security review: files from a server that run in an interpret
 <details>
 <summary>Technical details</summary>
 
-#### Opening files from the server
-
-- `runs_on_open()` asks Windows for the program of every type. A type outside `_RUNS_ON_OPEN` and `PATHEXT` counts as running when that program is an interpreter (`_INTERPRETERS`: Python, Perl, Ruby, PHP, Lua, Tcl, AutoIt, AutoHotkey, the Windows script hosts, ...); for listed types `_SCRIPT_HOSTS` also counts Explorer, rundll32, mmc, control and hh, which open archives and pictures too. `_is_one_of()` ignores version numbers (`python3.12.exe`). `.pyc` and `.pyo` are listed: `py.exe` runs plain source saved under these names on any Python version.
-
 #### Terminal
 
-- The terminal stack got an empty page (`terminalBlank`). `_show_terminal_of()` shows the active tab of the host or that page; `_open_terminal_panel()` calls it before a new session starts and opens the host's details when no session was started. `_on_terminal_connected()` only shows the new session when its host is the one in the panel.
+- `assets/terminal/term-tools.js` (search over the buffer with cell columns for wide characters, key mapping, font limits) runs without the DOM and is tested with node (`tests/test_terminal_tools.py`). The page gets its new texts as JSON; Ctrl+F stays with the shell (bash, less, vim), AltGr is never taken. Clipboard access goes through `TerminalWebBridge.copyText/clipboardText`. Checked in headless Edge with the real xterm.js.
+- `terminal_font_size` (8–32) and `terminal_display` ("panel"/"window") are new per-user settings with database columns. `TerminalWindow` (new) shows the panels of one host; MainWindow keeps the sessions and decides the place with `_terminal_location()`: where the host's sessions are, else the setting.
+- Snippets (`src/snippets.py`) are one encrypted JSON document per user (`snippets_enc`); the page types them with `term.paste()`, Enter only when asked.
+- The terminal stack got an empty page (`terminalBlank`). `_show_terminal_of()` shows the active tab of the host or that page; `_open_terminal_panel()` calls it before a new session starts and opens the host's details when no session was started. `_on_terminal_connected()` only shows the new session when its host is the one in the panel; in a host's own window it becomes the active tab.
 - `TerminalBridgeServer._ssh_to_ws()` closes the WebSocket (1000, "Session ended") after the last output of an ended channel.
 - New `TerminalPage` (a `QWebEnginePage`): `NavigateOnDropEnabled` is off, and `acceptNavigationRequest()` accepts only the first main-frame navigation, the `data:` URL of `setHtml()`. The page also cancels `dragover` and `drop`.
 - xterm.js gets a `linkHandler` (http and https only) that calls the new slot `TerminalWebBridge.openLink()`. It shows the encoded address (`QUrl.toEncoded()`, hosts in Punycode, a break allowed every 60 characters) in a `StyledMessageBox` and opens it with `QDesktopServices` on "Open in browser". The default handler used `confirm()` and `window.open()`, which do nothing in the embedded page. New keys `terminal.open_link.*` in all languages.
+
+#### Connections
+
+- `notes_enc`/`notes_iv` columns; `UserConnectionManager.set_order()`; `src/ui/card_order.py` handles the drag and drop (`reordered()`, `CardDragController`).
+- `src/key_setup.py`: Ed25519 via `cryptography`, OpenSSH format, owner-only DACL; `authorized_keys` appended once, taken out again when the test login with the key fails. Checked with Windows OpenSSH (`sftp.exe`, BatchMode) and a real sshfs mount, also from a user folder like "Jörg Müller".
+- `src/connection_import.py` reads `~/.ssh/config` like OpenSSH (first value wins over all matching Host blocks, negation, Include, Match skipped) and PuTTY's sessions from the registry; `FileZillaImportDialog` takes texts and reader from class attributes for the new dialogs.
+- `src/backup.py`: JSON file with Argon2id parameters, salt and nonce in an authenticated header and AES-256-GCM data; minimum password length 10; Argon2id parameters above sane limits are refused. Import gives new ids and remaps template links and snippets.
+
+#### Tray
+
+- `SystemTray.update_connections_menu()` builds a submenu per connection; `_open_terminal_from_tray()` and `_open_file_browser_from_tray()` bring the main window to the front where needed.
+
+#### Languages
+
+- `src/translations/uk.json` and the aliases `ukrainian`, `українська` and `ua`.
+- `src/language_choice.py` asks once per app version with `LanguageChoiceDialog` (nothing selected), unless the setup of this version wrote its version into `install_prefs.json`. The choice seeds the first account of a new installation and is applied to the user who signs in next.
+- `help_links.help_url()` picks the page in the UI language, English where the site has none (Arabic).
+- `uk.json` also has the 71 texts added to the other languages while it was written (reviews, prerequisite installer, FileZilla import), and no longer the three `prereq.dialog.text_*` that #61 removed. `LanguageChoiceDialog` shows its texts with `PlainLabel`.
+
+#### Opening files from the server
+
+- `runs_on_open()` asks Windows for the program of every type. A type outside `_RUNS_ON_OPEN` and `PATHEXT` counts as running when that program is an interpreter (`_INTERPRETERS`: Python, Perl, Ruby, PHP, Lua, Tcl, AutoIt, AutoHotkey, the Windows script hosts, ...); for listed types `_SCRIPT_HOSTS` also counts Explorer, rundll32, mmc, control and hh, which open archives and pictures too. `_is_one_of()` ignores version numbers (`python3.12.exe`). `.pyc` and `.pyo` are listed: `py.exe` runs plain source saved under these names on any Python version.
 
 #### FTP, accounts, start and CLI
 
@@ -55,6 +92,13 @@ Fixes from a fifth security review: files from a server that run in an interpret
 - `cryptography` 48.0.1: its wheels bring a fixed OpenSSL (GHSA-537c-gmf6-5ccf).
 - Removed modules nothing used: `settings_dialog.py`, `add_edit_dialog.py`, `system_info_dialog.py`, `loading_overlay.py` and `UserManagementDialog`. `tests/test_ui_translations.py` checks every module for fixed texts now and fails if a removed one comes back.
 - New `tests/test_fifth_review.py`; tests that expected bare program names now expect full paths.
+
+#### Dependencies
+
+- PyQt6 6.12.1, PyQt6-WebEngine 6.140.1 (Riverbank now numbers Qt WebEngine apart from Qt), pywin32 312, PyInstaller 6.22.3, pytest 9.2.0, Pillow 13.0.0, cryptography 51.0.1, paramiko 5.1.0, psutil 7.2.2 and websockets 17.4; keyring 25.7.0 and pwinput 1.0.3 were current. Checked with the full test suite and a PyInstaller build of the GUI (WebEngine process, resources and the terminal page are in the exe).
+- paramiko 5 offers no SHA-1 (`ssh-rsa` signatures, `diffie-hellman-group1/14-sha1`, `diffie-hellman-group-exchange-sha1`) and negotiates `mlkem768x25519-sha256` first. `_ALGORITHMS_FOR_KEY_TYPE` keeps `ssh-rsa`: it only orders what paramiko offers. `test_sftp_hostkey.py` expects the RSA algorithms paramiko offers; `test_node_network.py` gives `pytest.approx()` flat lists (pytest 9.2 refuses nested ones).
+
+New tests: `test_terminal_tools.py`, `test_terminal_window.py`, `test_notes_and_order.py`, `test_tray_menu.py`, `test_connection_import.py`, `test_snippets.py`, `test_key_setup.py`, `test_backup.py`.
 
 </details>
 

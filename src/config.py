@@ -55,6 +55,7 @@ class Connection:
     groups: str = ""                # Kommaseparierte Gruppen/Tags
     is_template: bool = False       # True = Template, False = normale Verbindung
     template_id: Optional[str] = None  # Referenz zu Template
+    notes: str = ""                 # free text of the user, stored encrypted
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
     @property
@@ -134,6 +135,10 @@ class AppSettings:
     # The network of linked nodes behind the empty overview, the details,
     # the user management, the profile and the login screen.
     background_network: bool = True
+    # The integrated terminal: in the right panel ("panel") or in a window of
+    # its own per host ("window"); its font size (Ctrl +/-, settings).
+    terminal_display: str = "panel"
+    terminal_font_size: int = 13
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -174,6 +179,22 @@ def _write_config_file(data: dict) -> None:
     with tmp.open("w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=2, ensure_ascii=False)
     os.replace(tmp, path)
+
+
+def read_ui_value(name: str):
+    """A value the app keeps for this Windows account (window positions)."""
+    ui = _read_config_file().get("ui")
+    return ui.get(name) if isinstance(ui, dict) else None
+
+
+def write_ui_value(name: str, value) -> None:
+    data = _read_config_file()
+    ui = data.get("ui") if isinstance(data.get("ui"), dict) else {}
+    if ui.get(name) == value:
+        return
+    ui[name] = value
+    data["ui"] = ui
+    _write_config_file(data)
 
 
 def take_winfsp_notice(version: str) -> bool:

@@ -104,3 +104,20 @@ class TerminalConnectWorker(QThread):
                 time.sleep(0.05)
             except Exception:
                 return
+
+
+class CallWorker(QThread):
+    """Runs fn() in a thread; done(result, error) on the main thread, one of them None."""
+    done = pyqtSignal(object, object)
+
+    def __init__(self, fn, parent=None):
+        super().__init__(parent)
+        self._fn = fn
+
+    def run(self):
+        try:
+            result = self._fn()
+        except Exception as e:                    # handed to the caller, shown there
+            self.done.emit(None, e)
+            return
+        self.done.emit(result, None)

@@ -59,7 +59,9 @@ def test_right_to_left_mirrors_the_field():
     from src.ui.node_network import node_field
     ltr, links, triangles = node_field(1000, 600, "users")
     rtl, rtl_links, rtl_triangles = node_field(1000, 600, "users", rtl=True)
-    assert [(1000 - x, y) for x, y, *_ in ltr] == pytest.approx([(x, y) for x, y, *_ in rtl])
+    # Flat lists: pytest.approx() refuses nested ones since pytest 9.2.
+    mirrored = [c for x, y, *_ in ltr for c in (1000 - x, y)]
+    assert mirrored == pytest.approx([c for x, y, *_ in rtl for c in (x, y)])
     assert (links, triangles) == (rtl_links, rtl_triangles)
 
 

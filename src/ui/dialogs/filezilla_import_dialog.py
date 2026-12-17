@@ -22,12 +22,29 @@ class FileZillaImportDialog(QDialog):
     reads another one (a copy from another PC or a FileZilla export). Sites that
     cannot be imported are shown greyed out, sites already in the list start
     unchecked. ``selected()`` returns the checked sites after ``exec()``.
+
+    The subclasses below read other sources into the same list.
     """
+
+    TITLE = "import.fz.title"
+    LEAD = "import.fz.lead"
+    EMPTY = "import.fz.empty"
+    NONE_FOUND = "import.fz.none_found"
+    FILE_FILTER = "import.fz.file_filter"
+    FROM_FILE = True                # False: no file to choose (PuTTY: registry)
+    CAN_CHOOSE = True               # "Choose file…" button
+
+    def default_path(self) -> str:
+        return default_path()
+
+    def read(self, path: str | None) -> list[FzSite]:
+        """The sites of *path*; NotFileZillaError, ValueError or OSError if it cannot be read."""
+        return read_site_manager(path)
 
     def __init__(self, existing_connections, parent=None, path: str | None = None):
         super().__init__(parent)
         self.setObjectName("dialogSurface")
-        self.setWindowTitle(tr("import.fz.title"))
+        self.setWindowTitle(tr(self.TITLE))
         self.setMinimumWidth(620)
         self.setModal(True)
         self._existing = list(existing_connections)
@@ -35,11 +52,13 @@ class FileZillaImportDialog(QDialog):
         self._boxes: list[tuple[QCheckBox, FzSite]] = []
         self._path = ""
         self._build_ui()
-        start = path if path is not None else default_path()
-        if start and os.path.isfile(start):
+        start = path if path is not None else self.default_path()
+        if not self.FROM_FILE:
+            self._load(None)
+        elif start and os.path.isfile(start):
             self._load(start)
         else:
-            self._show_message(tr("import.fz.none_found"))
+            self._show_message(tr(self.NONE_FOUND, path=start))
         match_parent_height(self, parent)
 
     # ── UI ──────────────────────────────────────────────────────────────
@@ -53,7 +72,7 @@ class FileZillaImportDialog(QDialog):
         hero_l = QVBoxLayout(hero)
         hero_l.setContentsMargins(22, 18, 22, 18)
         hero_l.setSpacing(6)
-        title = PlainLabel(tr("import.fz.title"))
+        title = PlainLabel(tr(self.TITLE))
         title.setObjectName("dialogTitle")
         hero_l.addWidget(title)
         self._lead = PlainLabel("")
@@ -69,6 +88,7 @@ class FileZillaImportDialog(QDialog):
         self._choose_btn.setObjectName("secondaryBtn")
         self._choose_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._choose_btn.clicked.connect(self._choose_file)
+        self._choose_btn.setVisible(self.FROM_FILE and self.CAN_CHOOSE)
         tools.addWidget(self._choose_btn)
         tools.addStretch()
         self._all_btn = QPushButton(tr("import.fz.select_all"))
@@ -125,23 +145,24 @@ class FileZillaImportDialog(QDialog):
         self._lead.setText(text)
         self._update_count()
 
-    def _load(self, path: str):
+    def _load(self, path: str | None):
         try:
-            sites = read_site_manager(path)
+            sites = self.read(path)
         except NotFileZillaError:
             self._show_message(tr("import.fz.error.not_filezilla"))
             return
-        except OSError as e:
+        except (OSError, ValueError) as e:
             self._show_message(tr("import.fz.error.read", err=str(e)))
             return
-        self._path = path
+        self._path = path or ""
         self._sites = sites
         self._clear_list()
         if not sites:
-            self._lead.setText(tr("import.fz.empty", path=path))
+            self._lead.setText(tr(self.EMPTY if self.FROM_FILE else self.NONE_FOUND,
+                                  path=path or ""))
             self._update_count()
             return
-        self._lead.setText(tr("import.fz.lead", n=len(sites), path=path))
+        self._lead.setText(tr(self.LEAD, n=len(sites), path=path or ""))
         for site in sites:
             self._list_l.addWidget(self._row(site))
         self._list_l.addStretch()
@@ -196,13 +217,68 @@ class FileZillaImportDialog(QDialog):
         self._none_btn.setEnabled(has)
 
     def _choose_file(self):
-        start = os.path.dirname(self._path or default_path())
+        start = os.path.dirname(self._path or self.default_path())
         path, _ = QFileDialog.getOpenFileName(
             self, tr("import.fz.choose_file"), start if os.path.isdir(start) else "",
-            tr("import.fz.file_filter"))
+            tr(self.FILE_FILTER))
         if path:
             self._load(path)
 
     # ── result ──────────────────────────────────────────────────────────
     def selected(self) -> list[FzSite]:
         return [site for box, site in self._boxes if box.isChecked() and site.supported]
+
+
+class SshConfigImportDialog(FileZillaImportDialog):
+    """The hosts of the OpenSSH configuration (~/.ssh/config)."""
+
+    TITLE = "import.ssh.title"
+    LEAD = "import.ssh.lead"
+    EMPTY = "import.ssh.empty"
+    NONE_FOUND = "import.ssh.none_found"
+    FILE_FILTER = "import.ssh.file_filter"
+
+    def default_path(self) -> str:
+        from src.connection_import import default_ssh_config_path
+        return default_ssh_config_path()
+
+    def read(self, path):
+        from src.connection_import import read_ssh_config
+        return read_ssh_config(path)
+
+
+class BackupImportDialog(FileZillaImportDialog):
+    """The connections of a decrypted backup (rows from backup.backup_sites())."""
+
+    TITLE = "backup.import.title"
+    LEAD = "backup.import.lead"
+    EMPTY = "backup.import.empty"
+    NONE_FOUND = "backup.import.empty"
+    FROM_FILE = False               # already read and decrypted
+
+    def __init__(self, existing_connections, sites, path: str, parent=None):
+        self._backup_rows = sites
+        self._backup_file = path
+        super().__init__(existing_connections, parent, path=path)
+
+    def read(self, path):
+        return self._backup_rows
+
+    def _load(self, path):
+        super()._load(path or self._backup_file)        # the file name in the lead
+
+
+class PuttyImportDialog(FileZillaImportDialog):
+    """PuTTY's saved sessions (registry)."""
+
+    TITLE = "import.putty.title"
+    LEAD = "import.putty.lead"
+    NONE_FOUND = "import.putty.none_found"
+    FROM_FILE = False
+
+    def default_path(self) -> str:
+        return ""
+
+    def read(self, path):
+        from src.connection_import import read_putty_sessions
+        return read_putty_sessions()

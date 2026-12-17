@@ -93,8 +93,9 @@ def test_a_session_that_comes_up_for_another_host_stays_in_the_background(monkey
     from src.ui import main_window as mw
 
     class Panel:
-        def __init__(self, *args):
+        def __init__(self, *args, **kwargs):
             self.reconnect_requested = SimpleNamespace(connect=lambda slot: None)
+            self.font_size_changed = SimpleNamespace(connect=lambda slot: None)
 
         def load_session(self, token):
             pass
@@ -106,6 +107,7 @@ def test_a_session_that_comes_up_for_another_host_stays_in_the_background(monkey
     stub._terminal_connect_workers, stub._terminal_pending_conn = {}, {}
     stub._terminal_replaces, stub._terminal_panels = {}, {}
     stub._terminal_conn_tabs, stub._terminal_active_tab = {}, {}
+    stub._terminal_targets, stub._terminal_windows = {}, {}          # side panel
     stub._panel_mode, stub._panel_conn_id = mw._PANEL_TERMINAL, "b"   # B is on screen
     window._on_terminal_connected(stub, "a#1", "token")
     stub._show_terminal_of.assert_not_called()
