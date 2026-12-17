@@ -566,7 +566,9 @@ def test_large_paste_waits_for_the_program_to_read(monkeypatch):
     from src.terminal.bridge_server import TerminalBridgeServer, TerminalSession, _PendingToken
     shell = _Shell()
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    # The test server's key is known beforehand; any other key is refused.
+    client.get_host_keys().add(f"[127.0.0.1]:{shell.port}", shell._key.get_name(), shell._key)
+    client.set_missing_host_key_policy(paramiko.RejectPolicy())
     client.connect("127.0.0.1", port=shell.port, username="u", password="p",
                    look_for_keys=False, allow_agent=False)
     channel = client.invoke_shell()
