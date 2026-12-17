@@ -434,7 +434,7 @@ def test_setup_error_is_shown_and_quit_waits_for_the_setup(dialog, app, monkeypa
     from src.i18n import tr
     release = threading.Event()
 
-    def install(components, progress):
+    def install(components, progress, before_install=None):
         progress("install", components[0], -1)
         release.wait(5)
         raise SetupError("prereq.setup.cancelled", name=components[0].name)
@@ -452,6 +452,20 @@ def test_setup_error_is_shown_and_quit_waits_for_the_setup(dialog, app, monkeypa
         threading.Event().wait(0.01)
     assert not dialog._busy and dialog._setup_btn.isEnabled() and dialog._quit_btn.isEnabled()
     assert dialog._setup_state.text() == tr("prereq.setup.cancelled", name="WinFsp")
+
+
+def test_light_theme_reaches_the_title_without_a_main_window(app, monkeypatch):
+    from src.ui.dialogs import prereq_dialog
+    from src.ui.titlebar_theme import LIGHT_PALETTE
+    monkeypatch.setattr(prereq_dialog, "winget_available", lambda: True)
+    dlg = prereq_dialog.PrereqDialog(theme="light", status_fn=lambda: {})
+    try:
+        dlg.show()
+        app.processEvents()
+        label = dlg._fdlg_titlebar._title_lbl
+        assert label.palette().color(label.foregroundRole()).name() == LIGHT_PALETTE.text
+    finally:
+        dlg.reject()
 
 
 def test_dialog_never_grows_past_the_screen(app, monkeypatch):

@@ -37,41 +37,36 @@ _POLL_MS = 2000
 _DOWNLOAD_KEYS = {"winfsp": "prereq.dialog.download_winfsp", "sshfs_win": "prereq.dialog.download_sshfs"}
 
 
-class PrereqDialog(FramelessDialog):
+class SetupDialog(FramelessDialog):
+    """
+    Base of the dialogs that run the official setups: the scrolling frame,
+    the progress of a run in a thread, and a window as tall as its content.
+    Subclasses place _setup_state and _progress_bar and implement _on_finished().
+    """
 
     # stage ("download" | "verify" | "install"), component name, percent
     _progress = pyqtSignal(str, str, int)
     # error text ("" = all setups ran), restart wanted
     _finished = pyqtSignal(str, bool)
 
-    def __init__(self, parent=None, theme: str = "dark", status_fn=None):
+    def __init__(self, parent=None, theme: str = "dark"):
         super().__init__(parent)
-        if status_fn is None:
-            from src.sshfs_controller import SSHFSController
-            status_fn = SSHFSController.get_install_status
-        self._status_fn = status_fn
-        self._status = status_fn()
         self._busy = False
-        self._reboot = False
-        self._ready = False
-
         self.set_dialog_theme(theme)
         self.setObjectName("dialogSurface")
-        self.setWindowTitle(tr("prereq.dialog.title"))
         self.setMinimumWidth(600)
         self.setModal(True)
-        self._build_ui()
+        self._progress_bar = QProgressBar()
+        self._progress_bar.setRange(0, 100)
+        self._progress_bar.setTextVisible(False)
+        self._progress_bar.setFixedHeight(4)
+        self._progress_bar.setVisible(False)
+        self._setup_state = _note_label()
         self._progress.connect(self._on_progress)
         self._finished.connect(self._on_finished)
-        self._apply_status()
 
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self._poll)
-        self._timer.start(_POLL_MS)
-
-    # ── UI ───────────────────────────────────────────────────────────────
-
-    def _build_ui(self):
+    def _build_frame(self) -> tuple[QVBoxLayout, QHBoxLayout]:
+        """The scrolling content and, below it, the bar with the buttons."""
         root = QVBoxLayout(self._fdlg_content)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -88,6 +83,124 @@ class PrereqDialog(FramelessDialog):
         outer = QVBoxLayout(inner)
         outer.setContentsMargins(20, 20, 20, 6)
         outer.setSpacing(14)
+        btn_bar = QWidget()
+        btn_bar.setObjectName("dialogBtnBar")
+        btn_l = QHBoxLayout(btn_bar)
+        btn_l.setContentsMargins(20, 12, 20, 20)
+        btn_l.setSpacing(10)
+        btn_l.addStretch()
+        root.addWidget(btn_bar)
+        return outer, btn_l
+
+    def _note(self, label: QLabel, text: str):
+        """Show *text* under a way's buttons; the window grows to fit it."""
+        if label.text() == text and label.isVisibleTo(self) == bool(text):
+            return
+        label.setText(text)
+        label.setVisible(bool(text))
+        self._fit_height()
+
+    def _fit_height(self):
+        """
+        As tall as the content at the current width, but never taller than
+        the screen: then the content scrolls and the buttons stay visible.
+        (adjustSize() measures wrapped labels at a narrower width and left
+        a gap.)
+        """
+        # Widgets just hidden or reworded: let the layouts take that in now
+        # (it would happen at the next event loop pass) before measuring.
+        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+        width = max(self.width(), self.minimumWidth())
+        inner = self._scroll.widget()
+        want = inner.heightForWidth(width)
+        if want < 0:
+            want = inner.sizeHint().height()
+        box = QDialog.layout(self)
+        self._set_scroll_height(want)
+        total = box.sizeHint().height()
+        screen = self.screen() or QApplication.primaryScreen()
+        avail = screen.availableGeometry() if screen is not None else None
+        if avail is not None and total > int(avail.height() * 0.95):
+            cap = int(avail.height() * 0.95)
+            self._set_scroll_height(max(120, want - (total - cap)))
+            total = box.sizeHint().height()
+        box.activate()      # takes the new minimum height now, or resize() stops at the old one
+        self.resize(width, total)
+        if avail is not None and self.isVisible():
+            frame = self.frameGeometry()
+            if frame.bottom() > avail.bottom():
+                self.move(frame.x(), max(avail.top(), avail.bottom() - frame.height() + 1))
+
+    def _set_scroll_height(self, height: int):
+        self._scroll.setFixedHeight(height)
+        # The outer layouts keep the old size until the next pass; drop it.
+        self._fdlg_content.layout().invalidate()
+        self._fdlg_content.updateGeometry()
+        QDialog.layout(self).invalidate()
+
+    # ── A run of the setups ──────────────────────────────────────────────
+
+    def _run_setups(self, components, before_install=None):
+        """Run the setups in a thread; _on_finished() gets the outcome."""
+        self._progress_bar.setRange(0, 100)
+        self._progress_bar.setValue(0)
+        self._progress_bar.setVisible(True)
+
+        def report(stage, component, percent):
+            self._progress.emit(stage, component.name, percent)
+
+        def work():
+            error, reboot = "", False
+            try:
+                reboot = install_with_setups(components, report, before_install)
+            except SetupError as e:
+                error = tr(e.key, **e.params)
+            except Exception as e:  # never leave the dialog stuck in "busy"
+                logger.error(f"Setup failed: {e}")
+                error = tr("prereq.setup.unexpected", error=str(e))
+            self._finished.emit(error, reboot)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_progress(self, stage: str, name: str, percent: int):
+        if stage == "download":
+            self._note(self._setup_state, tr("prereq.setup.downloading", name=name))
+            self._progress_bar.setRange(0, 100)
+            self._progress_bar.setValue(max(0, percent))
+        elif stage == "verify":
+            self._note(self._setup_state, tr("prereq.setup.verifying", name=name))
+        else:
+            self._note(self._setup_state, tr("prereq.setup.running", name=name))
+            self._progress_bar.setRange(0, 0)   # busy: the setup has no progress for us
+
+    def _on_finished(self, error: str, reboot: bool):
+        raise NotImplementedError
+
+
+class PrereqDialog(SetupDialog):
+
+    def __init__(self, parent=None, theme: str = "dark", status_fn=None):
+        super().__init__(parent, theme)
+        if status_fn is None:
+            from src.sshfs_controller import SSHFSController
+            status_fn = SSHFSController.get_install_status
+        self._status_fn = status_fn
+        self._status = status_fn()
+        self._reboot = False
+        self._ready = False
+
+        self.setWindowTitle(tr("prereq.dialog.title"))
+        self._build_ui()
+        self._apply_status()
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._poll)
+        self._timer.start(_POLL_MS)
+
+    # ── UI ───────────────────────────────────────────────────────────────
+
+    def _build_ui(self):
+        outer, btn_l = self._build_frame()
 
         hero = QFrame()
         hero.setObjectName("dialogHeroCard")
@@ -131,13 +244,7 @@ class PrereqDialog(FramelessDialog):
         setup_row.addWidget(self._setup_btn)
         setup_row.addStretch()
         setup_l.addLayout(setup_row)
-        self._progress_bar = QProgressBar()
-        self._progress_bar.setRange(0, 100)
-        self._progress_bar.setTextVisible(False)
-        self._progress_bar.setFixedHeight(4)
-        self._progress_bar.setVisible(False)
         setup_l.addWidget(self._progress_bar)
-        self._setup_state = _note_label()
         setup_l.addWidget(self._setup_state)
         outer.addWidget(self._setup_card)
 
@@ -196,12 +303,6 @@ class PrereqDialog(FramelessDialog):
         self._manual.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         outer.addWidget(self._manual)
 
-        btn_bar = QWidget()
-        btn_bar.setObjectName("dialogBtnBar")
-        btn_l = QHBoxLayout(btn_bar)
-        btn_l.setContentsMargins(20, 12, 20, 20)
-        btn_l.setSpacing(10)
-        btn_l.addStretch()
         self._quit_btn = QPushButton(tr("prereq.dialog.exit"))
         self._quit_btn.setObjectName("secondaryBtn")
         self._quit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -213,7 +314,6 @@ class PrereqDialog(FramelessDialog):
         self._continue_btn.clicked.connect(self.accept)
         self._continue_btn.setVisible(False)
         btn_l.addWidget(self._continue_btn)
-        root.addWidget(btn_bar)
 
     # ── State ────────────────────────────────────────────────────────────
 
@@ -264,52 +364,6 @@ class PrereqDialog(FramelessDialog):
         self._continue_btn.setFocus()
         self._fit_height()
 
-    def _note(self, label: QLabel, text: str):
-        """Show *text* under a way's buttons; the window grows to fit it."""
-        if label.text() == text and label.isVisibleTo(self) == bool(text):
-            return
-        label.setText(text)
-        label.setVisible(bool(text))
-        self._fit_height()
-
-    def _fit_height(self):
-        """
-        As tall as the content at the current width, but never taller than
-        the screen: then the content scrolls and the buttons stay visible.
-        (adjustSize() measures wrapped labels at a narrower width and left
-        a gap.)
-        """
-        # Widgets just hidden or reworded: let the layouts take that in now
-        # (it would happen at the next event loop pass) before measuring.
-        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
-        width = max(self.width(), self.minimumWidth())
-        inner = self._scroll.widget()
-        want = inner.heightForWidth(width)
-        if want < 0:
-            want = inner.sizeHint().height()
-        box = QDialog.layout(self)
-        self._set_scroll_height(want)
-        total = box.sizeHint().height()
-        screen = self.screen() or QApplication.primaryScreen()
-        avail = screen.availableGeometry() if screen is not None else None
-        if avail is not None and total > int(avail.height() * 0.95):
-            cap = int(avail.height() * 0.95)
-            self._set_scroll_height(max(120, want - (total - cap)))
-            total = box.sizeHint().height()
-        box.activate()      # takes the new minimum height now, or resize() stops at the old one
-        self.resize(width, total)
-        if avail is not None and self.isVisible():
-            frame = self.frameGeometry()
-            if frame.bottom() > avail.bottom():
-                self.move(frame.x(), max(avail.top(), avail.bottom() - frame.height() + 1))
-
-    def _set_scroll_height(self, height: int):
-        self._scroll.setFixedHeight(height)
-        # The outer layouts keep the old size until the next pass; drop it.
-        self._fdlg_content.layout().invalidate()
-        self._fdlg_content.updateGeometry()
-        QDialog.layout(self).invalidate()
-
     def _poll(self):
         try:
             status = self._status_fn()
@@ -330,35 +384,7 @@ class PrereqDialog(FramelessDialog):
         self._setup_btn.setEnabled(False)
         self._ps_btn.setEnabled(False)
         self._quit_btn.setEnabled(False)
-        self._progress_bar.setValue(0)
-        self._progress_bar.setVisible(True)
-
-        def report(stage, component, percent):
-            self._progress.emit(stage, component.name, percent)
-
-        def work():
-            error, reboot = "", False
-            try:
-                reboot = install_with_setups(missing, report)
-            except SetupError as e:
-                error = tr(e.key, **e.params)
-            except Exception as e:  # never leave the dialog stuck in "busy"
-                logger.error(f"Setup failed: {e}")
-                error = tr("prereq.setup.unexpected", error=str(e))
-            self._finished.emit(error, reboot)
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def _on_progress(self, stage: str, name: str, percent: int):
-        if stage == "download":
-            self._note(self._setup_state, tr("prereq.setup.downloading", name=name))
-            self._progress_bar.setRange(0, 100)
-            self._progress_bar.setValue(max(0, percent))
-        elif stage == "verify":
-            self._note(self._setup_state, tr("prereq.setup.verifying", name=name))
-        else:
-            self._note(self._setup_state, tr("prereq.setup.running", name=name))
-            self._progress_bar.setRange(0, 0)   # busy: the setup has no progress for us
+        self._run_setups(missing)
 
     def _on_finished(self, error: str, reboot: bool):
         self._busy = False

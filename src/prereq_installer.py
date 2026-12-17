@@ -2,7 +2,8 @@
 prereq_installer.py – Install WinFsp and SSHFS-Win from inside the app.
 
 Drives need both programs. When one is missing, the app offers two ways to
-install it, because either can fail on a given PC:
+install it, because either can fail on a given PC (an outdated WinFsp is
+updated the first way, see src/ui/dialogs/winfsp_update_dialog.py):
 
   * Setup: download the official MSI setups from the projects' GitHub
     releases, check their Authenticode signature and start them one after the
@@ -394,11 +395,15 @@ def run_setup(path: str) -> int:
 Progress = Callable[[str, Component, int], None]
 
 
-def install_with_setups(components, progress: Progress) -> bool:
+def install_with_setups(components, progress: Progress,
+                        before_install: Callable[[], None] | None = None) -> bool:
     """
     Download, check and run the setups of *components*, in order. Returns
     True if Windows wants a restart. Raises SetupError; nothing is started
     unless every setup was downloaded and is signed by the WinFsp publisher.
+
+    *before_install* runs once everything is ready, right before the first
+    setup starts; a SetupError it raises keeps the setups from starting.
     """
     folder = tempfile.mkdtemp(prefix="neossh-setup-")
     handles = []
@@ -417,6 +422,8 @@ def install_with_setups(components, progress: Progress) -> bool:
                 raise SetupError("prereq.setup.bad_signature", name=component.name)
             ready.append((component, path))
 
+        if before_install is not None:
+            before_install()
         reboot = False
         for component, path in ready:
             progress("install", component, -1)
