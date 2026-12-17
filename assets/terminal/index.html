@@ -17,6 +17,7 @@
     padding: 4px;
   }
   .xterm { height: 100%; }
+  /* xterm.js draws its own slim scroll bar; the native one stays hidden. */
   .xterm-viewport { overflow-y: hidden !important; }
 
   #overlay {
@@ -158,8 +159,8 @@
 </div>
 
 <script src="xterm.js"></script>
-<script src="xterm-addon-fit.js"></script>
-<script src="xterm-addon-web-links.js"></script>
+<script src="addon-fit.js"></script>
+<script src="addon-web-links.js"></script>
 <script src="qwebchannel.js"></script>
 <script src="term-tools.js"></script>
 <script>
@@ -210,6 +211,10 @@
     cursorBlink: true,
     allowProposedApi: true,
     scrollback: 5000,
+    // xterm.js 6 scrolls 50 px per wheel step and sensitivity, 5 scrolled
+    // about 100 px: 2 keeps the speed users know (measured 5/14/24 lines
+    // for 1/3/5 steps with both).
+    scrollSensitivity: 2,
     // OSC 8 hyperlinks (ls --hyperlink, gcc, systemd). Their text can hide
     // the address, so the app shows it before the browser opens it. The
     // default handler used confirm() and window.open(), which the embedded
@@ -470,6 +475,12 @@
   // Keys the app handles; everything else goes to the shell. xterm.js asks
   // for keydown, keypress and keyup: all three are taken for such a key.
   term.attachCustomKeyEventHandler(function (ev) {
+    const arrow = TT.altArrow(ev);
+    if (arrow) {
+      ev.preventDefault();
+      if (ev.type === 'keydown') term.input(arrow);
+      return false;
+    }
     const action = TT.keyAction({
       type: 'keydown', ctrlKey: ev.ctrlKey, shiftKey: ev.shiftKey, altKey: ev.altKey,
       metaKey: ev.metaKey, key: ev.key, code: ev.code,

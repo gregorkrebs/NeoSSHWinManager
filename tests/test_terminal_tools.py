@@ -101,6 +101,32 @@ def test_keys_without_ctrl_and_other_events_go_to_the_shell():
     assert _js("T.keyAction({type: 'keyup', ctrlKey: true, code: 'KeyV', key: 'v'}, true)") is None
 
 
+@pytest.mark.parametrize("event, sequence", [
+    ({"key": "ArrowLeft", "altKey": True}, "\x1b[1;5D"),          # word left in bash
+    ({"key": "ArrowRight", "altKey": True}, "\x1b[1;5C"),
+    ({"key": "ArrowUp", "altKey": True}, "\x1b[1;5A"),
+    ({"key": "ArrowDown", "altKey": True}, "\x1b[1;5B"),
+    ({"key": "ArrowLeft", "altKey": True, "ctrlKey": True}, None),   # AltGr
+    ({"key": "ArrowLeft", "altKey": True, "shiftKey": True}, None),
+    ({"key": "ArrowLeft", "altKey": True, "metaKey": True}, None),
+    ({"key": "ArrowLeft"}, None),
+    ({"key": "b", "altKey": True}, None),
+    ({"key": "constructor", "altKey": True}, None),
+])
+def test_alt_arrows_send_what_xterm_5_sent(event, sequence):
+    """xterm.js 6 dropped its Alt+arrow -> Ctrl+arrow mapping; the page keeps it."""
+    assert _js(f"T.altArrow({json.dumps(event)})") == sequence
+
+
+def test_page_takes_alt_arrows_and_keeps_the_scroll_speed():
+    page = (ROOT / "assets" / "terminal" / "index.html").read_text(encoding="utf-8")
+    assert "TT.altArrow(ev)" in page and "term.input(arrow)" in page
+    assert "scrollSensitivity: 2," in page
+    assert '<script src="addon-fit.js">' in page and '<script src="addon-web-links.js">' in page
+    for name in ("xterm.js", "xterm.css", "addon-fit.js", "addon-web-links.js"):
+        assert (ROOT / "assets" / "terminal" / name).is_file()
+
+
 def test_font_size_is_kept_in_range():
     assert _js("[T.clampFont(7), T.clampFont(33), T.clampFont('x'), T.clampFont(14.4)]") == \
         [8, 32, 13, 14]

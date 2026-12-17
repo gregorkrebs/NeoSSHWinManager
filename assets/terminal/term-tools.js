@@ -137,6 +137,20 @@
     return null;
   }
 
+  /*
+   * Alt+arrow as Ctrl+arrow, so that Alt+Left/Right jump by words in bash as
+   * before: xterm.js 5 did this itself on Windows, xterm.js 6 sends the
+   * plain Alt sequence (ESC[1;3D), which readline does not know. Only Alt:
+   * AltGr (Ctrl+Alt), Shift and the Windows key keep their own sequences.
+   */
+  const ALT_ARROWS = {
+    ArrowLeft: '\x1b[1;5D', ArrowRight: '\x1b[1;5C', ArrowUp: '\x1b[1;5A', ArrowDown: '\x1b[1;5B',
+  };
+  function altArrow(ev) {
+    if (!ev || !ev.altKey || ev.ctrlKey || ev.shiftKey || ev.metaKey) return null;
+    return Object.prototype.hasOwnProperty.call(ALT_ARROWS, ev.key) ? ALT_ARROWS[ev.key] : null;
+  }
+
   return {
     MIN_FONT: MIN_FONT,
     MAX_FONT: MAX_FONT,
@@ -147,5 +161,6 @@
     find: find,
     count: count,
     keyAction: keyAction,
+    altArrow: altArrow,
   };
 }));

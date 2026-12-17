@@ -30,6 +30,7 @@ to a warning log if this module doesn't fix things first.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import stat
 import sys
@@ -118,18 +119,36 @@ def is_elevated() -> bool:
         return False
 
 
-def _enable_privilege(name: str) -> None:
+@contextlib.contextmanager
+def _privileges(*names: str):
+    """
+    The privileges *names* enabled for the block, then as they were before.
+
+    Up to 1.8.1 they stayed enabled: an elevated app that repaired its folder
+    at the start kept SeBackupPrivilege for the whole session, so listing a
+    folder no longer checked its permissions (and in the tests, every later
+    test ran with it). A privilege the token does not hold is left alone.
+    """
+    token, previous = None, ()
     try:
-        htoken = win32security.OpenProcessToken(
+        token = win32security.OpenProcessToken(
             win32api.GetCurrentProcess(),
             win32security.TOKEN_ADJUST_PRIVILEGES | win32security.TOKEN_QUERY,
         )
-        luid = win32security.LookupPrivilegeValue(None, name)
-        win32security.AdjustTokenPrivileges(
-            htoken, False, [(luid, win32security.SE_PRIVILEGE_ENABLED)]
-        )
+        wanted = [(win32security.LookupPrivilegeValue(None, name), win32security.SE_PRIVILEGE_ENABLED)
+                  for name in names]
+        # Returns the earlier state of the privileges it changed.
+        previous = win32security.AdjustTokenPrivileges(token, False, wanted) or ()
     except Exception as e:
-        logger.warning(f"Privileg {name} konnte nicht aktiviert werden: {e}")
+        logger.warning(f"Privilegien {', '.join(names)} konnten nicht aktiviert werden: {e}")
+    try:
+        yield
+    finally:
+        if token is not None and previous:
+            try:
+                win32security.AdjustTokenPrivileges(token, False, previous)
+            except Exception as e:
+                logger.warning(f"Privilegien konnten nicht zurückgesetzt werden: {e}")
 
 
 class _LeadsElsewhere(Exception):
@@ -266,10 +285,11 @@ def repair_owner(paths: list[Path], target_sid_str: str | None = None) -> bool:
     """
     if sys.platform != "win32":
         return True
+    with _privileges("SeTakeOwnershipPrivilege", "SeRestorePrivilege", "SeBackupPrivilege"):
+        return _repair_owner(paths, target_sid_str)
 
-    for privilege in ("SeTakeOwnershipPrivilege", "SeRestorePrivilege", "SeBackupPrivilege"):
-        _enable_privilege(privilege)
 
+def _repair_owner(paths: list[Path], target_sid_str: str | None) -> bool:
     user_sid = None
     if target_sid_str:
         try:
