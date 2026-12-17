@@ -423,7 +423,7 @@ class TerminalBridgeServer:
             stop.set()
         # The shell has ended (exit, server or network gone). Close the socket
         # after its last output, so the page shows "Session closed" and
-        # "Reconnect" at once. Up to 1.8.0 nothing closed it: the terminal
+        # "Reconnect" at once. Up to 1.8.1 nothing closed it: the terminal
         # looked frozen until the next key press.
         if session.websocket is not None:
             try:

@@ -290,7 +290,7 @@ def runs_on_open(name: str, program_for: Callable[[str], str] = _associated_prog
     Trailing dots and spaces do not count, Windows drops them ("x.bat. ").
 
     Every type is checked against the program Windows assigns, not only the
-    listed ones: up to 1.8.0 a .pyc or .pyo from a server opened in py.exe
+    listed ones: up to 1.8.1 a .pyc or .pyo from a server opened in py.exe
     without a warning.
     """
     _stem, dot, ext = name.rstrip(". ").lower().rpartition(".")

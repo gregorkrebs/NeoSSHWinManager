@@ -510,7 +510,7 @@ class LoginDialog(FramelessDialog):
     def _on_login_user_changed(self):
         """
         The lockout belongs to one name (AuthManager.authenticate checks it per
-        name): another account can sign in at once. Up to 1.8.0 the name field
+        name): another account can sign in at once. Up to 1.8.1 the name field
         was locked too, and nobody could sign in for up to 7 days.
         """
         if self._lockout_remaining > 0 and \

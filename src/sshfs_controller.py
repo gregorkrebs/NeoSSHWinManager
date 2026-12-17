@@ -1245,7 +1245,7 @@ class SSHFSController:
     @staticmethod
     def restart_explorer():
         """
-        Restart the Explorer of this Windows session only. Up to 1.8.0
+        Restart the Explorer of this Windows session only. Up to 1.8.1
         "taskkill /IM explorer.exe" ran without a filter: with "Always run as
         administrator" it also ended the Explorer of every other user signed
         in to the PC (Remote Desktop, fast user switching).

@@ -58,7 +58,7 @@ def _program_of_window(hwnd) -> str:
 def is_app_window(title: str, program: str) -> bool:
     """
     A window of this app: the title holds the app's name and the window
-    belongs to the same program as this process. Up to 1.8.0 the title was
+    belongs to the same program as this process. Up to 1.8.1 the title was
     enough, and a browser tab of the app's website ("NEO SSH-Win Manager")
     came to the front instead of the app hidden in the tray.
     """

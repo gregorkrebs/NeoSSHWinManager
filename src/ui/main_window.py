@@ -456,7 +456,7 @@ class MainWindow(FramelessMainWindow):
         # instance is closed before the next one is created, so each new
         # instance is the first of its name. If another process took the name
         # in between, we do not join its pipe (ERROR_ACCESS_DENIED) and keep
-        # retrying until it is gone. Up to 1.8.0 only the very first instance
+        # retrying until it is gone. Up to 1.8.1 only the very first instance
         # had FILE_FLAG_FIRST_PIPE_INSTANCE.
         squat_logged = False
         while self._ipc_running:
@@ -6275,7 +6275,7 @@ class MainWindow(FramelessMainWindow):
         """
         Show the tabs of conn_id, or the empty page while it has none.
 
-        All hosts share one stack. Up to 1.8.0 opening the terminal of a host
+        All hosts share one stack. Up to 1.8.1 opening the terminal of a host
         without a session left the panel of the host before on screen, under
         the new host's name: what was typed for B ran on A.
         """

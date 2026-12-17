@@ -8,6 +8,59 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## [Unreleased]
+
+Fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.
+
+### What changes for you
+
+- **`.pyc` and `.pyo` files from a server ask before they run.** Windows opens them with the Python launcher, which also runs plain source code saved under these names. The app now checks the program Windows assigns to every file type, not only to known ones: a file that opens in Python, Perl, Ruby, PHP, Lua, Tcl, AutoHotkey or AutoIt counts as a program, whatever its extension.
+- **The terminal of a host no longer shows the session of another host.** Opening the terminal of a host without a session left the shell of the host opened before on screen, under the new host's name, and what you typed ran on that other server. The terminal now stays empty until the new session is up. A session that comes up while you look at another host stays in the background, and cancelling the login question goes back to the host's details.
+- **Terminal: a session that ended is shown at once.** After `exit`, a server restart or a lost network, "Session closed" and "Reconnect" appeared only after the next key press; until then the terminal looked frozen.
+- **Terminal: dropping a file onto it no longer ends the session.** The file replaced the terminal page, and the session could not be reached any more.
+- **Terminal: hyperlinks work** (`ls --hyperlink`, gcc, systemd). They asked and then opened nothing. As their text can differ from where they lead, the app shows the address first, with host names spelled in plain letters (Punycode) so that a look-alike name stands out, and opens it in your browser if you agree. Only http and https addresses.
+- **FTP: names that begin with a space are taken as they are.** Deleting the folder ` backup` emptied and deleted `backup`. A link whose name contains ` -> ` is left out of the listing, as the line does not show where its name ends: deleting `a -> b -> c` deleted the file `a`.
+- **A lockout no longer blocks other accounts.** After too many wrong passwords for one name, the name field was locked too, so nobody could sign in on the PC until the lockout ran out (up to 7 days). Only the password of that name is locked now. A new account does not take over the lockout of a deleted account with the same name, and wrong guesses for a name before its account existed do not count.
+- **Starting the app a second time brings the app to the front**, not a browser window that shows the app's website.
+- **CLI: vim, less and htop fit the console window** and follow when you resize it. The session always told the server 220 × 50 characters.
+- **"Restart Explorer" only restarts your own Explorer.** Run with administrator rights, the app could also end the Explorer of other users signed in to the PC, for example over Remote Desktop. The same happened after "Fix ghost drives".
+
+<details>
+<summary>Technical details</summary>
+
+#### Opening files from the server
+
+- `runs_on_open()` asks Windows for the program of every type. A type outside `_RUNS_ON_OPEN` and `PATHEXT` counts as running when that program is an interpreter (`_INTERPRETERS`: Python, Perl, Ruby, PHP, Lua, Tcl, AutoIt, AutoHotkey, the Windows script hosts, ...); for listed types `_SCRIPT_HOSTS` also counts Explorer, rundll32, mmc, control and hh, which open archives and pictures too. `_is_one_of()` ignores version numbers (`python3.12.exe`). `.pyc` and `.pyo` are listed: `py.exe` runs plain source saved under these names on any Python version.
+
+#### Terminal
+
+- The terminal stack got an empty page (`terminalBlank`). `_show_terminal_of()` shows the active tab of the host or that page; `_open_terminal_panel()` calls it before a new session starts and opens the host's details when no session was started. `_on_terminal_connected()` only shows the new session when its host is the one in the panel.
+- `TerminalBridgeServer._ssh_to_ws()` closes the WebSocket (1000, "Session ended") after the last output of an ended channel.
+- New `TerminalPage` (a `QWebEnginePage`): `NavigateOnDropEnabled` is off, and `acceptNavigationRequest()` accepts only the first main-frame navigation, the `data:` URL of `setHtml()`. The page also cancels `dragover` and `drop`.
+- xterm.js gets a `linkHandler` (http and https only) that calls the new slot `TerminalWebBridge.openLink()`. It shows the encoded address (`QUrl.toEncoded()`, hosts in Punycode, a break allowed every 60 characters) in a `StyledMessageBox` and opens it with `QDesktopServices` on "Open in browser". The default handler used `confirm()` and `window.open()`, which do nothing in the embedded page. New keys `terminal.open_link.*` in all languages.
+
+#### FTP, accounts, start and CLI
+
+- `_UNIX_LIST_RE` expects exactly one space between the date and the name; `\s+` dropped the leading spaces of the name. `_parse_list_line()` leaves out link lines with more than one ` -> `.
+- `LoginDialog` locks only the password field; changing the name ends the countdown when the lockout was for another name (`_on_login_user_changed()`). New `_forget_login_attempts()` in `auth_manager`, called by `admin_reset_password()`, `delete_user()` and `register()`.
+- `single_instance.is_app_window()` requires the title and the program of the window's process (`QueryFullProcessImageNameW`) to be this app's.
+- The CLI opens its PTY with the console size (`shutil.get_terminal_size()`) and passes changes on with `resize_pty()`, checked at most every 0.25 s (`_ConsoleSizeWatch`).
+- `restart_explorer()` ends only the Explorer of the own session (`taskkill /FI "SESSION eq <id>"`, id from `ProcessIdToSessionId`) and does nothing when the session cannot be read.
+
+#### Hardening
+
+- The IPC listener creates every pipe instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`, not only the first, and closes each instance in a `finally`. A name taken by another process between two requests is not joined. Clients connect with `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`, so a server can identify them but not act under their account.
+- New `src/utils/system_programs.py`: `explorer.exe`, `taskkill.exe`, `net.exe` and `label.exe` are started from the Windows folder (`%SystemRoot%`) by full path. Windows searches the folder of the app and the current folder first for a bare program name.
+- The release workflow checks out with `persist-credentials: false`, so the token is not stored in `.git/config` for later steps.
+- `cryptography` 48.0.1: its wheels bring a fixed OpenSSL (GHSA-537c-gmf6-5ccf).
+- Removed modules nothing used: `settings_dialog.py`, `add_edit_dialog.py`, `system_info_dialog.py`, `loading_overlay.py` and `UserManagementDialog`. `tests/test_ui_translations.py` checks every module for fixed texts now and fails if a removed one comes back.
+- New `tests/test_fifth_review.py`; tests that expected bare program names now expect full paths.
+
+</details>
+
+---
+
+
 ## [1.8.1]
 
 Fixes from four security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.

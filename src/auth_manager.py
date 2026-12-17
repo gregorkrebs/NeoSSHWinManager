@@ -150,7 +150,7 @@ def _forget_login_attempts(username: str) -> None:
     """
     Drop the failed attempts and lockout of a name: after a password reset,
     when its account is deleted and when an account of this name is created.
-    Up to 1.8.0 a deleted account passed its lockout on to a new one of the
+    Up to 1.8.1 a deleted account passed its lockout on to a new one of the
     same name, which was refused with its right password.
     """
     key = (username or "").strip().lower()

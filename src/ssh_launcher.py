@@ -119,7 +119,7 @@ def _render_terminal_text(raw: bytes) -> str:
 def _console_size() -> tuple[int, int]:
     """
     Columns and rows of the console window, 80 x 24 if there is none. Up to
-    1.8.0 the CLI session always told the server 220 x 50: vim, less and htop
+    1.8.1 the CLI session always told the server 220 x 50: vim, less and htop
     drew past the window, and resizing it had no effect.
     """
     size = shutil.get_terminal_size(fallback=(80, 24))

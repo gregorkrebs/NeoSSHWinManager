@@ -696,7 +696,7 @@ def _perm_string(facts: dict, is_dir: bool) -> str:
 
 # "drwxr-xr-x  2 owner group     4096 Jan 15 12:34 name"
 # Exactly one space before the name, as ls writes it: the rest of the line is
-# the name, leading spaces included. Up to 1.8.0 "\s+" took them away, and
+# the name, leading spaces included. Up to 1.8.1 "\s+" took them away, and
 # deleting the folder " backup" emptied and deleted "backup".
 _UNIX_LIST_RE = re.compile(
     r"^(?P<perms>[bcdlps\-][rwxSsTt\-]{9})[+@.]?\s+"
