@@ -62,6 +62,22 @@ jobs:
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           & $iscc installer\NeoSSHWinManager.iss
 
+      # In-app updates and winget install silently. A setup page that waits for
+      # an answer ends such a run without a message, and nobody gets the update.
+      - name: Check the silent installation
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist_installer\*.exe | Select-Object -First 1).FullName
+          $log = "$env:RUNNER_TEMP\setup.log"
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -PassThru -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\NeoSSHWinManager\NeoSSHWinManager.exe"
+          $want = (Get-Content src\version.txt -Raw).Trim()
+          $got = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.ProductVersion } else { 'nothing' }
+          if ($p.ExitCode -ne 0 -or $got -ne $want) {
+            Get-Content $log -Tail 40
+            throw "Silent installation: exit code $($p.ExitCode), installed $got instead of $want."
+          }
+
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

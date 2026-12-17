@@ -8,9 +8,9 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
-## [Unreleased]
+## [1.9.0]
 
-New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host and an encrypted backup of your connections. Also Ukrainian as the twelfth language, a language choice after every update, and fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.
+New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host, an encrypted backup of your connections and WinFsp updates from within the app. Also Ukrainian as the twelfth language, a language choice after every update, and fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.
 
 ### What changes for you
 
@@ -107,6 +107,7 @@ New features for everyday work: the terminal in a window of its own, search, cop
 - paramiko 5 offers no SHA-1 (`ssh-rsa` signatures, `diffie-hellman-group1/14-sha1`, `diffie-hellman-group-exchange-sha1`) and negotiates `mlkem768x25519-sha256` first. `_ALGORITHMS_FOR_KEY_TYPE` keeps `ssh-rsa`: it only orders what paramiko offers. `test_sftp_hostkey.py` expects the RSA algorithms paramiko offers; `test_node_network.py` gives `pytest.approx()` flat lists (pytest 9.2 refuses nested ones).
 - xterm.js 6.0.0 with `@xterm/addon-fit` 0.11.0 and `@xterm/addon-web-links` 0.12.0 (the unscoped `xterm` packages are deprecated), byte for byte from npm; the addons are now `addon-fit.js` and `addon-web-links.js`. xterm.js 6 no longer sends Ctrl+arrow for Alt+arrow: `TermTools.altArrow()` keeps Alt+Left/Right as word jumps in bash (AltGr, Shift and the Windows key keep their own sequences). It scrolls 50 px per wheel step where 5.3 scrolled about 100 px: `scrollSensitivity: 2` keeps the speed (5, 14 and 24 lines for 1, 3 and 5 steps in both). Checked with real mouse and keyboard input in headless Edge (DevTools protocol) against 5.3: wheel, Ctrl+wheel, the keys, search, mouse selection, copy, paste, links and OSC 8 links behave the same.
 - Release workflow: `actions/checkout` v7.0.1, `actions/setup-python` v7.1.0 and `actions/upload-artifact` v7.0.2 (Node 24), still pinned to commit SHAs. Their inputs used here did not change.
+- The setup skips its new language page in silent runs (`ShouldSkipPage`): without an answer there, in-app updates and winget installations stopped without a message. The release workflow installs the finished setup silently and stops before the upload when that fails. Checked on a clean Windows with the released 1.8.0 under a standard account and as administrator: it updates itself to 1.9.0, starts again and keeps its connections and passwords.
 - `repair_owner()` enables SeTakeOwnership-, SeRestore- and SeBackupPrivilege only for the repair (`_privileges()` restores the earlier state). An elevated app that repaired its folder at the start kept them for the whole session, so listing a folder skipped its permissions; on the elevated runner of the release workflow this also made a later test fail.
 - `test_prereq_install.py` starts Windows PowerShell without the module path of PowerShell 7, the workflow's shell: with it, `Get-AuthenticodeSignature` could not be loaded.
 - Code scanning (CodeQL), first run on 17 December: the paste test in `test_third_review.py` no longer accepts the test server's host key blindly (`AutoAddPolicy`); it knows the key beforehand and refuses others (alert #1). Alert #2 is the SSH_ASKPASS hand-over in `main.py`: OpenSSH reads the password from the helper's standard output, a pipe it opened; nothing is logged. Dismissed as a false positive, with a comment at the line.
@@ -120,7 +121,7 @@ New tests: `test_terminal_tools.py`, `test_terminal_window.py`, `test_notes_and_
 
 ## [1.8.1]
 
-Fixes from four security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
+Not released on its own, part of 1.9.0. Fixes from four security reviews of 1.8.0: protection against manipulated servers and import files, file operations that could lose data, and several things that did not work.
 
 ### What changes for you
 
