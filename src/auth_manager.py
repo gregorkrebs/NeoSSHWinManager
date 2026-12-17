@@ -146,6 +146,19 @@ def _clear_login_attempt_from_db(key: str) -> None:
         logger.warning(f"Login-Attempt konnte nicht aus DB gelöscht werden: {e}")
 
 
+def _forget_login_attempts(username: str) -> None:
+    """
+    Drop the failed attempts and lockout of a name: after a password reset,
+    when its account is deleted and when an account of this name is created.
+    Up to 1.8.0 a deleted account passed its lockout on to a new one of the
+    same name, which was refused with its right password.
+    """
+    key = (username or "").strip().lower()
+    with _LOGIN_LOCK:
+        _login_attempts.pop(key, None)
+    _clear_login_attempt_from_db(key)
+
+
 # Load persisted attempts when this module is first imported.
 # This ensures lockouts survive process restarts (FINDING-05).
 _load_login_attempts_from_db()
@@ -595,6 +608,8 @@ class AuthManager:
                     (user_id,)
                 )
 
+        # Guesses for this name from before the account existed do not count.
+        _forget_login_attempts(username)
         user = AppUser(
             id=user_id,
             username=username.strip(),
@@ -824,10 +839,7 @@ class AuthManager:
 
         # The new password must work at once: a lockout from the guesses that
         # led to the reset would otherwise hold for up to 7 days.
-        key = row["username"].strip().lower()
-        with _LOGIN_LOCK:
-            _login_attempts.pop(key, None)
-        _clear_login_attempt_from_db(key)
+        _forget_login_attempts(row["username"])
 
         logger.warning(f"Admin-Reset: Passwort für user_id={user_id} neu generiert, "
                        f"{removed} verschlüsselte Verbindung(en) gelöscht.")
@@ -842,7 +854,11 @@ class AuthManager:
         if not Session.is_admin():
             raise PermissionError("delete_user: Admin-Rechte erforderlich")
         with get_connection() as conn:
+            row = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        # A new account of the same name starts without the old one's lockout.
+        if row is not None:
+            _forget_login_attempts(row["username"])
         return True
 
     @staticmethod

@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.app_logger import logger
+from src.utils.system_programs import system_program
 from src.filebrowser import commands
 from src.filebrowser.fs import FsError, LocalFS, RecycleFailed
 from src.filebrowser.history import (
@@ -1397,7 +1398,7 @@ class FileBrowserView(QWidget):
 
     def show_in_explorer(self, entries: list[FileEntry]) -> None:
         if entries:
-            subprocess.Popen(["explorer", "/select,", entries[0].path])
+            subprocess.Popen([system_program("explorer.exe"), "/select,", entries[0].path])
 
     def terminal_here(self, pane: FilePane) -> None:
         session = pane.session

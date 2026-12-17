@@ -116,6 +116,39 @@ def _render_terminal_text(raw: bytes) -> str:
     return "\n".join("".join(line) for line in lines)
 
 
+def _console_size() -> tuple[int, int]:
+    """
+    Columns and rows of the console window, 80 x 24 if there is none. Up to
+    1.8.0 the CLI session always told the server 220 x 50: vim, less and htop
+    drew past the window, and resizing it had no effect.
+    """
+    size = shutil.get_terminal_size(fallback=(80, 24))
+    return max(size.columns, 1), max(size.lines, 1)
+
+
+class _ConsoleSizeWatch:
+    """Passes a changed console size on to the remote PTY, at most every 0.25 s."""
+
+    def __init__(self, channel, size: tuple[int, int], read_size=_console_size, clock=None):
+        import time
+        self._channel, self._size, self._read = channel, size, read_size
+        self._clock = clock or time.monotonic
+        self._checked = self._clock()
+
+    def poll(self) -> None:
+        now = self._clock()
+        if now - self._checked < 0.25:
+            return
+        self._checked = now
+        size = self._read()
+        if size != self._size:
+            self._size = size
+            try:
+                self._channel.resize_pty(width=size[0], height=size[1])
+            except Exception as e:
+                logger.debug(f"CLI: resize_pty failed: {e}")
+
+
 def _cap_for_log(text: str) -> tuple[str, bool]:
     """Kappt Text auf _CLI_LOG_MAX_BYTES (UTF-8). Gibt (text, truncated) zurück."""
     encoded = text.encode("utf-8", errors="replace")
@@ -525,8 +558,10 @@ def launch_ssh_in_current_terminal(conn_data: dict, exec_command: str = None, cl
     transcript = bytearray()
     transcript_truncated = False
 
-    channel = client.invoke_shell(term="xterm-256color", width=220, height=50)
+    cols, rows = _console_size()
+    channel = client.invoke_shell(term="xterm-256color", width=cols, height=rows)
     channel.settimeout(0.0)
+    size_watch = _ConsoleSizeWatch(channel, (cols, rows))
 
     stop_event = threading.Event()
 
@@ -581,6 +616,7 @@ def launch_ssh_in_current_terminal(conn_data: dict, exec_command: str = None, cl
 
     try:
         while not channel.closed:
+            size_watch.poll()
             # Read output from the server and write it directly to stdout
             if channel.recv_ready():
                 data = channel.recv(4096)

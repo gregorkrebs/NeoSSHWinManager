@@ -695,11 +695,14 @@ def _perm_string(facts: dict, is_dir: bool) -> str:
 
 
 # "drwxr-xr-x  2 owner group     4096 Jan 15 12:34 name"
+# Exactly one space before the name, as ls writes it: the rest of the line is
+# the name, leading spaces included. Up to 1.8.0 "\s+" took them away, and
+# deleting the folder " backup" emptied and deleted "backup".
 _UNIX_LIST_RE = re.compile(
     r"^(?P<perms>[bcdlps\-][rwxSsTt\-]{9})[+@.]?\s+"
     r"\d+\s+\S+\s+\S+\s+"
     r"(?P<size>\d+)\s+"
-    r"(?P<date>\w{3}\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4}))\s+"
+    r"(?P<date>\w{3}\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4})) "
     r"(?P<name>.+)$"
 )
 
@@ -734,7 +737,12 @@ def _parse_list_line(line: str) -> tuple[str, int, float, str, bool, bool] | Non
         name = m.group("name")
         is_dir = perms.startswith("d")
         if perms.startswith("l") and " -> " in name:
-            # Symlink: keep the link name, drop the target.
+            # Symlink: keep the link name, drop the target. With a second
+            # " -> " the line does not say where the name ends: "a -> b -> c"
+            # was taken for the link "a", and deleting it deleted the file a.
+            if name.count(" -> ") > 1:
+                logger.warning("FTP: Link mit mehrdeutigem Namen ausgelassen: %r", name)
+                return None
             name = name.split(" -> ", 1)[0]
         return (
             name,

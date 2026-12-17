@@ -551,6 +551,9 @@
   "terminal.new_session": "開啟另一個工作階段",
   "terminal.end_session": "結束工作階段",
   "terminal.session_tab": "工作階段 {n}",
+  "terminal.open_link.title": "開啟連結？",
+  "terminal.open_link.body": "終端機中的此連結指向：\n\n{url}\n\n要在瀏覽器中開啟嗎？",
+  "terminal.open_link.open": "在瀏覽器中開啟",
 
   "card.menu.mount": "連線",
   "card.menu.unmount": "中斷連線",

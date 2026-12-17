@@ -713,7 +713,11 @@ class _Tabs:
         self._bridge_server = object()
         self._mgr = SimpleNamespace(get_by_id=lambda i: object())
         self._prepare_auth = lambda conn: login
-        self.closed, self.started = [], []
+        self._panel_mode, self._panel_conn_id = None, None
+        self.closed, self.started, self.shown = [], [], []
+
+    def _show_terminal_of(self, conn_id):
+        self.shown.append(conn_id)
 
     def _teardown_session_key(self, key):
         self.closed.append(key)

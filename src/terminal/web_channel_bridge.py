@@ -3,7 +3,25 @@ QWebChannel bridge object exposed to xterm.js for terminal resize signals.
 """
 
 from __future__ import annotations
-from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QObject, QUrl, pyqtSignal, pyqtSlot
+
+
+def web_url(uri: str) -> QUrl | None:
+    """uri as an http(s) address with a host, else None."""
+    url = QUrl(uri, QUrl.ParsingMode.StrictMode)
+    if url.isValid() and url.scheme().lower() in ("http", "https") and url.host():
+        return url
+    return None
+
+
+def shown_address(url: QUrl) -> str:
+    """
+    The address as it is sent: host names in Punycode, so a look-alike host
+    ("pаypal.com" with a Cyrillic а) cannot pass for the real one. Breaks are
+    allowed every 60 characters, a long address would widen the dialog.
+    """
+    text = bytes(url.toEncoded()).decode("ascii", "replace")
+    return "\u200b".join(text[i:i + 60] for i in range(0, len(text), 60))
 
 
 class TerminalWebBridge(QObject):
@@ -11,8 +29,9 @@ class TerminalWebBridge(QObject):
     Exposed to JavaScript via QWebChannel as 'bridge'.
 
     xterm.js calls bridge.resize(cols, rows) when the terminal dimensions
-    change, bridge.reconnect() when the user presses "Reconnect" and
-    bridge.openUrl(uri) when a link in the output is clicked.
+    change, bridge.reconnect() when the user presses "Reconnect",
+    bridge.openUrl(uri) when an address in the output is clicked and
+    bridge.openLink(uri) for a hyperlink (OSC 8).
     """
 
     reconnect_requested = pyqtSignal()
@@ -30,10 +49,29 @@ class TerminalWebBridge(QObject):
     @pyqtSlot(str)
     def openUrl(self, uri: str):
         """A link clicked in the terminal: http(s) only, in the default browser."""
-        from PyQt6.QtCore import QUrl
         from PyQt6.QtGui import QDesktopServices
-        url = QUrl(uri, QUrl.ParsingMode.StrictMode)
-        if url.isValid() and url.scheme().lower() in ("http", "https") and url.host():
+        url = web_url(uri)
+        if url is not None:
+            QDesktopServices.openUrl(url)
+
+    @pyqtSlot(str)
+    def openLink(self, uri: str):
+        """
+        A hyperlink (OSC 8) clicked in the terminal. Unlike a printed address,
+        its text can differ from where it leads, so the address is shown first.
+        """
+        from PyQt6.QtGui import QDesktopServices
+        from PyQt6.QtWidgets import QWidget
+        from src.i18n import tr
+        from src.ui.dialogs.styled_message_box import StyledMessageBox
+        url = web_url(uri)
+        if url is None:
+            return
+        parent = self.parent() if isinstance(self.parent(), QWidget) else None
+        if StyledMessageBox.question(
+                parent, tr("terminal.open_link.title"),
+                tr("terminal.open_link.body").format(url=shown_address(url)),
+                yes_text=tr("terminal.open_link.open"), no_text=tr("dialog.cancel")):
             QDesktopServices.openUrl(url)
 
     @pyqtSlot()

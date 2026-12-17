@@ -552,6 +552,9 @@
   "terminal.new_session": "Открыть ещё один сеанс",
   "terminal.end_session": "Завершить сеанс",
   "terminal.session_tab": "Сеанс {n}",
+  "terminal.open_link.title": "Открыть ссылку?",
+  "terminal.open_link.body": "Эта ссылка в терминале ведёт на:\n\n{url}\n\nОткрыть её в браузере?",
+  "terminal.open_link.open": "Открыть в браузере",
 
   "card.menu.mount": "Подключить",
   "card.menu.unmount": "Отключить",

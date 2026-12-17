@@ -31,6 +31,9 @@ jobs:
           # Build the tagged sources. Without a ref, a manual run builds the
           # branch it was started from and uploads that to the given tag.
           ref: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+          # The write token is not left in .git/config while pip and the
+          # tests run; the upload step gets it as GH_TOKEN.
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0

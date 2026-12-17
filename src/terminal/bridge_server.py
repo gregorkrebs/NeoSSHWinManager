@@ -421,6 +421,15 @@ class TerminalBridgeServer:
                         break
         finally:
             stop.set()
+        # The shell has ended (exit, server or network gone). Close the socket
+        # after its last output, so the page shows "Session closed" and
+        # "Reconnect" at once. Up to 1.8.0 nothing closed it: the terminal
+        # looked frozen until the next key press.
+        if session.websocket is not None:
+            try:
+                await session.websocket.close(1000, "Session ended")
+            except Exception:
+                pass
 
     @staticmethod
     def _recv_channel(channel, stop: threading.Event | None = None) -> bytes | None:

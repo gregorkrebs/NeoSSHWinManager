@@ -91,11 +91,13 @@ def test_ftp_explorer_refuses_a_host_explorer_would_split():
     from urllib.parse import quote
     from src.config import PROTOCOL_FTP
     from src.ssh_args import is_valid_host
+    from src.utils.system_programs import system_program
 
     def run(host):
         popen = Mock()
         ns = {"subprocess": SimpleNamespace(Popen=popen), "tr": lambda k, **kw: k,
-              "quote": quote, "PROTOCOL_FTP": PROTOCOL_FTP, "is_valid_host": is_valid_host}
+              "quote": quote, "PROTOCOL_FTP": PROTOCOL_FTP, "is_valid_host": is_valid_host,
+              "system_program": system_program}
         exec(_method("_open_ftp_in_explorer"), ns)
         conn = SimpleNamespace(is_ftp=True, protocol=PROTOCOL_FTP, protocol_label="FTP",
                                user="u", host=host, port=21, remote_path="/pub", name="n")
@@ -108,7 +110,7 @@ def test_ftp_explorer_refuses_a_host_explorer_would_split():
     popen.assert_not_called()
     fake._err_popup.assert_called_once()
     popen, _ = run("2001:db8::5")
-    popen.assert_called_once_with(["explorer.exe", "ftp://u@[2001:db8::5]/pub"])
+    popen.assert_called_once_with([system_program("explorer.exe"), "ftp://u@[2001:db8::5]/pub"])
 
 
 # ── F2 debug shortcut ────────────────────────────────────────────────────────

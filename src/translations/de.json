@@ -552,6 +552,9 @@
   "terminal.new_session": "Weitere Session öffnen",
   "terminal.end_session": "Session beenden",
   "terminal.session_tab": "Session {n}",
+  "terminal.open_link.title": "Link öffnen?",
+  "terminal.open_link.body": "Dieser Link im Terminal führt zu:\n\n{url}\n\nIm Browser öffnen?",
+  "terminal.open_link.open": "Im Browser öffnen",
 
   "card.menu.mount": "Verbinden",
   "card.menu.unmount": "Trennen",

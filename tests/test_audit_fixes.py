@@ -117,6 +117,16 @@ def test_import_takes_a_local_key():
     ("app.js", r"C:\Program Files\Microsoft VS Code\Code.exe", False),
     ("tool.jar", r"C:\Java\bin\javaw.exe", True), ("notes.txt", "notepad.exe", False),
     ("README", "", False), (".bashrc", "", False),
+    # Types outside the list count by the program Windows assigns (fifth review).
+    ("report.pyc", r"C:\Windows\py.exe", True), ("report.pyo", r"C:\Windows\py.exe", True),
+    ("report.pyo", "", True), ("tool.rb", r"C:\Ruby33\bin\ruby.exe", True),
+    ("tool.pl", r"C:\Strawberry\perl\bin\perl.exe", True),
+    ("macro.ahk", r"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe", True),
+    ("x.tcl", r"C:\Tcl\bin\wish86t.exe", True), ("x.foo", r"C:\Python312\python3.12.exe", True),
+    ("tool.rb", r"C:\Windows\System32\OpenWith.exe", False),
+    ("site.zip", r"C:\WINDOWS\Explorer.exe", False), ("photo.jpg", "", False),
+    ("photo.jpg", r"C:\Windows\System32\rundll32.exe", False),
+    ("notes.md", r"C:\Program Files\Microsoft VS Code\Code.exe", False),
 ])
 def test_runs_on_open(name, program, runs):
     from src.filebrowser.model import runs_on_open
@@ -251,7 +261,8 @@ def test_quit_ends_only_the_processes_of_its_own_drives(monkeypatch):
     monkeypatch.setattr(sshfs_controller.subprocess, "run",
                         lambda cmd, **kw: killed.append(cmd))
     remaining = sshfs_controller.SSHFSController().kill_mount_processes(["X:", "Y:"])
-    assert killed == [["taskkill", "/F", "/PID", "101"]]
+    from src.utils.system_programs import system_program
+    assert killed == [[system_program("taskkill.exe"), "/F", "/PID", "101"]]
     assert remaining == ["Y:"]
 
 

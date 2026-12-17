@@ -217,7 +217,7 @@ def local_relative(directory: str, rel: str) -> str:
 _RUNS_ON_OPEN = frozenset((
     "exe com scr pif bat cmd js jse vbs vbe wsf wsh wsc sct hta msi msp msix appx "
     "msixbundle appxbundle appinstaller application appref-ms gadget msc cpl reg lnk "
-    "url website scf chm jar jnlp py pyw pyz pyzw sh ps1 settingcontent-ms library-ms "
+    "url website scf chm jar jnlp py pyw pyz pyzw pyc pyo sh ps1 settingcontent-ms library-ms "
     "searchconnector-ms rdp theme themepack deskthemepack diagcab xll"
 ).split())
 
@@ -241,13 +241,28 @@ def mark_from_internet(path: str) -> None:
     except OSError:
         pass
 
-# Programs that run a script they are given. Any other program assigned to
-# .js, .py, ... is taken for an editor.
-_SCRIPT_HOSTS = frozenset((
+# Interpreters: whatever file they are given, they run it. A file of any
+# type that Windows opens with one of them is a program, also when the type
+# is not in _RUNS_ON_OPEN (.pyc and .pyo go to py.exe, which also runs plain
+# source saved under these names; .rb, .pl, .ahk with Ruby, Perl, AutoHotkey).
+_INTERPRETERS = frozenset((
     "wscript cscript mshta cmd powershell pwsh python pythonw py pyw java javaw javaws "
-    "node deno bun sh bash git-bash wsl regedit regsvr32 rundll32 msiexec mmc control hh "
-    "explorer"
+    "node deno bun sh bash git-bash wsl perl wperl ruby rubyw php php-win php-cgi lua wlua "
+    "tclsh wish autoit3 autoit3_x64 regedit regsvr32 msiexec"
 ).split())
+
+# Programs that run, install or follow a file of the types in _RUNS_ON_OPEN.
+# Any other program assigned to .js, .py, ... is taken for an editor. Explorer
+# and rundll32 only count there: they also open archives and pictures.
+_SCRIPT_HOSTS = _INTERPRETERS | frozenset("rundll32 mmc control hh explorer".split())
+
+
+def _is_one_of(program: str, hosts: frozenset) -> bool:
+    """program ("python3.12.exe") is one of hosts, version numbers aside."""
+    name = program[:-4] if program.endswith(".exe") else program
+    if name.startswith("autohotkey"):          # AutoHotkey64, AutoHotkeyU64, AutoHotkeyUX
+        return True
+    return name in hosts or re.sub(r"[\d.]+t?$", "", name) in hosts
 
 
 def _associated_program(extension: str) -> str:
@@ -273,16 +288,19 @@ def runs_on_open(name: str, program_for: Callable[[str], str] = _associated_prog
     has assigned an editor to the type.
 
     Trailing dots and spaces do not count, Windows drops them ("x.bat. ").
+
+    Every type is checked against the program Windows assigns, not only the
+    listed ones: up to 1.8.0 a .pyc or .pyo from a server opened in py.exe
+    without a warning.
     """
     _stem, dot, ext = name.rstrip(". ").lower().rpartition(".")
     if not dot:
         return False
-    if ext not in _RUNS_ON_OPEN and f".{ext}" not in os.environ.get("PATHEXT", "").lower().split(";"):
-        return False
+    listed = ext in _RUNS_ON_OPEN or f".{ext}" in os.environ.get("PATHEXT", "").lower().split(";")
     program = ntpath.basename(program_for(ext)).lower()
     if not program.endswith(".exe"):
-        return True                    # the file itself is the program ("%1"), or unknown
-    return program[:-4] in _SCRIPT_HOSTS
+        return listed                  # the file itself is the program ("%1"), or unknown
+    return _is_one_of(program, _SCRIPT_HOSTS if listed else _INTERPRETERS)
 
 
 def is_batch_file(program: str) -> bool:
