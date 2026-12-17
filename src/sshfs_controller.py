@@ -9,6 +9,7 @@
 
 import subprocess
 import os
+import re
 import sys
 import shutil
 import tempfile
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 from src.config import Connection
 from src.remote_os import detect_remote_os
 from src.remote_path import looks_like_windows_path, normalize_remote_input
-from src.ssh_args import is_safe_sshfs_value, is_valid_host
+from src.ssh_args import CYGWIN_SPECIAL, is_safe_sshfs_value, is_valid_host
 from src.ssh_identities import default_identity_files
 from src.ui.host_key_utils import confirm_host_key, default_known_hosts, openssh_config_path
 from src.utils.secure_memory import SecureBytes
@@ -34,6 +35,9 @@ WINFSP_DLL_PATHS = [
     r"C:\Program Files\WinFsp",
     r"C:\Program Files (x86)\WinFsp",
 ]
+# Older drivers let a program with an ordinary account gain system rights:
+# CVE-2026-3006 (up to 2.1.25156) and CVE-2026-7162 (up to 2.2.26112).
+WINFSP_SAFE_VERSION = (2, 2, 26183)
 
 
 @dataclass
@@ -44,7 +48,8 @@ class MountResult:
     # "drive_in_use" = the drive letter is already taken;
     # "auth_failed" = the server refused the login, or the key is missing;
     # "sftp_unavailable" = logged in, but the server did not start SFTP
-    # (message then explains it, with the server's own notice).
+    # (message then explains it, with the server's own notice);
+    # "prereq_missing" = WinFsp or SSHFS-Win is not installed.
     code: str = ""
 
 
@@ -122,28 +127,20 @@ def _is_safe_label(label: str) -> bool:
 
 def _is_safe_remote_path(path: str) -> bool:
     """
-    Validate that a remote path doesn't contain path traversal sequences.
-    Prevents server-side path traversal attacks.
+    A remote folder sshfs.exe receives as it is: no ".." component, no control
+    character, no backslash and nothing Cygwin reads in its command line
+    (quotes and * ? [ ] { }).
+
+    The path never reaches a shell: sshfs.exe is started with an argument
+    list and opens the folder over SFTP. "&", "(", ")", "!", "$", ";" and the
+    like are ordinary characters in folder names ("R&D", "Clients (old)").
     """
     if not path or not isinstance(path, str):
         return True  # Empty path is OK (defaults to /)
-
-    # SECURITY FIX: Normalize path and check for traversal
-    try:
-        normalized = os.path.normpath(path)
-    except Exception:
+    if ".." in path.split("/"):
         return False
-
-    # Check for path traversal
-    if '..' in normalized or normalized.startswith('/..'):
-        return False
-
-    # Reject shell metacharacters
-    dangerous = set(';|&`$(){}[]<>!\\"\'\n\r\t')
-    if any(c in dangerous for c in path):
-        return False
-
-    return True
+    return not any(c == "\\" or c in CYGWIN_SPECIAL or ord(c) < 32 or ord(c) == 127
+                   for c in path)
 
 
 def _ssh_host_key_check_option() -> str:
@@ -168,6 +165,33 @@ def _sshfs_opt(name: str, value: str) -> str:
     """
     escaped = value.replace(",", "\\,")
     return f"-o{name}={escaped}"
+
+
+def _cygwin_command(cmd: list[str], env: dict) -> list[str]:
+    """
+    The sshfs command line in a form Cygwin reads correctly; may add to env.
+
+    Started from a Windows process, Cygwin leaves the quotes around an
+    argument to its wildcard expansion, and that gives up on letters outside
+    ASCII: "user@host:/Büro 2" kept its quotes, so ssh logged in as '"user',
+    and with a Windows user folder like "C:\\Users\\Jörg Müller" nothing could
+    be mounted at all. Without the expansion (CYGWIN=noglob) the outer quotes
+    are removed, but a quote inside an argument can no longer be written:
+    quoted paths go through an environment variable, which ssh reads as
+    ${NAME}. Only used when needed, as that takes OpenSSH 8.4 or newer.
+    """
+    if not any(not arg.isascii() and any(c in ' \t"' for c in arg) for arg in cmd):
+        return cmd
+    env["CYGWIN"] = f"{env.get('CYGWIN', '')} noglob".strip()
+    result = []
+    for arg in cmd:
+        quoted = re.fullmatch(r'(-o\w+=)"([^"]*)"', arg)
+        if quoted:
+            name = f"NEOSSH_PATH_{len(result)}"
+            env[name] = quoted[2].replace("\\,", ",")        # see _sshfs_opt()
+            arg = f"{quoted[1]}${{{name}}}"
+        result.append(arg)
+    return result
 
 
 def _redact_remote(cmd: list[str], remote: str) -> str:
@@ -201,6 +225,31 @@ def _sshfs_network_connections() -> list[str]:
 
 def _has_winfsp() -> bool:
     return any(os.path.isdir(p) for p in WINFSP_DLL_PATHS)
+
+
+def winfsp_version() -> tuple[int, int, int] | None:
+    """The installed WinFsp version, e.g. (2, 1, 25156); None if it cannot be read."""
+    import win32api
+    for folder in WINFSP_DLL_PATHS:
+        for name in ("winfsp-x64.dll", "winfsp-a64.dll", "winfsp-x86.dll"):
+            path = os.path.join(folder, "bin", name)
+            if not os.path.isfile(path):
+                continue
+            try:
+                info = win32api.GetFileVersionInfo(path, "\\")
+            except Exception:
+                continue
+            high, low = info["FileVersionMS"], info["FileVersionLS"]
+            return high >> 16, high & 0xFFFF, low >> 16
+    return None
+
+
+def outdated_winfsp() -> str:
+    """The installed version as text if it has the holes fixed in 2.2, else ""."""
+    version = winfsp_version()
+    if version is None or version >= WINFSP_SAFE_VERSION:
+        return ""
+    return ".".join(str(n) for n in version)
 
 
 def _drive_letter_in_use(drive_letter: str) -> bool:
@@ -317,8 +366,8 @@ class SSHFSController:
         these drives are ended; "taskkill /IM sshfs.exe" also cut off drives
         of other programs and, run as administrator, of other users.
 
-        Returns the drives without such a process (net use mounts), which
-        need a normal unmount.
+        Returns the drives that need a normal unmount: without such a process
+        (net use mounts), or whose process could not be ended.
         """
         remaining = []
         for drive in drive_letters:
@@ -331,10 +380,13 @@ class SSHFSController:
                 remaining.append(f"{letter}:")
                 continue
             try:
-                subprocess.run(["taskkill", "/F", "/PID", str(pid)],
-                               capture_output=True, creationflags=0x08000000, timeout=5)
+                ended = subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                                       capture_output=True, creationflags=0x08000000,
+                                       timeout=5).returncode == 0
             except Exception:
-                remaining.append(f"{letter}:")
+                ended = False
+            if not ended and psutil.pid_exists(pid):
+                remaining.append(f"{letter}:")   # e.g. "access denied"
                 continue
             self._forget_mount_process(letter)
         return remaining
@@ -358,6 +410,7 @@ class SSHFSController:
         sshfs_exe = _find_sshfs_exe()
         return {
             "winfsp": _has_winfsp(),
+            "winfsp_outdated": outdated_winfsp(),
             "sshfs_win": sshfs_exe is not None,
             "sshfs_exe": sshfs_exe,
         }
@@ -400,8 +453,14 @@ class SSHFSController:
         from src.app_logger import logger
 
         sshfs_exe = _find_sshfs_exe()
-        if not sshfs_exe:
-            return MountResult(False, "sshfs.exe nicht gefunden. Bitte SSHFS-Win installieren.")
+        has_winfsp = _has_winfsp()
+        if not sshfs_exe or not has_winfsp:
+            from src.i18n import tr
+            from src.prereq_installer import missing_components, winget_command
+            missing = missing_components({"winfsp": has_winfsp, "sshfs_win": bool(sshfs_exe)})
+            return MountResult(False, tr("prereq.mount_missing",
+                                         names=" + ".join(c.name for c in missing),
+                                         command=winget_command(missing)), "prereq_missing")
 
         letter = self._drive_char(conn.drive_letter)
         if letter is None:
@@ -585,8 +644,7 @@ class SSHFSController:
             # SECURITY FIX (FINDING-07): Validate key_path for path traversal.
             # Prevents an attacker-controlled key_path value from escaping the
             # intended directory via ".." sequences.
-            normalized = os.path.normpath(key_path)
-            if '..' in normalized:
+            if ".." in os.path.normpath(key_path).split(os.sep):
                 return MountResult(False, "Ungültiger Key-Pfad: Path-Traversal erkannt")
 
             # Validate key file exists and is readable
@@ -630,6 +688,7 @@ class SSHFSController:
 
         env = os.environ.copy()
         env["PATH"] = f"{sshfs_bin_dir};{env.get('PATH', '')}"
+        cmd = _cygwin_command(cmd, env)
 
         proc = None
         try:

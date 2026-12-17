@@ -16,9 +16,23 @@ import os
 import shutil
 import tempfile
 
+import pytest
+
 _TEST_APPDATA = tempfile.mkdtemp(prefix="neosshwinmanager-tests-")
 os.environ["APPDATA"] = _TEST_APPDATA
 
 
 def pytest_unconfigure(config):
     shutil.rmtree(_TEST_APPDATA, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _winfsp_installed(monkeypatch):
+    """
+    A mount stops early with "prereq_missing" when WinFsp is not installed.
+    The GitHub runners have no WinFsp, so tests that fake sshfs.exe would
+    pass here and fail there; they all see WinFsp as installed. Tests of the
+    missing case set _has_winfsp themselves.
+    """
+    from src import sshfs_controller
+    monkeypatch.setattr(sshfs_controller, "_has_winfsp", lambda: True)

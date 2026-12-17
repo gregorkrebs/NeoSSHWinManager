@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
 import stat
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -151,17 +152,28 @@ _session_keys: dict[tuple[str, str], bytes] = {}
 
 
 def _host_matches(patterns: list[str], name: str) -> bool:
-    """A known_hosts host field (plain or hashed "|1|salt|hash") names `name`."""
+    """
+    A known_hosts host field names `name`, read as OpenSSH does: plain names,
+    "*" and "?" as wildcards, "!" in front of a pattern excludes the host, and
+    hashed names ("|1|salt|hash"). Upper and lower case are the same.
+    """
+    found = False
     for pattern in patterns:
-        if pattern == name:
-            return True
         if pattern.startswith("|1|"):
             try:
-                if hmac.compare_digest(paramiko.HostKeys.hash_host(name, pattern), pattern):
-                    return True
+                found = found or hmac.compare_digest(
+                    paramiko.HostKeys.hash_host(name, pattern), pattern)
             except Exception:
-                continue
-    return False
+                pass
+            continue
+        negated = pattern.startswith("!")
+        regex = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c)
+                        for c in pattern[negated:])
+        if re.fullmatch(regex, name, re.IGNORECASE | re.DOTALL):
+            if negated:
+                return False
+            found = True
+    return found
 
 
 def read_known_hosts(path: str, names) -> tuple[dict[str, list], set[bytes]]:

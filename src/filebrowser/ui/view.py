@@ -1434,6 +1434,11 @@ class FileBrowserView(QWidget):
         self._run(lambda: fs.stat(rjoin(directory, name)), checked, tr("fb.error.command_title"))
 
     def extract(self, pane: FilePane, entry: FileEntry) -> None:
+        # tar, unzip and Expand-Archive replace files of the same name.
+        if not StyledMessageBox.question(
+                self, tr("fb.menu.extract"), tr("fb.extract.confirm", name=entry.name),
+                yes_text=tr("fb.extract.start"), no_text=tr("dialog.cancel"), destructive=True):
+            return
         cmd = commands.extract_command(pane.fs.is_windows, entry.path, pane.current_dir)
         self._exec(cmd, pane, tr("fb.status.extracting"))
 

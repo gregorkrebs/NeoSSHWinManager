@@ -127,6 +127,24 @@ from src.i18n import tr
 from src.channel import display_name
 
 
+def _write_crash_report(text: str) -> None:
+    """
+    Append to %APPDATA%\\SSHWinManager\\crash_report.txt. Only the owner may
+    read it: a stack trace can hold host and user names.
+    """
+    try:
+        folder = Path(os.environ.get("APPDATA", str(Path.home()))) / "SSHWinManager"
+        folder.mkdir(parents=True, exist_ok=True)
+        report_path = folder / "crash_report.txt"
+        with open(report_path, "a", encoding="utf-8") as f:
+            f.write("\n" + "=" * 80 + "\n")
+            f.write(text)
+        from src.database import _set_secure_permissions
+        _set_secure_permissions(report_path)
+    except Exception:
+        pass
+
+
 def _install_global_exception_handlers():
     """
     Install process-wide exception handlers for UI and worker threads.
@@ -149,22 +167,7 @@ def _install_global_exception_handlers():
             err_text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
 
             # Persist for diagnostics.
-            try:
-                appdata = os.environ.get("APPDATA", str(Path.home()))
-                report_path = Path(appdata) / "SSHWinManager" / "crash_report.txt"
-                with open(report_path, "a", encoding="utf-8") as f:
-                    f.write("\n" + "=" * 80 + "\n")
-                    f.write(err_text)
-                # SECURITY FIX: Restrict crash_report.txt to owner only
-                # to prevent other local users from reading stack traces that may
-                # contain connection metadata (host, user, etc.)
-                try:
-                    from src.database import _set_secure_permissions
-                    _set_secure_permissions(report_path)
-                except Exception:
-                    pass
-            except Exception:
-                pass
+            _write_crash_report(err_text)
 
             # App logger (if already initialized).
             try:
@@ -454,45 +457,16 @@ def main():
     except Exception as e:
         logger.warning(f"Language/theme/telemetry init failed: {e}")
 
-    # ── Prerequisite check: WinFSP + SSHFS-Win required ─────────────────
+    # ── Prerequisite check: WinFsp + SSHFS-Win are needed for drives ────
+    # Without them the dialog offers the official setups and winget in
+    # PowerShell; the app starts once both are there, or quits.
     from src.sshfs_controller import SSHFSController
-    import webbrowser as _webbrowser
     _prereq = SSHFSController.get_install_status()
     if not _prereq["winfsp"] or not _prereq["sshfs_win"]:
-        from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
-        from PyQt6.QtCore import Qt as _Qt
-        _dlg = QDialog()
-        _dlg.setWindowTitle(tr("prereq.dialog.title"))
-        _dlg.setMinimumWidth(440)
-        _dlg.setWindowFlag(_Qt.WindowType.WindowCloseButtonHint, False)
-        _vl = QVBoxLayout(_dlg)
-        _vl.setSpacing(16)
-        _vl.setContentsMargins(24, 24, 24, 24)
-        if not _prereq["winfsp"] and not _prereq["sshfs_win"]:
-            _msg = tr("prereq.dialog.text_both")
-        elif not _prereq["winfsp"]:
-            _msg = tr("prereq.dialog.text_winfsp")
-        else:
-            _msg = tr("prereq.dialog.text_sshfs")
-        _lbl = QLabel(_msg)
-        _lbl.setWordWrap(True)
-        _vl.addWidget(_lbl)
-        _btn_row = QHBoxLayout()
-        _btn_row.setSpacing(8)
-        if not _prereq["winfsp"]:
-            _b1 = QPushButton(tr("prereq.dialog.download_winfsp"))
-            _b1.clicked.connect(lambda: _webbrowser.open("https://winfsp.dev/rel/"))
-            _btn_row.addWidget(_b1)
-        if not _prereq["sshfs_win"]:
-            _b2 = QPushButton(tr("prereq.dialog.download_sshfs"))
-            _b2.clicked.connect(lambda: _webbrowser.open("https://github.com/winfsp/sshfs-win/releases/latest"))
-            _btn_row.addWidget(_b2)
-        _vl.addLayout(_btn_row)
-        _exit_btn = QPushButton(tr("prereq.dialog.exit"))
-        _exit_btn.clicked.connect(_dlg.accept)
-        _vl.addWidget(_exit_btn)
-        _dlg.exec()
-        sys.exit(0)
+        from src.ui.dialogs.prereq_dialog import PrereqDialog
+        _dlg = PrereqDialog(theme=getattr(user_settings, "theme", None) or "dark")
+        if _dlg.exec() != PrereqDialog.DialogCode.Accepted:
+            sys.exit(0)
 
     # Don't quit when the last window is hidden (tray support)
     app.setQuitOnLastWindowClosed(False)
@@ -532,9 +506,9 @@ def main():
         sys.exit(app.exec())
     except Exception as e:
         err_msg = f"FATAL CRASH during startup/main loop: {e}\n{traceback.format_exc()}"
-        print(err_msg, file=sys.stderr)
-        with open("crash_report.txt", "w", encoding="utf-8") as f:
-            f.write(err_msg)
+        _write_crash_report(err_msg)
+        if sys.stderr is not None:               # None in the windowed exe
+            print(err_msg, file=sys.stderr)
         try:
             from src.app_logger import logger
             logger.error(err_msg)

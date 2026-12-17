@@ -40,6 +40,9 @@ class _FakeQueue(QObject):
         self.jobs = {}
         self.calls = []
 
+    def scanning(self):
+        return False
+
     def add(self, job):
         self.jobs[job.id] = job
         self.job_added.emit(job)

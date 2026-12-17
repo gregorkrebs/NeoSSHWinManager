@@ -159,6 +159,40 @@ def get_config_path() -> Path:
     return get_config_dir() / "config.json"
 
 
+def _read_config_file() -> dict:
+    try:
+        with get_config_path().open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {"connections": data}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_config_file(data: dict) -> None:
+    path = get_config_path()
+    tmp = path.with_suffix(".json.tmp")
+    with tmp.open("w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def take_winfsp_notice(version: str) -> bool:
+    """
+    True the first time it is asked about this outdated WinFsp version. Kept
+    per Windows account in config.json, not per app user: WinFsp is installed
+    once for the whole PC.
+    """
+    data = _read_config_file()
+    if data.get("winfsp_notice") == version:
+        return False
+    data["winfsp_notice"] = version
+    try:
+        _write_config_file(data)
+    except OSError:
+        pass
+    return True
+
+
 def save_startup_flags(settings: AppSettings) -> None:
     """
     Keep the settings main.py needs before the database is open (it cannot
@@ -166,23 +200,13 @@ def save_startup_flags(settings: AppSettings) -> None:
     "Always run as administrator" was saved in the database only and had no
     effect. Other content of the file is kept; written only on a change.
     """
-    path = get_config_path()
-    try:
-        with path.open("r", encoding="utf-8") as handle:
-            data = json.load(handle)
-        if not isinstance(data, dict):
-            data = {"connections": data}
-    except (OSError, ValueError):
-        data = {}
+    data = _read_config_file()
     current = data.get("settings") if isinstance(data.get("settings"), dict) else {}
     wanted = bool(settings.require_admin)
     if current.get("require_admin") is wanted and "settings" in data:
         return
     data["settings"] = {**current, "require_admin": wanted}
-    tmp = path.with_suffix(".json.tmp")
-    with tmp.open("w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2, ensure_ascii=False)
-    os.replace(tmp, path)
+    _write_config_file(data)
 
 
 def read_install_prefs() -> dict:
