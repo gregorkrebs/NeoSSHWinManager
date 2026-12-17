@@ -28,6 +28,7 @@ class TerminalWindow(FramelessMainWindow):
     end_session_requested = pyqtSignal(str)       # conn_id
     tab_requested = pyqtSignal(str, str)          # conn_id, session key
     close_requested = pyqtSignal(str)             # conn_id: the user closes the window
+    snippets_requested = pyqtSignal(str, object)  # conn_id, the button (menu position)
 
     def __init__(self, conn_id: str, title: str, theme: str = "dark") -> None:
         super().__init__(None)                    # top level: its own taskbar entry
@@ -60,7 +61,12 @@ class TerminalWindow(FramelessMainWindow):
         bl = QHBoxLayout(bar)
         bl.setContentsMargins(12, 6, 12, 6)
         bl.setSpacing(8)
-        self._bottom_layout = bl
+        self.snippets_btn = QPushButton(tr("snippets.button"))
+        self.snippets_btn.setObjectName("secondaryBtn")
+        self.snippets_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.snippets_btn.clicked.connect(
+            lambda: self.snippets_requested.emit(self._conn_id, self.snippets_btn))
+        bl.addWidget(self.snippets_btn)
         bl.addStretch()
         new_btn = QPushButton(tr("terminal.new_session"))
         new_btn.setObjectName("secondaryBtn")

@@ -1067,6 +1067,13 @@ class MainWindow(FramelessMainWindow):
         eb = QHBoxLayout(self._terminal_end_bar)
         eb.setContentsMargins(12, 6, 12, 6)
         eb.setSpacing(8)
+        self._terminal_snippets_btn = QPushButton(tr("snippets.button"))
+        self._terminal_snippets_btn.setObjectName("secondaryBtn")
+        self._terminal_snippets_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._terminal_snippets_btn.clicked.connect(
+            lambda: self._panel_conn_id and self._show_snippets_menu(
+                self._panel_conn_id, self._terminal_snippets_btn))
+        eb.addWidget(self._terminal_snippets_btn)
         eb.addStretch()
         self._terminal_end_btn = QPushButton(tr("terminal.end_session"))
         self._terminal_end_btn.setObjectName("dangerBtn")
@@ -6498,8 +6505,44 @@ class MainWindow(FramelessMainWindow):
         window.end_session_requested.connect(self._end_terminal_session)
         window.tab_requested.connect(self._switch_terminal_tab)
         window.close_requested.connect(self._on_terminal_window_close)
+        window.snippets_requested.connect(self._show_snippets_menu)
         self._terminal_windows[conn_id] = window
         return window
+
+    # ── command snippets ──────────────────────────────────────────────────────
+
+    def _show_snippets_menu(self, conn_id: str, button) -> None:
+        """The snippets for this host under *button*; a click types one into
+        the active session."""
+        from PyQt6.QtCore import QPoint
+        from src.snippets import display_name, snippets_for
+        menu = QMenu(button)
+        shown = snippets_for(self._mgr.get_snippets(), conn_id)
+        for snippet in shown:
+            act = menu.addAction(display_name(snippet).replace("&", "&&"))
+            act.setToolTip(snippet["command"])
+            act.triggered.connect(lambda _checked=False, s=snippet: self._insert_snippet(conn_id, s))
+        if not shown:
+            empty = menu.addAction(tr("snippets.none"))
+            empty.setEnabled(False)
+        menu.setToolTipsVisible(True)
+        menu.addSeparator()
+        manage = menu.addAction(tr("snippets.manage"))
+        manage.triggered.connect(lambda: self._manage_snippets(conn_id, button.window()))
+        menu.exec(button.mapToGlobal(button.rect().topLeft()) - QPoint(0, menu.sizeHint().height()))
+
+    def _insert_snippet(self, conn_id: str, snippet: dict) -> None:
+        panel = self._terminal_panels.get(self._terminal_active_tab.get(conn_id))
+        if panel is not None:
+            panel.insert_text(snippet["command"], bool(snippet.get("enter")))
+
+    def _manage_snippets(self, conn_id: str, parent=None) -> None:
+        from src.ui.dialogs.snippets_dialog import SnippetsDialog
+        conn = self._mgr.get_by_id(conn_id)
+        dlg = SnippetsDialog(self._mgr.get_snippets(), conn_id, conn.name if conn else "",
+                             parent or self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._mgr.save_snippets(dlg.result_snippets())
 
     def _on_terminal_window_close(self, conn_id: str):
         """The user closes a terminal window: it ends the sessions in it."""
