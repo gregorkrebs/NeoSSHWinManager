@@ -73,9 +73,12 @@ class FzSite:
     fz_protocol: int = FZ_SFTP
     # translation keys of remarks shown in the import list, with their arguments
     notes: list[tuple[str, dict]] = field(default_factory=list)
+    label: str = ""                 # protocol shown instead (other import sources)
 
     @property
     def protocol_label(self) -> str:
+        if self.label:
+            return self.label
         if not self.supported:
             return FZ_PROTOCOL_NAMES.get(self.fz_protocol, "?")
         return {PROTOCOL_FTPS: "FTPS", PROTOCOL_FTP: "FTP"}.get(self.protocol, "SFTP")

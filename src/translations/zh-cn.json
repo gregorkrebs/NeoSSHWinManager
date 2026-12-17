@@ -1116,5 +1116,18 @@
   "tray.mount": "连接为 {drive}",
   "tray.unmount": "断开 {drive}",
   "tray.terminal": "打开终端",
-  "tray.file_browser": "在文件浏览器中打开"
+  "tray.file_browser": "在文件浏览器中打开",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "PuTTY 会话…",
+  "import.other.hint": "导入 OpenSSH 配置中的主机或 PuTTY 中保存的会话。原有内容不会改变。",
+  "import.ssh.title": "从 OpenSSH 配置导入",
+  "import.ssh.lead": "{path} 中有 {n} 个主机。请选择要添加为连接的主机。",
+  "import.ssh.empty": "{path} 中没有不含通配符的主机。",
+  "import.ssh.none_found": "在 {path} 未找到 OpenSSH 配置。请选择一个 config 文件，例如来自另一台电脑的副本。",
+  "import.ssh.file_filter": "OpenSSH 配置 (config*);;所有文件 (*)",
+  "import.putty.title": "导入 PuTTY 会话",
+  "import.putty.lead": "PuTTY 中保存了 {n} 个会话。请选择要添加为连接的会话。",
+  "import.putty.none_found": "此电脑上没有 PuTTY 保存的会话。",
+  "import.note.proxy": "使用了跳板主机 ({how})，本应用不支持：将直接连接服务器",
+  "import.note.key_missing": "未找到密钥文件 {path}；连接时会询问登录方式"
 }

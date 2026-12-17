@@ -1129,5 +1129,18 @@
   "tray.mount": "الاتصال كـ {drive}",
   "tray.unmount": "فصل {drive}",
   "tray.terminal": "فتح الطرفية",
-  "tray.file_browser": "فتح في مستعرض الملفات"
+  "tray.file_browser": "فتح في مستعرض الملفات",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "جلسات PuTTY…",
+  "import.other.hint": "يستورد المضيفين من إعدادات OpenSSH أو الجلسات المحفوظة في PuTTY. لا يتغير شيء هناك.",
+  "import.ssh.title": "استيراد من إعدادات OpenSSH",
+  "import.ssh.lead": "عدد المضيفين في {path}: {n}. اختر ما تريد إضافته كاتصالات.",
+  "import.ssh.empty": "لا يوجد في {path} مضيفون بلا أحرف بدل.",
+  "import.ssh.none_found": "لم يُعثر على إعدادات OpenSSH في {path}. اختر ملف config، مثل نسخة من جهاز آخر.",
+  "import.ssh.file_filter": "إعدادات OpenSSH (config*);;كل الملفات (*)",
+  "import.putty.title": "استيراد جلسات PuTTY",
+  "import.putty.lead": "عدد الجلسات المحفوظة في PuTTY: {n}. اختر ما تريد إضافته كاتصالات.",
+  "import.putty.none_found": "لا توجد جلسات محفوظة لـ PuTTY على هذا الكمبيوتر.",
+  "import.note.proxy": "يستخدم مضيف عبور ({how}) لا يدعمه التطبيق: سيتصل بالخادم مباشرة",
+  "import.note.key_missing": "لم يُعثر على ملف المفتاح {path}؛ سيسأل الاتصال عن طريقة تسجيل الدخول"
 }

@@ -1131,5 +1131,18 @@
   "tray.mount": "Connect as {drive}",
   "tray.unmount": "Disconnect {drive}",
   "tray.terminal": "Open terminal",
-  "tray.file_browser": "Open in the file browser"
+  "tray.file_browser": "Open in the file browser",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "PuTTY sessions…",
+  "import.other.hint": "Takes over the hosts of your OpenSSH configuration or the sessions saved in PuTTY. Nothing changes there.",
+  "import.ssh.title": "Import from the OpenSSH configuration",
+  "import.ssh.lead": "{n} hosts in {path}. Choose the ones to add as connections.",
+  "import.ssh.empty": "There are no hosts without wildcards in {path}.",
+  "import.ssh.none_found": "No OpenSSH configuration was found at {path}. Choose a config file, for example a copy from another computer.",
+  "import.ssh.file_filter": "OpenSSH configuration (config*);;All files (*)",
+  "import.putty.title": "Import PuTTY sessions",
+  "import.putty.lead": "{n} sessions saved in PuTTY. Choose the ones to add as connections.",
+  "import.putty.none_found": "PuTTY has no saved sessions on this computer.",
+  "import.note.proxy": "Uses a jump host ({how}), which the app does not support: it connects to the server directly",
+  "import.note.key_missing": "The key file {path} was not found; the connection asks how to log in"
 }

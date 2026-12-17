@@ -1130,5 +1130,18 @@
   "tray.mount": "連線為 {drive}",
   "tray.unmount": "中斷 {drive}",
   "tray.terminal": "開啟終端機",
-  "tray.file_browser": "在檔案瀏覽器中開啟"
+  "tray.file_browser": "在檔案瀏覽器中開啟",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "PuTTY 工作階段…",
+  "import.other.hint": "匯入 OpenSSH 設定中的主機或 PuTTY 中儲存的工作階段。原有內容不會改變。",
+  "import.ssh.title": "從 OpenSSH 設定匯入",
+  "import.ssh.lead": "{path} 中有 {n} 個主機。請選擇要新增為連線的主機。",
+  "import.ssh.empty": "{path} 中沒有不含萬用字元的主機。",
+  "import.ssh.none_found": "在 {path} 找不到 OpenSSH 設定。請選擇一個 config 檔案，例如來自另一台電腦的複本。",
+  "import.ssh.file_filter": "OpenSSH 設定 (config*);;所有檔案 (*)",
+  "import.putty.title": "匯入 PuTTY 工作階段",
+  "import.putty.lead": "PuTTY 中儲存了 {n} 個工作階段。請選擇要新增為連線的工作階段。",
+  "import.putty.none_found": "此電腦上沒有 PuTTY 儲存的工作階段。",
+  "import.note.proxy": "使用了跳板主機 ({how})，本應用程式不支援：將直接連線到伺服器",
+  "import.note.key_missing": "找不到金鑰檔案 {path}；連線時會詢問登入方式"
 }

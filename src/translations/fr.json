@@ -1116,5 +1116,18 @@
   "tray.mount": "Connecter en tant que {drive}",
   "tray.unmount": "Déconnecter {drive}",
   "tray.terminal": "Ouvrir le terminal",
-  "tray.file_browser": "Ouvrir dans le navigateur de fichiers"
+  "tray.file_browser": "Ouvrir dans le navigateur de fichiers",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "Sessions PuTTY…",
+  "import.other.hint": "Reprend les hôtes de votre configuration OpenSSH ou les sessions enregistrées dans PuTTY. Rien n'y est modifié.",
+  "import.ssh.title": "Importer depuis la configuration OpenSSH",
+  "import.ssh.lead": "{n} hôtes dans {path}. Choisissez ceux à ajouter comme connexions.",
+  "import.ssh.empty": "Il n'y a aucun hôte sans caractères génériques dans {path}.",
+  "import.ssh.none_found": "Aucune configuration OpenSSH n'a été trouvée à l'emplacement {path}. Choisissez un fichier config, par exemple une copie provenant d'un autre ordinateur.",
+  "import.ssh.file_filter": "Configuration OpenSSH (config*);;Tous les fichiers (*)",
+  "import.putty.title": "Importer les sessions PuTTY",
+  "import.putty.lead": "{n} sessions enregistrées dans PuTTY. Choisissez celles à ajouter comme connexions.",
+  "import.putty.none_found": "PuTTY n'a aucune session enregistrée sur cet ordinateur.",
+  "import.note.proxy": "Utilise un hôte de rebond ({how}), que l'application ne prend pas en charge : elle se connecte directement au serveur",
+  "import.note.key_missing": "Le fichier de clé {path} est introuvable ; la connexion demandera comment se connecter"
 }

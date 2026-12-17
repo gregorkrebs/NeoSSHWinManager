@@ -1129,5 +1129,18 @@
   "tray.mount": "Подключить как {drive}",
   "tray.unmount": "Отключить {drive}",
   "tray.terminal": "Открыть терминал",
-  "tray.file_browser": "Открыть в файловом браузере"
+  "tray.file_browser": "Открыть в файловом браузере",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "Сеансы PuTTY…",
+  "import.other.hint": "Переносит хосты из вашей конфигурации OpenSSH или сеансы, сохранённые в PuTTY. Там ничего не меняется.",
+  "import.ssh.title": "Импорт из конфигурации OpenSSH",
+  "import.ssh.lead": "Хостов в {path}: {n}. Выберите, какие добавить как подключения.",
+  "import.ssh.empty": "В {path} нет хостов без подстановочных знаков.",
+  "import.ssh.none_found": "Конфигурация OpenSSH не найдена: {path}. Выберите файл config, например копию с другого компьютера.",
+  "import.ssh.file_filter": "Конфигурация OpenSSH (config*);;Все файлы (*)",
+  "import.putty.title": "Импорт сеансов PuTTY",
+  "import.putty.lead": "Сеансов, сохранённых в PuTTY: {n}. Выберите, какие добавить как подключения.",
+  "import.putty.none_found": "На этом компьютере нет сохранённых сеансов PuTTY.",
+  "import.note.proxy": "Использует промежуточный хост ({how}), который приложение не поддерживает: подключение идёт напрямую к серверу",
+  "import.note.key_missing": "Файл ключа {path} не найден; подключение спросит, как входить"
 }

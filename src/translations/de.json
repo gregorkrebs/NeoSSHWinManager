@@ -1131,5 +1131,18 @@
   "tray.mount": "Als {drive} verbinden",
   "tray.unmount": "{drive} trennen",
   "tray.terminal": "Terminal öffnen",
-  "tray.file_browser": "Im Dateibrowser öffnen"
+  "tray.file_browser": "Im Dateibrowser öffnen",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "PuTTY-Sitzungen…",
+  "import.other.hint": "Übernimmt die Hosts Ihrer OpenSSH-Konfiguration oder die in PuTTY gespeicherten Sitzungen. Dort ändert sich nichts.",
+  "import.ssh.title": "Aus der OpenSSH-Konfiguration importieren",
+  "import.ssh.lead": "{n} Hosts in {path}. Wählen Sie, welche als Verbindungen hinzukommen.",
+  "import.ssh.empty": "In {path} gibt es keine Hosts ohne Platzhalter.",
+  "import.ssh.none_found": "Unter {path} wurde keine OpenSSH-Konfiguration gefunden. Wählen Sie eine config-Datei, zum Beispiel eine Kopie von einem anderen Computer.",
+  "import.ssh.file_filter": "OpenSSH-Konfiguration (config*);;Alle Dateien (*)",
+  "import.putty.title": "PuTTY-Sitzungen importieren",
+  "import.putty.lead": "{n} in PuTTY gespeicherte Sitzungen. Wählen Sie, welche als Verbindungen hinzukommen.",
+  "import.putty.none_found": "PuTTY hat auf diesem Computer keine gespeicherten Sitzungen.",
+  "import.note.proxy": "Nutzt einen Jump-Host ({how}), den die App nicht unterstützt: Sie verbindet sich direkt mit dem Server",
+  "import.note.key_missing": "Die Schlüsseldatei {path} wurde nicht gefunden; die Verbindung fragt, wie angemeldet werden soll"
 }

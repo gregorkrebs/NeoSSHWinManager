@@ -1129,5 +1129,18 @@
   "tray.mount": "Verbinden als {drive}",
   "tray.unmount": "{drive} loskoppelen",
   "tray.terminal": "Terminal openen",
-  "tray.file_browser": "Openen in de bestandsbrowser"
+  "tray.file_browser": "Openen in de bestandsbrowser",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "PuTTY-sessies…",
+  "import.other.hint": "Neemt de hosts uit uw OpenSSH-configuratie of de in PuTTY opgeslagen sessies over. Daar verandert niets.",
+  "import.ssh.title": "Importeren uit de OpenSSH-configuratie",
+  "import.ssh.lead": "{n} hosts in {path}. Kies welke als verbindingen worden toegevoegd.",
+  "import.ssh.empty": "In {path} staan geen hosts zonder jokertekens.",
+  "import.ssh.none_found": "Op {path} is geen OpenSSH-configuratie gevonden. Kies een config-bestand, bijvoorbeeld een kopie van een andere computer.",
+  "import.ssh.file_filter": "OpenSSH-configuratie (config*);;Alle bestanden (*)",
+  "import.putty.title": "PuTTY-sessies importeren",
+  "import.putty.lead": "{n} in PuTTY opgeslagen sessies. Kies welke als verbindingen worden toegevoegd.",
+  "import.putty.none_found": "PuTTY heeft op deze computer geen opgeslagen sessies.",
+  "import.note.proxy": "Gebruikt een jump host ({how}), die de app niet ondersteunt: ze maakt rechtstreeks verbinding met de server",
+  "import.note.key_missing": "Het sleutelbestand {path} is niet gevonden; de verbinding vraagt hoe moet worden aangemeld"
 }

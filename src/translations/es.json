@@ -1129,5 +1129,18 @@
   "tray.mount": "Conectar como {drive}",
   "tray.unmount": "Desconectar {drive}",
   "tray.terminal": "Abrir terminal",
-  "tray.file_browser": "Abrir en el explorador de archivos"
+  "tray.file_browser": "Abrir en el explorador de archivos",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "Sesiones de PuTTY…",
+  "import.other.hint": "Toma los hosts de tu configuración de OpenSSH o las sesiones guardadas en PuTTY. Allí no cambia nada.",
+  "import.ssh.title": "Importar desde la configuración de OpenSSH",
+  "import.ssh.lead": "{n} hosts en {path}. Elige los que quieres añadir como conexiones.",
+  "import.ssh.empty": "En {path} no hay hosts sin comodines.",
+  "import.ssh.none_found": "No se encontró ninguna configuración de OpenSSH en {path}. Elige un archivo config, por ejemplo una copia de otro equipo.",
+  "import.ssh.file_filter": "Configuración de OpenSSH (config*);;Todos los archivos (*)",
+  "import.putty.title": "Importar sesiones de PuTTY",
+  "import.putty.lead": "{n} sesiones guardadas en PuTTY. Elige las que quieres añadir como conexiones.",
+  "import.putty.none_found": "PuTTY no tiene sesiones guardadas en este equipo.",
+  "import.note.proxy": "Usa un host de salto ({how}), que la aplicación no admite: se conecta directamente al servidor",
+  "import.note.key_missing": "No se encontró el archivo de clave {path}; la conexión preguntará cómo iniciar sesión"
 }

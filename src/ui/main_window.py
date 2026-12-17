@@ -2779,12 +2779,29 @@ class MainWindow(FramelessMainWindow):
             fz_btn = QPushButton(tr("import.fz.button"))
             fz_btn.setObjectName("secondaryBtn")
             fz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            fz_btn.clicked.connect(self._import_from_filezilla)
+            fz_btn.clicked.connect(lambda: self._import_from_filezilla())
             v.addWidget(fz_btn)
             _fz_hint = PlainLabel(tr("import.fz.hint"))
             _fz_hint.setObjectName("hintLabel")
             _fz_hint.setWordWrap(True)
             v.addWidget(_fz_hint)
+            from src.ui.dialogs.filezilla_import_dialog import (
+                PuttyImportDialog, SshConfigImportDialog,
+            )
+            _other = QHBoxLayout()
+            _other.setSpacing(8)
+            for _text, _cls in ((tr("import.ssh.button"), SshConfigImportDialog),
+                                (tr("import.putty.button"), PuttyImportDialog)):
+                _btn = QPushButton(_text)
+                _btn.setObjectName("secondaryBtn")
+                _btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                _btn.clicked.connect(lambda _checked=False, c=_cls: self._import_from_filezilla(c))
+                _other.addWidget(_btn)
+            v.addLayout(_other)
+            _other_hint = PlainLabel(tr("import.other.hint"))
+            _other_hint.setObjectName("hintLabel")
+            _other_hint.setWordWrap(True)
+            v.addWidget(_other_hint)
             v.addSpacing(4)
 
         # General
@@ -4887,8 +4904,9 @@ class MainWindow(FramelessMainWindow):
     def _on_add(self):
         self._open_add_panel()
 
-    def _import_from_filezilla(self):
-        """Add the sites the user picks from FileZilla's Site Manager as connections.
+    def _import_from_filezilla(self, dialog_cls=None):
+        """Add the sites the user picks from FileZilla's Site Manager (or, with
+        *dialog_cls*, the OpenSSH configuration or PuTTY) as connections.
 
         Names stay unique, and every SFTP site gets a drive letter that is free
         on the system and not yet given to another host (if there is one).
@@ -4897,7 +4915,7 @@ class MainWindow(FramelessMainWindow):
         from src.filezilla_import import import_name, to_connection, unique_name
         from src.ui.dialogs.filezilla_import_dialog import FileZillaImportDialog
 
-        dlg = FileZillaImportDialog(self._mgr.get_connections(), self)
+        dlg = (dialog_cls or FileZillaImportDialog)(self._mgr.get_connections(), self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         sites = dlg.selected()

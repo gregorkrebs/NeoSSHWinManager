@@ -1116,5 +1116,18 @@
   "tray.mount": "{drive} として接続",
   "tray.unmount": "{drive} を切断",
   "tray.terminal": "ターミナルを開く",
-  "tray.file_browser": "ファイル ブラウザーで開く"
+  "tray.file_browser": "ファイル ブラウザーで開く",
+  "import.ssh.button": "OpenSSH (~/.ssh/config)…",
+  "import.putty.button": "PuTTY セッション…",
+  "import.other.hint": "OpenSSH の設定のホスト、または PuTTY に保存されたセッションを取り込みます。元の設定は変更されません。",
+  "import.ssh.title": "OpenSSH の設定からインポート",
+  "import.ssh.lead": "{path} に {n} 件のホストがあります。接続として追加するものを選んでください。",
+  "import.ssh.empty": "{path} にはワイルドカードを含まないホストがありません。",
+  "import.ssh.none_found": "{path} に OpenSSH の設定が見つかりませんでした。config ファイル (他のコンピューターからのコピーなど) を選んでください。",
+  "import.ssh.file_filter": "OpenSSH の設定 (config*);;すべてのファイル (*)",
+  "import.putty.title": "PuTTY セッションのインポート",
+  "import.putty.lead": "PuTTY に {n} 件のセッションが保存されています。接続として追加するものを選んでください。",
+  "import.putty.none_found": "このコンピューターには PuTTY の保存済みセッションがありません。",
+  "import.note.proxy": "ジャンプホスト ({how}) を使用していますが、アプリでは対応していません。サーバーに直接接続します",
+  "import.note.key_missing": "鍵ファイル {path} が見つかりません。接続時にログイン方法を確認します"
 }
