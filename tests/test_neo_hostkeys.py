@@ -178,8 +178,15 @@ def test_the_question_shows_drive_and_both_fingerprints(app, lang):
     from src.i18n import tr
     texts = "\n".join(lbl.text() for lbl in _dialog().findChildren(QLabel))
     assert tr("hostkey_request.title") in texts
-    for part in ("X:", r"\sshfs.kr\me@127.0.0.1!2222\srv", "[127.0.0.1]:2222", FP_OLD, FP_NEW + " (ED25519)"):
+    for part in ("X:", r"\\sshfs.kr\me@127.0.0.1!2222\srv", "[127.0.0.1]:2222", FP_OLD, FP_NEW + " (ED25519)"):
         assert part in texts
+
+
+def test_the_path_is_shown_as_typed_in_explorer():
+    from src.ui.dialogs.host_key_request_dialog import unc_path
+    assert unc_path(r"\sshfs.kr\me@host\srv") == r"\\sshfs.kr\me@host\srv"
+    assert unc_path(r"\\sshfs\me@host") == r"\\sshfs\me@host"
+    assert unc_path("") == ""
 
 
 def test_buttons_follow_the_language_and_accepting_is_red(app, lang):

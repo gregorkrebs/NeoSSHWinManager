@@ -18,10 +18,18 @@ from src.ui.plain_label import PlainLabel
 ACCEPT, REJECT, LATER = "accept", "reject", "later"
 
 
+def unc_path(mount: str) -> str:
+    """The launcher hands NEO SSHFS-Win the path with one leading backslash
+    (\\sshfs.kr\\...); show it as it is typed in Explorer or net use."""
+    if mount.startswith("\\") and not mount.startswith("\\\\"):
+        return "\\" + mount
+    return mount
+
+
 def request_text(request: HostKeyRequest) -> str:
     new = f"{request.fingerprint} ({request.key_type})" if request.key_type else request.fingerprint
     return tr("hostkey_request.body", name=request.name, drive=request.drive or "–",
-              mount=request.mount or "–", known="\n".join(request.known) or "–",
+              mount=unc_path(request.mount) or "–", known="\n".join(request.known) or "–",
               fingerprint=new)
 
 
