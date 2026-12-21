@@ -8,6 +8,24 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## [Unreleased]
+
+### What changes for you
+
+- **The app asks about changed host keys of `\\sshfs` drives.** NEO SSHFS-Win, the drop-in replacement for SSHFS-Win, checks the server's host key for drives on `\\sshfs` paths, such as those connected in Explorer or with `net use`. While the server shows another key than the known one, it does not connect the drive. The app now shows which drive was not connected, the known and the new fingerprint, and lets you accept the new key, reject it or decide later. Drives connected in the app are not affected; they check host keys themselves, as before. With SSHFS-Win nothing changes.
+
+<details>
+<summary>Technical details</summary>
+
+- New `src/neo_hostkeys.py`: reads the requests with `sshfs-win.exe hostkey list --json` (format version 1) and passes the decision on with `hostkey accept NAME --fingerprint FP` or `hostkey reject NAME`, without a window and without standard input. The fingerprint is the one shown in the dialog; if the request holds another key by then, NEO SSHFS-Win changes nothing.
+- `MainWindow._check_hostkey_requests()` runs 3 seconds after the start and with every mount-state poll. It only reads the modification time of `%ProgramData%\SSHFS-Win\hostkeys\<SID>` and starts `sshfs-win.exe` in a `CallWorker` when that changed. Without the folder (SSHFS-Win, or no `\\sshfs` drive yet) nothing runs. Each request (name, fingerprint, time) is asked about once per session; a new refused mount asks again.
+- New `HostKeyRequestDialog`: plain text only (`PlainLabel`). "Decide later" is the default; Enter, Escape and closing decide nothing; "Accept new key" is red and needs a click. New keys `hostkey_request.*` in all languages.
+- Tests: `tests/test_neo_hostkeys.py`.
+
+</details>
+
+---
+
 ## [1.9.0]
 
 New features for everyday work: the terminal in a window of its own, search, copy and paste, font size and command snippets in the terminal, SSH keys set up in one step, notes and your own order in the connection list, imports from the OpenSSH configuration and PuTTY, a tray menu per host, an encrypted backup of your connections and WinFsp updates from within the app. Also Ukrainian as the twelfth language, a language choice after every update, and fixes from a fifth security review: files from a server that run in an interpreter, the terminal of the wrong host, and several things in the terminal, the login and the CLI that did not work.

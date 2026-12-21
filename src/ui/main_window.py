@@ -371,6 +371,15 @@ class MainWindow(FramelessMainWindow):
         self._poll_timer.timeout.connect(self._poll_mount_states)
         self._poll_timer.start(self._mgr.get_settings().check_interval_seconds * 1000)
 
+        # Host keys that NEO SSHFS-Win refused for \\sshfs drives (see _check_hostkey_requests)
+        from src import neo_hostkeys
+        self._hostkey_folder = neo_hostkeys.request_folder()
+        self._hostkey_stamp = None
+        self._hostkey_seen: set = set()
+        self._hostkey_worker = None
+        self._hostkey_asking = False
+        QTimer.singleShot(3000, self._check_hostkey_requests)
+
         self._check_prerequisites()
         QTimer.singleShot(2000, self._auto_reconnect_mounts)
         QTimer.singleShot(0, lambda: self._apply_titlebar_color(self._mgr.get_settings().theme or "dark"))
@@ -5122,6 +5131,64 @@ class MainWindow(FramelessMainWindow):
                         self._open_sysinfo_panel(conn_id)
 
         self._update_status()
+        self._check_hostkey_requests()
+
+    # ------------------------------------------------------------------
+    # Changed host keys that NEO SSHFS-Win refused
+    # ------------------------------------------------------------------
+
+    def _check_hostkey_requests(self):
+        """NEO SSHFS-Win does not connect a \\\\sshfs drive (Explorer, net use) while
+        the server shows another host key, and keeps a request for the user.
+        Cheap on every poll: sshfs-win.exe only runs when the request folder changed."""
+        from src import neo_hostkeys
+        if self._hostkey_worker is not None or self._hostkey_asking:
+            return
+        stamp = neo_hostkeys.folder_stamp(self._hostkey_folder)
+        if stamp is None or stamp == self._hostkey_stamp:
+            return
+        self._hostkey_stamp = stamp
+        from src.ui.worker import CallWorker
+        worker = CallWorker(neo_hostkeys.list_requests, self)
+        worker.done.connect(self._on_hostkey_requests)
+        worker.finished.connect(worker.deleteLater)
+        self._hostkey_worker = worker
+        worker.start()
+
+    def _on_hostkey_requests(self, requests, error):
+        self._hostkey_worker = None
+        if error is not None:
+            logger.debug(f"Host key requests could not be read: {error}")
+            return
+        for request in requests or ():
+            if request.token in self._hostkey_seen:
+                continue            # asked in this session; a new refused mount asks again
+            self._hostkey_seen.add(request.token)
+            self._ask_hostkey_request(request)
+
+    def _ask_hostkey_request(self, request):
+        from src import neo_hostkeys
+        from src.ui.dialogs.host_key_request_dialog import ACCEPT, LATER, HostKeyRequestDialog
+        logger.warning(f"NEO SSHFS-Win: host key of {request.name} changed, "
+                       f"{request.drive} ({request.mount}) not connected")
+        self._hostkey_asking = True
+        try:
+            choice = HostKeyRequestDialog.ask(self, request)
+        finally:
+            self._hostkey_asking = False
+        if choice == LATER:
+            self._set_status(tr("hostkey_request.postponed", name=request.name))
+            return
+        decide = neo_hostkeys.accept if choice == ACCEPT else neo_hostkeys.reject
+        ok, output = decide(request)
+        if not ok:
+            logger.error(f"NEO SSHFS-Win: hostkey {choice} {request.name} failed: {output}")
+            StyledMessageBox.warning(self, tr("hostkey_request.title"),
+                                     tr("hostkey_request.failed", name=request.name, error=output))
+            return
+        logger.info(f"NEO SSHFS-Win: hostkey {choice} {request.name} {request.fingerprint}")
+        self._set_status(tr("hostkey_request.accepted" if choice == ACCEPT else "hostkey_request.rejected",
+                            name=request.name))
 
     # ------------------------------------------------------------------
     # Action slots
