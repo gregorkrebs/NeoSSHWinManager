@@ -1,0 +1,11 @@
+{
+  "policy": {
+    "schema": 1,
+    "serial": 1,
+    "issued": "2026-12-21",
+    "expires": "2027-06-30",
+    "rules": []
+  },
+  "key_id": "2026-12",
+  "signature": "B2708pSyzuUks4Wf891zWFgQOXqgeVOZ9VWFi/edBShiyNpMaaLrTumFSA5Om2vcj+ukz56JBHg0p7EKUINbDA=="
+}

@@ -1253,5 +1253,13 @@
   "backup.import.lead": "{n} Verbindungen in {path}. Wählen Sie, welche hinzukommen.",
   "backup.import.empty": "Die Sicherung enthält keine Verbindungen.",
   "backup.imported": "{n} Verbindungen und {m} Schnipsel wurden hinzugefügt.",
-  "backup.note.template": "Vorlage"
+  "backup.note.template": "Vorlage",
+  "policy.unsupported.title": "Diese Version wird nicht mehr unterstützt",
+  "policy.unsupported.text": "Sie erhält keine Fehlerbehebungen mehr. Bitte auf die aktuelle Version aktualisieren.",
+  "policy.insecure.title": "Diese Version hat eine bekannte Sicherheitslücke",
+  "policy.insecure.text": "Bitte so bald wie möglich auf die aktuelle Version aktualisieren.",
+  "policy.btn.update": "Jetzt aktualisieren",
+  "policy.btn.hide": "Ausblenden",
+  "policy.btn.download_page": "Download-Seite öffnen",
+  "policy.btn.continue": "Trotzdem weiter"
 }

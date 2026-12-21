@@ -472,6 +472,11 @@ class UpdaterManager(QObject):
     def check_for_updates_async(self):
         """Checks in the background whether a new version is available."""
         def _worker():
+            # The signed notices come first, so the update window that may
+            # follow can already show them (see src/update_policy.py). Never
+            # raises, and a missing file only means no notice.
+            from src import update_policy
+            update_policy.refresh(self.current_version)
             try:
                 req = urllib.request.Request(GITHUB_API_URL, headers={"User-Agent": "NeoSSHWinManager-Updater"})
                 with urllib.request.urlopen(req, timeout=10) as response:

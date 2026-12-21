@@ -1251,5 +1251,13 @@
   "backup.import.lead": "عدد الاتصالات في {path}: {n}. اختر ما تريد إضافته.",
   "backup.import.empty": "لا تحتوي النسخة الاحتياطية على اتصالات.",
   "backup.imported": "أُضيفت {n} اتصالات و{m} مقتطفات.",
-  "backup.note.template": "قالب"
+  "backup.note.template": "قالب",
+  "policy.unsupported.title": "لم يعد هذا الإصدار مدعومًا",
+  "policy.unsupported.text": "لم يعد يتلقى إصلاحات. يُرجى التحديث إلى الإصدار الحالي.",
+  "policy.insecure.title": "يحتوي هذا الإصدار على مشكلة أمنية معروفة",
+  "policy.insecure.text": "يُرجى التحديث إلى الإصدار الحالي في أقرب وقت ممكن.",
+  "policy.btn.update": "التحديث الآن",
+  "policy.btn.hide": "إخفاء",
+  "policy.btn.download_page": "فتح صفحة التنزيل",
+  "policy.btn.continue": "المتابعة على أي حال"
 }

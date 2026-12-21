@@ -518,13 +518,19 @@ def main():
         from src.ui.dialogs.update_dialog import run_update_dialog, run_pending_update_dialog
         updater = UpdaterManager(app.applicationVersion())
 
+        # The check reads the signed update policy first (src/update_policy.py).
+        # An update window shows its notice itself; the banner follows after.
         def _on_update_available(version: str, changelog: str, download_url: str, obj_type: str):
             run_update_dialog(window, updater, version, changelog, download_url, obj_type)
+            window.apply_update_policy()
 
         def _on_no_update():
             # A leftover installer for a *newer* version can only exist if the
             # user declined it earlier — offer it again instead of hiding it.
-            run_pending_update_dialog(window, updater)
+            shown = run_pending_update_dialog(window, updater)
+            # Without an update window a known security problem is asked about
+            # once, so the notice is not only a banner.
+            window.apply_update_policy(ask=not shown)
 
         updater.update_available.connect(_on_update_available)
         updater.check_failed.connect(lambda _msg: _on_no_update())

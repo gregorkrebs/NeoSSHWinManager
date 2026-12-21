@@ -1238,5 +1238,13 @@
   "backup.import.lead": "{n} connexions dans {path}. Choisissez celles à ajouter.",
   "backup.import.empty": "La sauvegarde ne contient aucune connexion.",
   "backup.imported": "{n} connexions et {m} extraits ont été ajoutés.",
-  "backup.note.template": "Modèle"
+  "backup.note.template": "Modèle",
+  "policy.unsupported.title": "Cette version n'est plus prise en charge",
+  "policy.unsupported.text": "Elle ne reçoit plus de correctifs. Veuillez passer à la version actuelle.",
+  "policy.insecure.title": "Cette version présente un problème de sécurité connu",
+  "policy.insecure.text": "Veuillez passer à la version actuelle dès que possible.",
+  "policy.btn.update": "Mettre à jour",
+  "policy.btn.hide": "Masquer",
+  "policy.btn.download_page": "Ouvrir la page de téléchargement",
+  "policy.btn.continue": "Continuer quand même"
 }

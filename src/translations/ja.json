@@ -1238,5 +1238,13 @@
   "backup.import.lead": "{path} に {n} 件の接続があります。追加するものを選んでください。",
   "backup.import.empty": "バックアップに接続が含まれていません。",
   "backup.imported": "{n} 件の接続と {m} 件のスニペットを追加しました。",
-  "backup.note.template": "テンプレート"
+  "backup.note.template": "テンプレート",
+  "policy.unsupported.title": "このバージョンはサポートが終了しました",
+  "policy.unsupported.text": "修正は提供されなくなりました。最新バージョンに更新してください。",
+  "policy.insecure.title": "このバージョンには既知のセキュリティ上の問題があります",
+  "policy.insecure.text": "できるだけ早く最新バージョンに更新してください。",
+  "policy.btn.update": "今すぐ更新",
+  "policy.btn.hide": "非表示",
+  "policy.btn.download_page": "ダウンロード ページを開く",
+  "policy.btn.continue": "このまま続行"
 }
