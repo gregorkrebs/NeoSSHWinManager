@@ -36,3 +36,15 @@ def _winfsp_installed(monkeypatch):
     """
     from src import sshfs_controller
     monkeypatch.setattr(sshfs_controller, "_has_winfsp", lambda: True)
+
+
+@pytest.fixture(autouse=True)
+def _no_policy_download(monkeypatch):
+    """
+    Every update check reads the signed update policy from GitHub first. Tests
+    never fetch it: what the network holds must not change a result. Tests of
+    the policy pass their own download to refresh().
+    """
+    from src import update_policy
+    monkeypatch.setattr(update_policy, "_download", lambda: None)
+    monkeypatch.setattr(update_policy, "_active", None)

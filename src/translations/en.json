@@ -1253,5 +1253,13 @@
   "backup.import.lead": "{n} connections in {path}. Choose the ones to add.",
   "backup.import.empty": "The backup contains no connections.",
   "backup.imported": "{n} connections and {m} snippets were added.",
-  "backup.note.template": "Template"
+  "backup.note.template": "Template",
+  "policy.unsupported.title": "This version is no longer supported",
+  "policy.unsupported.text": "It no longer gets fixes. Please update to the current version.",
+  "policy.insecure.title": "This version has a known security problem",
+  "policy.insecure.text": "Please update to the current version as soon as possible.",
+  "policy.btn.update": "Update now",
+  "policy.btn.hide": "Hide",
+  "policy.btn.download_page": "Open download page",
+  "policy.btn.continue": "Continue anyway"
 }

@@ -1251,5 +1251,13 @@
   "backup.import.lead": "{n} conexiones en {path}. Elige las que quieres añadir.",
   "backup.import.empty": "La copia de seguridad no contiene conexiones.",
   "backup.imported": "Se añadieron {n} conexiones y {m} fragmentos.",
-  "backup.note.template": "Plantilla"
+  "backup.note.template": "Plantilla",
+  "policy.unsupported.title": "Esta versión ya no tiene soporte",
+  "policy.unsupported.text": "Ya no recibe correcciones. Actualice a la versión actual.",
+  "policy.insecure.title": "Esta versión tiene un problema de seguridad conocido",
+  "policy.insecure.text": "Actualice a la versión actual lo antes posible.",
+  "policy.btn.update": "Actualizar ahora",
+  "policy.btn.hide": "Ocultar",
+  "policy.btn.download_page": "Abrir la página de descarga",
+  "policy.btn.continue": "Continuar de todos modos"
 }

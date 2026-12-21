@@ -1253,5 +1253,13 @@
   "backup.import.lead": "{n} підключень у {path}. Виберіть ті, які слід додати.",
   "backup.import.empty": "Резервна копія не містить підключень.",
   "backup.imported": "Додано {n} підключень і {m} фрагментів.",
-  "backup.note.template": "Шаблон"
+  "backup.note.template": "Шаблон",
+  "policy.unsupported.title": "Ця версія більше не підтримується",
+  "policy.unsupported.text": "Для неї більше не виходять виправлення. Оновіться до поточної версії.",
+  "policy.insecure.title": "У цій версії є відома проблема безпеки",
+  "policy.insecure.text": "Оновіться до поточної версії якнайшвидше.",
+  "policy.btn.update": "Оновити зараз",
+  "policy.btn.hide": "Сховати",
+  "policy.btn.download_page": "Відкрити сторінку завантаження",
+  "policy.btn.continue": "Усе одно продовжити"
 }

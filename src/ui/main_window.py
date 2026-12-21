@@ -607,6 +607,11 @@ class MainWindow(FramelessMainWindow):
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+        # The notice of the update policy goes on top (apply_update_policy).
+        self._root_layout = root
+        self._policy_banner = None
+        self._policy_holder = None
+        self._policy_hidden = False
 
         # Hosts the app mounted: {conn_id: letter actually used} (persisted for
         # auto-reconnect; '' for records from older versions).
@@ -3974,6 +3979,57 @@ class MainWindow(FramelessMainWindow):
         v.addStretch()
         self._fs_layout.addWidget(body)
 
+    def apply_update_policy(self, ask: bool = False):
+        """
+        Show, replace or remove the banner of the signed update policy for the
+        running version (src/update_policy.py). With *ask*, a version with a
+        known security problem also gets a question once: used at the start
+        when no update window came up, so the notice is not missed. Nothing
+        here ever stops the app.
+        """
+        from src.update_policy import RELEASES_URL, active_notice
+        from src.ui.widgets.policy_banner import PolicyBanner, notice_text, notice_title
+
+        notice = active_notice()
+        if self._policy_banner is not None:
+            if notice is not None and self._policy_banner.notice == notice:
+                return
+            self._remove_policy_banner()
+        if notice is None or (self._policy_hidden and notice.level != "insecure"):
+            return
+
+        banner = PolicyBanner(notice)
+        banner.update_requested.connect(self._sf_check_updates)
+        banner.dismissed.connect(self._hide_policy_banner)
+        holder = QWidget()
+        holder_l = QVBoxLayout(holder)
+        holder_l.setContentsMargins(10, 8, 10, 0)
+        holder_l.addWidget(banner)
+        self._root_layout.insertWidget(0, holder)
+        self._policy_banner = banner
+        self._policy_holder = holder
+
+        if ask and notice.level == "insecure" and self.isVisible():
+            if StyledMessageBox.question(
+                self, notice_title(notice.level), notice_text(notice),
+                yes_text=tr("policy.btn.download_page"), no_text=tr("policy.btn.continue"),
+            ):
+                import webbrowser
+                webbrowser.open(RELEASES_URL)
+
+    def _hide_policy_banner(self):
+        """Hide a "no longer supported" notice for this session."""
+        self._policy_hidden = True
+        self._remove_policy_banner()
+
+    def _remove_policy_banner(self):
+        holder = getattr(self, "_policy_holder", None)
+        if holder is not None:
+            self._root_layout.removeWidget(holder)
+            holder.deleteLater()
+        self._policy_holder = None
+        self._policy_banner = None
+
     def _sf_check_updates(self):
         """Manual update check from settings screen."""
         try:
@@ -3996,6 +4052,8 @@ class MainWindow(FramelessMainWindow):
             if btn:
                 btn.setEnabled(True)
                 btn.setText(tr("settings.check_updates"))
+            # The check also read the update policy again.
+            self.apply_update_policy()
 
         def _on_update_available(version: str, changelog: str, download_url: str, obj_type: str):
             try:

@@ -9,7 +9,9 @@ from src.ui.frameless_dialog import FramelessDialog
 from src.ui.widgets.no_wheel import NoWheelScrollArea
 from src.i18n import tr
 from src.updater import clean_release_notes
+from src.update_policy import active_notice
 from src.ui.plain_label import PlainLabel
+from src.ui.widgets.policy_banner import PolicyBanner
 
 class UpdateDialog(FramelessDialog):
     """
@@ -69,6 +71,18 @@ class UpdateDialog(FramelessDialog):
         self.lead.setWordWrap(True)
         hero_l.addWidget(self.lead)
         outer.addWidget(hero)
+
+        # The signed update policy says this version is no longer supported
+        # or has a known security problem (src/update_policy.py).
+        self.policy_banner = None
+        notice = active_notice()
+        if notice is not None:
+            holder = QWidget()
+            holder_l = QVBoxLayout(holder)
+            holder_l.setContentsMargins(22, 14, 22, 0)
+            self.policy_banner = PolicyBanner(notice, with_actions=False)
+            holder_l.addWidget(self.policy_banner)
+            outer.addWidget(holder)
 
         # Details / Changelog
         scroll = NoWheelScrollArea()

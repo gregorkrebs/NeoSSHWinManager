@@ -1251,5 +1251,13 @@
   "backup.import.lead": "Подключений в {path}: {n}. Выберите, какие добавить.",
   "backup.import.empty": "В резервной копии нет подключений.",
   "backup.imported": "Добавлено подключений: {n}, фрагментов: {m}.",
-  "backup.note.template": "Шаблон"
+  "backup.note.template": "Шаблон",
+  "policy.unsupported.title": "Эта версия больше не поддерживается",
+  "policy.unsupported.text": "Для неё больше не выходят исправления. Обновитесь до текущей версии.",
+  "policy.insecure.title": "В этой версии есть известная проблема безопасности",
+  "policy.insecure.text": "Обновитесь до текущей версии как можно скорее.",
+  "policy.btn.update": "Обновить сейчас",
+  "policy.btn.hide": "Скрыть",
+  "policy.btn.download_page": "Открыть страницу загрузки",
+  "policy.btn.continue": "Всё равно продолжить"
 }

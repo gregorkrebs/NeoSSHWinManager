@@ -13,6 +13,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 ### What changes for you
 
 - **The app asks about changed host keys of `\\sshfs` drives.** NEO SSHFS-Win, the drop-in replacement for SSHFS-Win, checks the server's host key for drives on `\\sshfs` paths, such as those connected in Explorer or with `net use`. While the server shows another key than the known one, it does not connect the drive. The app now shows which drive was not connected, the known and the new fingerprint, and lets you accept the new key, reject it or decide later. Drives connected in the app are not affected; they check host keys themselves, as before. With SSHFS-Win nothing changes.
+- **Outdated versions say so.** If a version is no longer supported or has a known security problem, the app shows a banner at the top of the main window and a notice in the update window, with "Update now". For a security problem it also asks once at the start when no update window came up. You can always continue working. The notice comes from a signed file in the repository; administrators can turn it off with the registry value `DisableUpdateNotices` = 1 under `HKLM` or `HKCU\Software\Policies\NeoSSHWinManager`.
 
 <details>
 <summary>Technical details</summary>
@@ -21,6 +22,10 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 - `MainWindow._check_hostkey_requests()` runs 3 seconds after the start and with every mount-state poll. It only reads the modification time of `%ProgramData%\SSHFS-Win\hostkeys\<SID>` and starts `sshfs-win.exe` in a `CallWorker` when that changed. Without the folder (SSHFS-Win, or no `\\sshfs` drive yet) nothing runs. Each request (name, fingerprint, time) is asked about once per session; a new refused mount asks again.
 - New `HostKeyRequestDialog`: plain text only (`PlainLabel`). "Decide later" is the default; Enter, Escape and closing decide nothing; "Accept new key" is red and needs a click. New keys `hostkey_request.*` in all languages.
 - Tests: `tests/test_neo_hostkeys.py`.
+- New `src/update_policy.py`: every update check first reads `update-policy.json` from `main` (raw.githubusercontent.com). Accepted only with an Ed25519 signature of a key in `PUBLIC_KEYS`, a serial not lower than the highest one accepted on this PC (kept in `config.json`), and `expires` no more than 400 days after `issued` and not passed. Plain text only, at most 500 characters per language, no control or bidi characters, at most 20 rules, no unknown fields. The last accepted file is kept in `%APPDATA%\SSHWinManager\update_policy.json` for offline starts and checked again on every use. Never raises; a missing or broken file means no notice.
+- Levels `unsupported` (amber banner, can be hidden for the session) and `insecure` (red banner, stays; a question with "Open download page" and "Continue anyway" when the start brought no update window). The texts are shown with `PlainLabel`. "Update now" runs the app's own update check, the download page is fixed in the code.
+- New `scripts/update_policy.py` (`keygen`, `sign`, `show`) and `docs/update-policy.md`. The first `update-policy.json` (serial 1, no rules) expires on 30 June 2027.
+- New keys `policy.*` in all languages. Tests: `tests/test_update_policy.py`; `tests/conftest.py` keeps every test from fetching the real file.
 
 </details>
 

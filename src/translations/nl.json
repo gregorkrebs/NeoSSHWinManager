@@ -1251,5 +1251,13 @@
   "backup.import.lead": "{n} verbindingen in {path}. Kies welke worden toegevoegd.",
   "backup.import.empty": "De back-up bevat geen verbindingen.",
   "backup.imported": "{n} verbindingen en {m} fragmenten zijn toegevoegd.",
-  "backup.note.template": "Sjabloon"
+  "backup.note.template": "Sjabloon",
+  "policy.unsupported.title": "Deze versie wordt niet meer ondersteund",
+  "policy.unsupported.text": "Ze krijgt geen correcties meer. Werk bij naar de huidige versie.",
+  "policy.insecure.title": "Deze versie heeft een bekend beveiligingsprobleem",
+  "policy.insecure.text": "Werk zo snel mogelijk bij naar de huidige versie.",
+  "policy.btn.update": "Nu bijwerken",
+  "policy.btn.hide": "Verbergen",
+  "policy.btn.download_page": "Downloadpagina openen",
+  "policy.btn.continue": "Toch doorgaan"
 }

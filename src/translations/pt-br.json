@@ -1238,5 +1238,13 @@
   "backup.import.lead": "{n} conexões em {path}. Escolha as que serão adicionadas.",
   "backup.import.empty": "O backup não contém conexões.",
   "backup.imported": "{n} conexões e {m} trechos foram adicionados.",
-  "backup.note.template": "Modelo"
+  "backup.note.template": "Modelo",
+  "policy.unsupported.title": "Esta versão não tem mais suporte",
+  "policy.unsupported.text": "Ela não recebe mais correções. Atualize para a versão atual.",
+  "policy.insecure.title": "Esta versão tem um problema de segurança conhecido",
+  "policy.insecure.text": "Atualize para a versão atual o quanto antes.",
+  "policy.btn.update": "Atualizar agora",
+  "policy.btn.hide": "Ocultar",
+  "policy.btn.download_page": "Abrir a página de download",
+  "policy.btn.continue": "Continuar mesmo assim"
 }
