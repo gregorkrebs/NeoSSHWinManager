@@ -26,6 +26,8 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 - Levels `unsupported` (amber banner, can be hidden for the session) and `insecure` (red banner, stays; a question with "Open download page" and "Continue anyway" when the start brought no update window). The texts are shown with `PlainLabel`. "Update now" runs the app's own update check, the download page is fixed in the code.
 - New `scripts/update_policy.py` (`keygen`, `sign`, `show`) and `docs/update-policy.md`. The first `update-policy.json` (serial 1, no rules) expires on 30 June 2027.
 - New keys `policy.*` in all languages. Tests: `tests/test_update_policy.py`; `tests/conftest.py` keeps every test from fetching the real file.
+- Pillow is no longer in `requirements.txt`: nothing imports it, and it was never part of the executables. CVE-2026-137940, which has no fixed version yet, never affected the app.
+- New `.github/dependabot.yml`: weekly grouped updates for the Python packages and the GitHub Actions, seven days after a release at the earliest. New workflow `tests.yml` runs the test suite for every pull request and every push to `main`.
 
 </details>
 

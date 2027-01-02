@@ -3,7 +3,6 @@ PyQt6-WebEngine==6.140.1
 pywin32==312
 pyinstaller==6.22.3
 pytest==9.2.0
-pillow==13.0.0
 cryptography==51.0.1
 paramiko==5.1.0
 keyring==25.7.0

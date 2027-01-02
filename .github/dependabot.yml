@@ -1,0 +1,27 @@
+# Regular version updates. Security updates are switched on in the repository
+# settings and come without the cooldown below.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    # A release that turns out to be broken or malicious is usually withdrawn
+    # within days, so new versions wait a week.
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns: ["*"]
+
+  # The actions are pinned to commit SHAs; Dependabot moves the SHA and the
+  # version noted behind it together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
