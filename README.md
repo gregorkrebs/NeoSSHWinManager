@@ -11,8 +11,11 @@
   <a href="https://github.com/gregorkrebs/neosshwinmanager/releases/latest">
     <img src="https://img.shields.io/github/v/release/gregorkrebs/neosshwinmanager?label=release&style=for-the-badge" alt="Latest release"/>
   </a>
+  <a href="https://github.com/gregorkrebs/neosshwinmanager/releases">
+    <img src="https://img.shields.io/github/downloads/gregorkrebs/neosshwinmanager/total?label=downloads&style=for-the-badge" alt="Total downloads"/>
+  </a>
   <a href="https://github.com/gregorkrebs/neosshwinmanager/blob/main/LICENSE">
-    <img src="https://img.shields.io/github/license/gregorkrebs/neosshwinmanager?style=for-the-badge" alt="License"/>
+    <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="License: MIT"/>
   </a>
   <img src="https://img.shields.io/badge/platform-Windows-0078D6?style=for-the-badge" alt="Platform: Windows"/>
   <img src="https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+"/>
@@ -376,7 +379,7 @@ The idea for this tool was inspired by the original **SSHWinManager**, which was
 - System tray with quick mount toggles.
 - Optional PuTTY / OpenSSH terminal launch per connection.
 
-Single-user mode comes from the community fork [ultrabuild-katzi/neosshwinmanager-single-user](https://github.com/ultrabuild-katzi/neosshwinmanager-single-user) by notstevy.
+Single-user mode comes from a community fork by notstevy. The original repository is no longer online; its commits are kept in [dennisbitsonline/neosshwinmanager-single-user](https://github.com/dennisbitsonline/neosshwinmanager-single-user).
 
 ## License
 
