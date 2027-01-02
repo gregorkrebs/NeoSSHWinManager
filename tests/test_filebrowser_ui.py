@@ -290,6 +290,12 @@ def test_drop_on_file_list_and_tree_uploads(app, qt_errors, tmp_path, monkeypatc
         return make_mime("local", [FileEntry(name=name, path=str(path), is_dir=False,
                                              size=path.stat().st_size)])
 
+    def uploaded(*parts):
+        # The file exists as soon as the upload starts, still empty; it is
+        # complete once it holds its text (every file here holds its name).
+        path = remote.joinpath("site", *parts)
+        return path.exists() and path.read_text() == path.name
+
     with SftpTestServer(str(remote)) as server:
         _serve(monkeypatch, server)
         manager = SettingsManager(MemoryStore({"show_tree": True}))
@@ -307,13 +313,13 @@ def test_drop_on_file_list_and_tree_uploads(app, qt_errors, tmp_path, monkeypatc
             # PC side -> free area of the file list = the current folder
             event = drop(pane.view, local("list.txt"), below_rows)
             assert event.isAccepted() and event.dropAction() == Qt.DropAction.CopyAction
-            assert _pump(app, 5, lambda: (remote / "site" / "list.txt").exists())
+            assert _pump(app, 5, lambda: uploaded("list.txt"))
 
             # Explorer (plain file URLs) -> the file list
             mime = QMimeData()
             mime.setUrls([QUrl.fromLocalFile(str(drive / "explorer.txt"))])
             assert drop(pane.view, mime, below_rows).isAccepted()
-            assert _pump(app, 5, lambda: (remote / "site" / "explorer.txt").exists())
+            assert _pump(app, 5, lambda: uploaded("explorer.txt"))
 
             # PC side -> a folder in the tree
             assert _pump(app, 5, lambda: pane.tree._find_loaded("/site/css") is not None)
@@ -321,8 +327,7 @@ def test_drop_on_file_list_and_tree_uploads(app, qt_errors, tmp_path, monkeypatc
             event = drop(pane.tree, local("tree.txt"),
                          pane.tree.visualItemRect(item).center())
             assert event.isAccepted()
-            assert _pump(app, 5, lambda: (remote / "site" / "css" / "tree.txt").exists())
-            assert (remote / "site" / "css" / "tree.txt").read_text() == "tree.txt"
+            assert _pump(app, 5, lambda: uploaded("css", "tree.txt"))
             assert (drive / "tree.txt").exists()          # a copy: the source stays
         finally:
             win.shutdown()
