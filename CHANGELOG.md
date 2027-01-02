@@ -27,6 +27,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 - New `scripts/update_policy.py` (`keygen`, `sign`, `show`) and `docs/update-policy.md`. The first `update-policy.json` (serial 1, no rules) expires on 30 June 2027.
 - New keys `policy.*` in all languages. Tests: `tests/test_update_policy.py`; `tests/conftest.py` keeps every test from fetching the real file.
 - Pillow is no longer in `requirements.txt`: nothing imports it, and it was never part of the executables. CVE-2026-137940, which has no fixed version yet, never affected the app.
+- pwinput is no longer in `requirements.txt` either; no code ever imported it. packaging is listed now: the updater and the update notices import it, and until now it only came along with PyInstaller and pytest.
 - New `.github/dependabot.yml`: weekly grouped updates for the Python packages and the GitHub Actions, seven days after a release at the earliest. New workflow `tests.yml` runs the test suite for every pull request and every push to `main`.
 
 </details>
